@@ -1,4 +1,5 @@
 import { calcularResumoLiberdade } from './liberdade-domain.js';
+import { icon } from '../../shared/icons.js';
 import { escapeHtml, formatBRL, formatBRLInput, formatBRLShort, formatDataBR, formatMesLabel, todayISO } from '../../shared/format.js';
 
 export const LIBERDADE_TOOLTIPS = Object.freeze({
@@ -24,10 +25,6 @@ export const LIBERDADE_TOOLTIPS = Object.freeze({
     'Objetivos de valor ligados a uma categoria ou ao grupo todo. Você pode criar e excluir metas; só a reserva de emergência é fixa.',
 });
 
-const ICON_INFO = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>`;
-const ICON_LOCK = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
-const ICON_TRASH = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>`;
-
 function formatPct(v) {
   return `${(Number.isFinite(v) ? v : 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 }
@@ -45,7 +42,6 @@ export async function renderLiberdadeView(root, ctx) {
   });
 
   const ui = ctx.state.libUI || {
-    openTip: null,
     editMetaLib: false,
     editCatValor: null,
     showNovaMeta: false,
@@ -57,19 +53,8 @@ export async function renderLiberdadeView(root, ctx) {
     `Dinheiro para imprevistos, como perder a renda ou um conserto urgente. Comece com pelo menos ${formatBRLShort(resumo.reserva.minimo)} e chegue a ${formatBRLShort(resumo.reserva.ideal)}, num investimento que você possa resgatar no mesmo dia. É obrigatória.`;
 
   const tipBtn = (key, customText = null) => {
-    const isOpen = ui.openTip === key;
     const text = customText || LIBERDADE_TOOLTIPS[key] || '';
-    return `
-      <span class="lib-tip-wrap">
-        <button type="button" class="lib-tip-btn" data-lib-tip="${key}" aria-expanded="${isOpen}" aria-label="Explicação">${ICON_INFO}</button>
-        ${isOpen ? `<span role="tooltip" class="lib-tip-popover">${escapeHtml(text)}</span>` : ''}
-      </span>
-    `;
-  };
-
-  const tipInlineMobile = (key, customText = null) => {
-    if (ui.openTip !== key) return '';
-    return `<div role="tooltip" class="lib-tip-mobile">${escapeHtml(customText || LIBERDADE_TOOLTIPS[key] || '')}</div>`;
+    return `<button type="button" class="info-hint" aria-label="Explicação" data-tooltip="${escapeHtml(text)}">?</button>`;
   };
 
   const mesCurto = formatMesLabel(mes, true).split(' ')[0].toLowerCase();
@@ -80,27 +65,25 @@ export async function renderLiberdadeView(root, ctx) {
     const progMeta = res.metaLiberdade > 0 ? Math.min(100, res.percentualMeta) : 0;
 
     root.innerHTML = `
-      <div class="card-header" style="margin-bottom:0;">
+      <div class="hrow" style="margin-bottom:0;">
         <div>
-          <div style="display:inline-flex;align-items:center;gap:4px;">
+          <div class="row" style="gap:8px;">
             <h2 class="card-title" style="font-size:20px;">Liberdade financeira</h2>
             ${tipBtn('pagina')}
           </div>
-          ${tipInlineMobile('pagina')}
           <div class="muted">Para onde vai o dinheiro que você guarda e quanto falta para a sua meta.</div>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-novo-aporte">+ Novo aporte</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-novo-aporte">${icon('plus', 15)}Novo aporte</button>
       </div>
 
-      <section class="card">
-        <div class="card-header" style="align-items:flex-start;">
+      <section class="panel">
+        <div class="hrow" style="align-items:flex-start;">
           <div>
-            <div style="display:inline-flex;align-items:center;gap:4px;">
+            <div class="row" style="gap:6px;">
               <span class="muted">Sua meta de liberdade financeira</span>
               ${tipBtn('meta')}
             </div>
-            ${tipInlineMobile('meta')}
-            <div class="kpi-val num" style="font-size:30px;margin-top:4px;">
+            <div class="big-num" style="font-size:32px;margin-top:4px;">
               ${res.metaLiberdade > 0 ? formatBRLShort(res.metaLiberdade) : 'Defina sua meta'}
             </div>
           </div>
@@ -108,14 +91,14 @@ export async function renderLiberdadeView(root, ctx) {
         </div>
 
         ${ui.editMetaLib ? `
-          <form id="form-meta-lib" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;background:var(--surface2);padding:12px;border-radius:var(--radius-sm);">
+          <form id="form-meta-lib" class="editor" style="flex-direction:row;flex-wrap:wrap;">
             <input id="input-meta-lib" type="text" inputmode="decimal" value="${escapeHtml(formatBRLInput(res.metaLiberdade))}" placeholder="Ex.: 1.500.000,00" style="flex:1;min-width:160px;" required>
             <button type="submit" class="btn btn-primary btn-sm">Salvar meta</button>
           </form>
         ` : ''}
 
-        <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;">
-          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;">
+        <div class="col" style="gap:8px;">
+          <div class="row wrap" style="justify-content:space-between;font-size:14px;">
             <span><strong class="num">${formatBRLShort(res.totalInvestidoHoje)}</strong> <span class="muted">investidos hoje${res.metaLiberdade > 0 ? ` · ${formatPct(res.percentualMeta)} da meta` : ''}</span></span>
             ${res.metaLiberdade > 0 ? `<span class="muted num">Faltam ${formatBRLShort(res.faltaMeta)}</span>` : ''}
           </div>
@@ -126,27 +109,24 @@ export async function renderLiberdadeView(root, ctx) {
 
         <div class="tiles-grid">
           <div class="tile-box">
-            <div style="display:inline-flex;align-items:center;gap:2px;">
+            <div class="row" style="gap:6px;">
               <span class="muted">Aportes em ${escapeHtml(mesCurto)}</span>
               ${tipBtn('aportes')}
             </div>
-            ${tipInlineMobile('aportes')}
             <strong class="num">${formatBRLShort(res.aportesMes)} <span class="muted" style="font-weight:400;">de ${formatBRLShort(res.alvoMes)}</span></strong>
           </div>
           <div class="tile-box">
-            <div style="display:inline-flex;align-items:center;gap:2px;">
+            <div class="row" style="gap:6px;">
               <span class="muted">Total aportado</span>
               ${tipBtn('aportado')}
             </div>
-            ${tipInlineMobile('aportado')}
             <strong class="num">${formatBRLShort(res.totalAportado)}</strong>
           </div>
           <div class="tile-box">
-            <div style="display:inline-flex;align-items:center;gap:2px;">
+            <div class="row" style="gap:6px;">
               <span class="muted">Rendimento</span>
               ${tipBtn('rendimento')}
             </div>
-            ${tipInlineMobile('rendimento')}
             <strong class="num ${res.rendimentoValor >= 0 ? 'val-accent' : 'val-warn'}">
               ${res.rendimentoValor >= 0 ? '+ ' : '− '}${formatBRLShort(Math.abs(res.rendimentoValor))}
               <span class="muted" style="font-weight:400;">(${formatPct(res.rendimentoPct)})</span>
@@ -155,49 +135,47 @@ export async function renderLiberdadeView(root, ctx) {
         </div>
       </section>
 
-      <div class="grid-2">
-        <section class="card">
-          <div class="card-header">
-            <div style="display:inline-flex;align-items:center;gap:4px;">
-              <h2 class="card-title">Reserva de emergência</h2>
+      <div class="split">
+        <section class="panel">
+          <div class="hrow">
+            <div class="row" style="gap:8px;">
+              <h2>Reserva de emergência</h2>
               ${tipBtn('reserva', reservaTipTexto)}
             </div>
-            <span class="lock-badge">${ICON_LOCK} Obrigatória</span>
+            <span class="lockb">${icon('lock', 13)} Obrigatória</span>
           </div>
-          ${tipInlineMobile('reserva', reservaTipTexto)}
-          <div style="margin-bottom:10px;">
-            <span class="kpi-val num">${formatBRLShort(res.reserva.valorHoje)}</span>
+          <div>
+            <span class="big-num" style="font-size:28px;">${formatBRLShort(res.reserva.valorHoje)}</span>
             <span class="muted num"> de ${formatBRLShort(res.reserva.ideal)}</span>
           </div>
-          <div class="bar-track" style="height:12px;margin-bottom:8px;">
-            <div class="bar-fill" style="width:${res.reserva.pctIdeal.toFixed(1)}%;background:var(--grupo-liberdade);"></div>
+          <div class="bar-track" style="height:12px;">
+            <div class="bar-fill" style="width:${res.reserva.pctIdeal.toFixed(1)}%;background:var(--s-teal);"></div>
             <div class="bar-target" style="left:${res.reserva.posMinPct.toFixed(1)}%;"></div>
           </div>
-          <div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;" class="muted num">
+          <div class="row num muted small" style="justify-content:space-between;">
             <span>R$ 0</span>
             <span>Mínimo ${formatBRLShort(res.reserva.minimo)}</span>
             <span>Ideal ${formatBRLShort(res.reserva.ideal)}</span>
           </div>
-          <p class="${res.reserva.status === 'abaixo_minimo' ? 'val-warn' : 'val-accent'}" style="margin:10px 0 0;font-weight:600;font-size:14px;">
+          <p class="${res.reserva.status === 'abaixo_minimo' ? 'val-warn' : 'val-accent'}" style="margin:4px 0 0;font-weight:600;font-size:14px;">
             ${escapeHtml(res.reserva.mensagem)}
           </p>
         </section>
 
-        <section class="card">
-          <div class="card-header">
-            <div style="display:inline-flex;align-items:center;gap:4px;">
-              <h2 class="card-title">Onde está o dinheiro</h2>
+        <section class="panel">
+          <div class="hrow">
+            <div class="row" style="gap:8px;">
+              <h2>Onde está o dinheiro</h2>
               ${tipBtn('distribuicao')}
             </div>
           </div>
-          ${tipInlineMobile('distribuicao')}
-          <div class="stack-bar" role="img" aria-label="Distribuição: ${escapeHtml(res.categorias.map((c) => `${c.categoria} ${formatPct(c.percentualGrupo)}`).join(', '))}">
+          <div class="stack" style="height:16px;" role="img" aria-label="Distribuição: ${escapeHtml(res.categorias.map((c) => `${c.categoria} ${formatPct(c.percentualGrupo)}`).join(', '))}">
             ${res.categorias.map((c) => c.percentualGrupo > 0 ? `<span style="width:${c.percentualGrupo.toFixed(2)}%;background:${c.cor};"></span>` : '').join('')}
           </div>
-          <div class="list" style="margin-top:12px;">
+          <div class="list">
             ${res.categorias.map((c) => `
               <div class="row-item" style="padding:8px 0;">
-                <div class="row-main" style="display:flex;align-items:center;gap:8px;">
+                <div class="row grow" style="gap:10px;">
                   <span class="dot" style="background:${c.cor};"></span>
                   <span>${escapeHtml(c.categoria)}</span>
                 </div>
@@ -208,16 +186,14 @@ export async function renderLiberdadeView(root, ctx) {
         </section>
       </div>
 
-      <section class="card">
-        <div class="card-header">
-          <div style="display:inline-flex;align-items:center;gap:4px;">
-            <h2 class="card-title">Investimentos</h2>
+      <section class="panel">
+        <div class="hrow">
+          <div class="row" style="gap:8px;">
+            <h2>Investimentos</h2>
             ${tipBtn('tipos')}
           </div>
           <button type="button" class="btn btn-sm" id="btn-gerenciar-cats-lib">Gerenciar categorias</button>
         </div>
-        ${tipInlineMobile('tipos')}
-        ${tipInlineMobile('valor_hoje')}
 
         <div class="scroll-x">
           <div style="min-width:640px;">
@@ -225,7 +201,7 @@ export async function renderLiberdadeView(root, ctx) {
               <span>Categoria</span>
               <span>Tipo</span>
               <span class="col-right">Aportado</span>
-              <span class="col-right" style="display:inline-flex;justify-content:flex-end;align-items:center;gap:2px;">Valor hoje ${tipBtn('valor_hoje')}</span>
+              <span class="col-right" style="display:inline-flex;justify-content:flex-end;align-items:center;gap:6px;">Valor hoje ${tipBtn('valor_hoje')}</span>
               <span class="col-right">Rendimento</span>
               <span></span>
             </div>
@@ -235,7 +211,7 @@ export async function renderLiberdadeView(root, ctx) {
               return `
                 <div class="inv-row-wrap">
                   <div class="inv-grid inv-row">
-                    <span style="display:inline-flex;align-items:center;gap:8px;font-weight:600;">
+                    <span class="row" style="gap:10px;font-weight:600;">
                       <span class="dot" style="background:${c.cor};"></span>
                       ${escapeHtml(c.categoria)}
                     </span>
@@ -254,7 +230,7 @@ export async function renderLiberdadeView(root, ctx) {
                     </span>
                   </div>
                   ${isEdit ? `
-                    <form data-save-inv="${escapeHtml(c.categoria)}" style="display:flex;gap:8px;flex-wrap:wrap;background:var(--surface2);padding:10px;border-radius:var(--radius-sm);margin-bottom:8px;">
+                    <form data-save-inv="${escapeHtml(c.categoria)}" class="editor" style="flex-direction:row;flex-wrap:wrap;">
                       <input type="text" inputmode="decimal" name="valor" value="${escapeHtml(formatBRLInput(c.valorHoje))}" placeholder="Valor hoje (R$)" style="flex:1;min-width:140px;" required>
                       <input type="date" name="data" value="${todayISO()}" style="max-width:170px;" required>
                       <button type="submit" class="btn btn-primary btn-sm">Salvar valor</button>
@@ -275,27 +251,26 @@ export async function renderLiberdadeView(root, ctx) {
         </div>
       </section>
 
-      <div class="grid-2">
-        <section class="card">
-          <div class="card-header">
-            <div style="display:inline-flex;align-items:center;gap:4px;">
-              <h2 class="card-title">Metas</h2>
+      <div class="split">
+        <section class="panel">
+          <div class="hrow">
+            <div class="row" style="gap:8px;">
+              <h2>Metas</h2>
               ${tipBtn('metas')}
             </div>
-            <div style="display:flex;align-items:center;gap:8px;">
+            <div class="row">
               <span class="muted num">${res.metas.length} ativa(s)</span>
               <button type="button" class="btn btn-sm" id="btn-toggle-nova-meta">${ui.showNovaMeta ? 'Fechar' : '+ Nova meta'}</button>
             </div>
           </div>
-          ${tipInlineMobile('metas')}
 
           ${ui.showNovaMeta ? `
-            <form id="form-lib-nova-meta" style="display:flex;flex-direction:column;gap:10px;background:var(--surface2);padding:12px;border-radius:var(--radius-sm);margin-bottom:12px;">
+            <form id="form-lib-nova-meta" class="editor">
               <div class="field">
                 <label class="field-label" for="lib-meta-nome">Nome da meta</label>
                 <input id="lib-meta-nome" type="text" placeholder="Ex.: Entrada do apartamento" required>
               </div>
-              <div class="grid-2" style="gap:8px;">
+              <div class="egrid">
                 <div class="field">
                   <label class="field-label" for="lib-meta-alvo">Valor-alvo (R$)</label>
                   <input id="lib-meta-alvo" type="text" inputmode="decimal" placeholder="Ex.: 50000" required>
@@ -318,7 +293,7 @@ export async function renderLiberdadeView(root, ctx) {
               const isConfirm = ui.confirmDelMetaId === m.id;
               return `
                 <div class="row-item" style="flex-direction:column;align-items:stretch;gap:8px;">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                  <div class="row wrap" style="justify-content:space-between;">
                     <div>
                       <div class="row-title">${escapeHtml(m.nome)}</div>
                       <div class="row-sub">${escapeHtml(catLabel)}</div>
@@ -326,11 +301,11 @@ export async function renderLiberdadeView(root, ctx) {
                     <div class="row-right">
                       <span class="num"><strong>${formatBRLShort(m.valorAtual)}</strong> <span class="muted">/ ${formatBRLShort(m.valor_alvo)}</span></span>
                       ${m.obrigatoria
-                        ? `<span class="lock-badge" title="Obrigatória">${ICON_LOCK}</span>`
+                        ? `<span class="lockb" title="Obrigatória">${icon('lock', 13)}</span>`
                         : isConfirm
                           ? `<button type="button" class="btn btn-sm btn-danger-solid" data-del-meta-confirm="${escapeHtml(m.id)}">Confirmar</button>
                              <button type="button" class="btn btn-sm" data-del-meta-cancel>Cancelar</button>`
-                          : `<button type="button" class="btn btn-sm" data-del-meta-ask="${escapeHtml(m.id)}" aria-label="Excluir meta ${escapeHtml(m.nome)}">${ICON_TRASH}</button>`}
+                          : `<button type="button" class="btn btn-sm btn-icon btn-ghost btn-danger" data-del-meta-ask="${escapeHtml(m.id)}" aria-label="Excluir meta ${escapeHtml(m.nome)}">${icon('trash', 15)}</button>`}
                     </div>
                   </div>
                   <div class="bar-track" style="height:8px;">
@@ -345,9 +320,9 @@ export async function renderLiberdadeView(root, ctx) {
           </div>
         </section>
 
-        <section class="card">
-          <div class="card-header">
-            <h2 class="card-title">Últimos aportes</h2>
+        <section class="panel">
+          <div class="hrow">
+            <h2>Últimos aportes</h2>
             <span class="muted">${res.ultimosAportes.length} registro(s)</span>
           </div>
           ${res.ultimosAportes.length === 0 ? `
@@ -377,52 +352,7 @@ export async function renderLiberdadeView(root, ctx) {
     bind();
   }
 
-  let cleanupDocListeners = null;
-
-  function clearDocListeners() {
-    cleanupDocListeners?.();
-    cleanupDocListeners = null;
-  }
-
   function bind() {
-    clearDocListeners();
-    root.querySelectorAll('[data-lib-tip]').forEach((b) =>
-      b.addEventListener('click', (e) => {
-        e.stopPropagation();
-        ui.openTip = ui.openTip === b.dataset.libTip ? null : b.dataset.libTip;
-        draw();
-      })
-    );
-
-    if (ui.openTip) {
-      const onDocClick = (e) => {
-        if (!root.isConnected || !root.querySelector('.lib-tip-wrap')) {
-          clearDocListeners();
-          return;
-        }
-        if (ui.openTip && !e.target.closest?.('.lib-tip-wrap')) {
-          ui.openTip = null;
-          draw();
-        }
-      };
-      const onKey = (e) => {
-        if (!root.isConnected || !root.querySelector('.lib-tip-wrap')) {
-          clearDocListeners();
-          return;
-        }
-        if (e.key === 'Escape' && ui.openTip) {
-          ui.openTip = null;
-          draw();
-        }
-      };
-      document.addEventListener('click', onDocClick);
-      document.addEventListener('keydown', onKey);
-      cleanupDocListeners = () => {
-        document.removeEventListener('click', onDocClick);
-        document.removeEventListener('keydown', onKey);
-      };
-    }
-
     document.getElementById('btn-novo-aporte')?.addEventListener('click', () => {
       ctx.state.draftNovo = { tipo: 'saida', grupo: 'Liberdade financeira' };
       navigate('novo');

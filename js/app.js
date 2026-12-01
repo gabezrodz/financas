@@ -81,6 +81,20 @@ selectAdapter();
 let reconnecting = false;
 let renderGeneration = 0;
 let lastSignedIn = auth.getState().signedIn;
+let lastAnimatedKey = '';
+let animTimer = null;
+
+function triggerRouteAnimation(rootEl, key) {
+  if (!rootEl || lastAnimatedKey === key) return;
+  lastAnimatedKey = key;
+  clearTimeout(animTimer);
+  rootEl.classList.remove('view-enter', 'anim-bars');
+  void rootEl.offsetWidth;
+  rootEl.classList.add('view-enter', 'anim-bars');
+  animTimer = setTimeout(() => {
+    rootEl.classList.remove('view-enter', 'anim-bars');
+  }, 560);
+}
 
 auth.onStateChange((st) => {
   const wasSignedIn = lastSignedIn;
@@ -357,6 +371,7 @@ export async function render() {
       },
     });
     if (myGen !== renderGeneration) return;
+    triggerRouteAnimation(root, `${state.route}|${state.mes}|${state.params.get('aba') || ''}`);
     renderStatusBanner();
   } catch (err) {
     if (myGen !== renderGeneration) return;

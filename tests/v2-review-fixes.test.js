@@ -102,7 +102,8 @@ test('Review Important #1, #2, #3, #5 e #6: regressões de UI mobile/lote/liberd
   assert.match(loteSrc, /\[data-lf="valor"\]/, 'Alterar valor padrão deve sincronizar inputs DOM não sobrescritos');
 
   const libSrc = fs.readFileSync(path.join(ROOT, 'js/features/liberdade/liberdade-view.js'), 'utf8');
-  assert.match(libSrc, /removeEventListener/, 'Listeners de tooltip em document devem ser limpos para evitar vazamento');
+  assert.match(libSrc, /data-tooltip=/, 'Liberdade financeira deve usar tooltips padrão do sistema sem listeners manuais em document');
+  assert.doesNotMatch(libSrc, /document\.addEventListener/, 'Liberdade financeira não deve registrar listeners globais em document');
 
   const cfgSrc = fs.readFileSync(path.join(ROOT, 'js/features/config/config-view.js'), 'utf8');
   assert.doesNotMatch(cfgSrc, /grid-template-columns:1fr auto auto auto/, 'Form inline de edição de cartão deve quebrar linha em 320-360px');

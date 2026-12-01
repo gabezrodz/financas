@@ -171,23 +171,28 @@ export async function renderGraficosView(root, ctx) {
 
       <div class="split">
         <section class="panel">
-          <div>
-            <h2>Alocação dos investimentos</h2>
-            <p class="note">Posição de hoje · clique numa fatia ou botão para ver a composição.</p>
+          <div class="hrow">
+            <div>
+              <h2>Alocação dos investimentos</h2>
+              <p class="note">Posição de hoje · clique numa fatia ou botão para ver a composição.</p>
+            </div>
+            <strong class="num" style="font-size:15px;" data-tooltip="Total investido hoje somando Reserva, Liberdade financeira e Metas: ${escapeHtml(formatBRL(dados.alocacaoInvestimentos.total))}">
+              Total: ${formatBRLShort(dados.alocacaoInvestimentos.total)}
+            </strong>
           </div>
           <div class="donut-wrap">
             ${renderDonut({
               donutId: 'aloc',
-              selectedKey: fatiaAtiva.id,
+              selectedKey: ui.alocShowTotal ? null : fatiaAtiva.id,
               parts: dados.alocacaoInvestimentos.fatias,
-              centerLabel: fatiaAtiva.curto,
-              centerValue: formatBRLShort(fatiaAtiva.total),
-              centerSub: formatPctBR(fatiaAtiva.pct),
+              centerLabel: ui.alocShowTotal ? 'Total investido' : fatiaAtiva.curto,
+              centerValue: formatBRLShort(ui.alocShowTotal ? dados.alocacaoInvestimentos.total : fatiaAtiva.total),
+              centerSub: ui.alocShowTotal ? '100%' : formatPctBR(fatiaAtiva.pct),
               ariaLabel: `Alocação: ${dados.alocacaoInvestimentos.fatias.map((f) => `${f.nome} ${formatPctBR(f.pct)}`).join(', ')}`,
             })}
             <div class="donut-legend" style="gap:8px;">
               ${dados.alocacaoInvestimentos.fatias.map((f) => `
-                <button type="button" class="alloc-btn" style="--c:${f.cor};" data-graf-bucket="${f.id}" aria-pressed="${f.id === fatiaAtiva.id}">
+                <button type="button" class="alloc-btn" style="--c:${f.cor};" data-graf-bucket="${f.id}" aria-pressed="${!ui.alocShowTotal && f.id === fatiaAtiva.id}">
                   <span class="dot" style="background:${f.cor};width:12px;height:12px;"></span>
                   <span style="flex:1;display:flex;flex-direction:column;">
                     <strong>${escapeHtml(f.nome)}</strong>
@@ -272,7 +277,7 @@ export async function renderGraficosView(root, ctx) {
             </div>
           </div>
           <div class="chart-legend" style="justify-content:space-between;margin:0;">
-            <div class="row" style="gap:12px;">
+            <div class="row wrap" style="gap:16px;">
               <span><i class="swl" style="background:var(--pix);"></i>Pix e dinheiro</span>
               <span><i class="swl" style="background:var(--card);"></i>Cartão</span>
             </div>
@@ -449,7 +454,12 @@ export async function renderGraficosView(root, ctx) {
         ui.selFluxo = ui.selFluxo === key ? null : key;
         focusAfterDraw(sel);
       } else if (donutId === 'aloc') {
-        ui.bucket = key;
+        if (!ui.alocShowTotal && ui.bucket === key) {
+          ui.alocShowTotal = true;
+        } else {
+          ui.alocShowTotal = false;
+          ui.bucket = key;
+        }
         ui.selCompItem = null;
         focusAfterDraw(sel);
       }
@@ -487,6 +497,7 @@ export async function renderGraficosView(root, ctx) {
 
     root.querySelectorAll('[data-graf-bucket]').forEach((b) =>
       b.addEventListener('click', () => {
+        ui.alocShowTotal = false;
         ui.bucket = b.dataset.grafBucket;
         ui.selCompItem = null;
         draw();

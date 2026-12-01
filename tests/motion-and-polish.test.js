@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+
+test('Polish #1: fatias SVG não exibem borda quadrada preta no clique, mas mantêm foco acessível no teclado', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'css/app.css'), 'utf8');
+  assert.match(css, /\.donut-slice:focus\s*\{[^}]*outline:\s*none/, 'Clique na fatia SVG não deve desenhar retângulo preto de foco');
+  assert.match(css, /\.donut-slice:focus-visible\s*\{[^}]*drop-shadow/, 'Foco por teclado na fatia deve usar destaque curvo via drop-shadow');
+});
+
+test('Polish #2: Alocação dos investimentos exibe o valor total investido no cabeçalho', () => {
+  const grafSrc = fs.readFileSync(path.join(ROOT, 'js/features/graficos/graficos-view.js'), 'utf8');
+  assert.match(grafSrc, /Alocação dos investimentos[\s\S]{0,450}alocacaoInvestimentos\.total/, 'Cabeçalho de Alocação deve exibir o total investido');
+});
+
+test('Polish #3: legendas de gráficos têm espaçamento entre quadrado de cor e nome mesmo dentro de .row', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'css/app.css'), 'utf8');
+  assert.match(css, /\.chart-legend\s+span\s*\{[^}]*gap:\s*8px/, 'Qualquer span dentro de .chart-legend deve ter gap de 8px entre cor e texto');
+});
+
+test('Polish #4: Liberdade financeira usa tooltips padrão do sistema (.info-hint + data-tooltip)', () => {
+  const libSrc = fs.readFileSync(path.join(ROOT, 'js/features/liberdade/liberdade-view.js'), 'utf8');
+  assert.match(libSrc, /class="info-hint"[^>]*data-tooltip=/, 'Liberdade financeira deve usar .info-hint + data-tooltip');
+  assert.doesNotMatch(libSrc, /lib-tip-popover|data-lib-tip/, 'Popover clicável customizado deve ser removido');
+});
+
+test('Motion: animações fluidas usam GPU (transform/opacity), disparam só na troca de tela/mês e respeitam reduced-motion', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'css/app.css'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+
+  assert.match(css, /@keyframes\s+barGrow\s*\{[\s\S]*scaleX\(0\)[\s\S]*scaleX\(1\)/);
+  assert.match(css, /@keyframes\s+viewEnter\s*\{[\s\S]*translateY/);
+  assert.match(css, /@keyframes\s+detReveal\s*\{[\s\S]*translateY/);
+  assert.match(css, /\.anim-bars\s+\.bar-fill/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce/);
+  assert.match(appSrc, /anim-bars/, 'app.js deve aplicar .anim-bars apenas na entrada de rota/mês');
+});
