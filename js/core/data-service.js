@@ -11,6 +11,8 @@ import { createLancamento, confirmarPrevisto, dispensarLancamento, filterLancame
 import { buildAvisoKey } from '../features/dashboard/avisos-domain.js';
 import { createRecorrente, gerarPrevistosDoMes, aplicarEdicaoRecorrenteEmPrevistos } from '../features/recorrentes/recorrentes-domain.js';
 import { calcularPatrimonio, validarEncerramentoConta } from '../features/patrimonio/patrimonio-domain.js';
+import { avaliarConquistas } from '../features/patrimonio/conquistas-domain.js';
+import { calcularResumoLiberdade } from '../features/liberdade/liberdade-domain.js';
 import { createEmptyState } from './adapters/local-adapter.js';
 
 function makeId(prefix = 'id') {
@@ -140,6 +142,32 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
     authRequired = false;
     lastSyncAt = new Date().toISOString();
     writeCache(state);
+  }
+
+  async function syncConquistas() {
+    const cfg = parseConfigRows(state.Config);
+    const pat = calcularPatrimonio({ contas: state.Contas, saldos: state.Saldos });
+    const lib = calcularResumoLiberdade({
+      categorias: state.Categorias,
+      lancamentos: state.Lancamentos,
+      valoresInvestimento: state.ValoresInvestimento,
+      metas: state.Metas,
+      config: cfg,
+    });
+    const novas = avaliarConquistas({
+      patrimonioTotal: pat.total,
+      reservaValor: lib.reserva.valorHoje,
+      reservaMinimo: cfg.reserva_minimo,
+      reservaIdeal: cfg.reserva_ideal,
+      metasComProgresso: lib.metas,
+      conquistasExistentes: state.Conquistas,
+      marcosConfig: cfg.marcos_patrimonio,
+      makeId: () => makeId('cq'),
+    });
+    if (novas.length > 0) {
+      await commitSheet('Conquistas', [...state.Conquistas, ...novas]);
+    }
+    return novas;
   }
 
   return {
@@ -302,6 +330,9 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
           await commitSheet('Metas', nextMetas);
         }
       }
+      if (patch?.marcos_patrimonio !== undefined || patch?.reserva_minimo !== undefined || patch?.reserva_ideal !== undefined) {
+        await syncConquistas();
+      }
       return next;
     },
 
@@ -409,6 +440,7 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
       if (idx >= 0) next[idx] = record;
       else next.push(record);
       await commitSheet('Metas', next);
+      await syncConquistas();
       return record;
     },
 
@@ -424,6 +456,7 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
       if (idx >= 0) next[idx] = record;
       else next.push(record);
       await commitSheet('ValoresInvestimento', next);
+      await syncConquistas();
       return record;
     },
 
@@ -450,6 +483,7 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
       if (idx >= 0) next[idx] = record;
       else next.push(record);
       await commitSheet('Contas', next);
+      if (record.saldo_inicial > 0) await syncConquistas();
       return record;
     },
 
@@ -473,6 +507,7 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
       if (idx >= 0) next[idx] = record;
       else next.push(record);
       await commitSheet('Saldos', next);
+      await syncConquistas();
       return record;
     },
 
@@ -646,6 +681,16 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
         }
       }
       return confirmado;
+    },
+
+    async marcarConquistaVista(id) {
+      const s = await ensureLoaded();
+      const idx = s.Conquistas.findIndex((c) => c.id === id);
+      if (idx < 0) return false;
+      const next = s.Conquistas.slice();
+      next[idx] = { ...next[idx], visto: true };
+      await commitSheet('Conquistas', next);
+      return true;
     },
   };
 }

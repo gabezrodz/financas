@@ -3,6 +3,7 @@ import {
   calcularPatrimonio,
   calcularProgressoMetas,
 } from './patrimonio-domain.js';
+import { calcularProximoMarco } from './conquistas-domain.js';
 import { escapeHtml, formatBRL, formatBRLInput, formatBRLShort, formatDataCompletaBR, todayISO } from '../../shared/format.js';
 
 const TIPO_CONTA_LABELS = {
@@ -323,7 +324,50 @@ export async function renderPatrimonioView(root, ctx) {
           </div>
         </section>
       </div>
-      <div id="pat-conquistas-slot"></div>
+      <div id="pat-conquistas-slot">
+        ${(() => {
+          const prox = calcularProximoMarco(pat.total, snap.config?.marcos_patrimonio);
+          const conquistasOrd = (snap.Conquistas || []).slice().sort((a, b) => String(b.atingido_em || '').localeCompare(String(a.atingido_em || '')));
+          const descConquista = (c) => {
+            if (c.tipo === 'meta') return `Meta alcançada: ${c.ref} (${formatBRL(c.valor)})`;
+            if (c.tipo === 'reserva_minimo') return `Reserva de emergência atingiu o mínimo (${formatBRL(c.valor)})`;
+            if (c.tipo === 'reserva_ideal') return `Reserva de emergência completa (${formatBRL(c.valor)})`;
+            return `Marco de patrimônio: ${formatBRL(c.valor)}`;
+          };
+          return `
+            <section class="card">
+              <div class="card-header">
+                <h2 class="card-title">Conquistas e próximo marco</h2>
+                <span class="badge badge-ok num">${conquistasOrd.length} conquista(s)</span>
+              </div>
+              <div style="margin-bottom:14px;">
+                <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;margin-bottom:6px;">
+                  <span>Próximo marco: <strong class="num">${formatBRLShort(prox.proximo)}</strong></span>
+                  <span class="muted num">Faltam ${formatBRLShort(prox.falta)} (${prox.progressoPct.toFixed(0)}%)</span>
+                </div>
+                <div class="bar-track" style="height:10px;">
+                  <div class="bar-fill" style="width:${prox.progressoPct.toFixed(1)}%;background:var(--accent);"></div>
+                </div>
+              </div>
+              ${conquistasOrd.length === 0 ? `
+                <div class="muted">Atualize seus saldos e metas para registrar suas primeiras conquistas.</div>
+              ` : `
+                <div class="list">
+                  ${conquistasOrd.map((c) => `
+                    <div class="row-item">
+                      <div class="row-main">
+                        <div class="row-title">${escapeHtml(descConquista(c))}</div>
+                        <div class="row-sub num">${formatDataCompletaBR(String(c.atingido_em || '').slice(0, 10))}</div>
+                      </div>
+                      <span class="badge badge-ok">Atingido</span>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+            </section>
+          `;
+        })()}
+      </div>
       ${renderModal()}
     `;
 

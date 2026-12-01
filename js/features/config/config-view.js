@@ -288,6 +288,11 @@ export async function renderConfigView(root, ctx) {
           ${data.getMode() === 'local' ? `<button type="button" class="btn btn-sm btn-danger" id="btn-exit-test">Sair do modo de teste</button>` : ''}
           <button type="button" class="btn btn-sm" id="btn-export-json">Exportar backup JSON</button>
         </div>
+        <form id="form-marcos-patrimonio" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;">
+          <label class="field-label" for="input-marcos-pat">Marcos automáticos de patrimônio (valores separados por vírgula)</label>
+          <input id="input-marcos-pat" type="text" value="${escapeHtml((config.marcos_patrimonio || []).join(', '))}" placeholder="1000, 10000, 15000, 20000...">
+          <button type="submit" class="btn btn-sm" style="align-self:flex-start;">Salvar marcos</button>
+        </form>
       </section>
     `;
 
@@ -550,6 +555,28 @@ export async function renderConfigView(root, ctx) {
 
     document.getElementById('btn-install-app')?.addEventListener('click', () => {
       ctx.onInstallApp?.();
+    });
+
+    document.getElementById('form-marcos-patrimonio')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const raw = document.getElementById('input-marcos-pat').value;
+      const lista = raw
+        .split(/[,\s;]+/)
+        .map((s) => Number(s.replace(/\./g, '').trim()))
+        .filter((n) => Number.isFinite(n) && n > 0)
+        .sort((a, b) => a - b);
+      if (lista.length === 0) {
+        showToast('Informe ao menos um valor numérico válido para os marcos.');
+        return;
+      }
+      try {
+        await data.saveConfig({ marcos_patrimonio: [...new Set(lista)] });
+        showToast('Marcos de patrimônio salvos!');
+        render();
+      } catch (err) {
+        if (err.name === 'AuthExpiredError') onAuthExpired(err);
+        else showToast(err.message);
+      }
     });
 
     document.getElementById('btn-reset-demo')?.addEventListener('click', async () => {
