@@ -1,12 +1,21 @@
 /* Base & mobile-native polish */
 html, body {
   overscroll-behavior: none;
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+.scroll-x {
+  overflow-x: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
 }
 
 button, a, [role="button"] {
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
   font-family: inherit;
 }
 
@@ -152,7 +161,7 @@ textarea {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 16px);
+  padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + var(--sp-5));
 }
 
 .topbar {
@@ -162,11 +171,11 @@ textarea {
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
-  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
+  padding: calc(var(--sp-3) + env(safe-area-inset-top, 0px)) var(--sp-4) var(--sp-3);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--sp-2);
   flex-wrap: wrap;
 }
 
@@ -258,10 +267,10 @@ textarea {
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 16px;
+  padding: var(--sp-4);
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--sp-4);
 }
 
 /* Bottom nav (mobile) */
@@ -320,7 +329,7 @@ textarea {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  padding: 18px;
+  padding: var(--sp-4);
   min-width: 0;
 }
 
@@ -328,8 +337,8 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 14px;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
   flex-wrap: wrap;
 }
 
@@ -349,13 +358,13 @@ textarea {
 .grid-kpi {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--sp-3);
 }
 
 .grid-2 {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 18px;
+  gap: var(--sp-4);
 }
 
 .kpi-label {
@@ -927,6 +936,24 @@ textarea {
 
 .mobile-subnav::-webkit-scrollbar {
   display: none;
+}
+
+/* Ajuste fino para telas muito estreitas (320px - 374px — F2) */
+@media (max-width: 374px) {
+  .kpi-val {
+    font-size: 20px;
+  }
+  .month-label {
+    min-width: 108px;
+    font-size: 14px;
+    padding: 0 var(--sp-1);
+  }
+  .row-item {
+    gap: var(--sp-2);
+  }
+  .card {
+    padding: var(--sp-3);
+  }
 }
 
 /* Desktop breakpoint */

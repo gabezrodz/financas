@@ -63,21 +63,25 @@ export async function renderDashboardView(root, ctx) {
           <span class="muted">Azul: entradas · Laranja: saídas (inclui projeção de recorrentes)</span>
         </div>
         ${renderAnualChart(anual)}
-        <div class="table-head table-anual-head" style="margin-top:16px;">
-          <span>Mês</span>
-          <span class="col-right" data-tooltip="Total de entradas (realizadas + previstas)">Entradas</span>
-          <span class="col-right" data-tooltip="Total de saídas (realizadas + previstas + recorrentes)">Saídas</span>
-          <span class="col-right" data-tooltip="Diferença entre entradas e saídas no mês">Saldo</span>
-        </div>
-        <div class="list">
-          ${anual.map((m) => `
-            <div class="table-anual-row">
-              <strong>${escapeHtml(formatMesLabel(m.mes))}</strong>
-              <span class="num col-right val-in">+ ${formatBRLShort(m.entradas)}</span>
-              <span class="num col-right val-out">− ${formatBRLShort(m.saidas)}</span>
-              <strong class="num col-right ${m.saldo < 0 ? 'val-warn' : ''}">${formatBRLShort(m.saldo)}</strong>
+        <div class="scroll-x" style="margin-top:16px;">
+          <div style="min-width:420px;">
+            <div class="table-head table-anual-head">
+              <span>Mês</span>
+              <span class="col-right" data-tooltip="Total de entradas (realizadas + previstas)">Entradas</span>
+              <span class="col-right" data-tooltip="Total de saídas (realizadas + previstas + recorrentes)">Saídas</span>
+              <span class="col-right" data-tooltip="Diferença entre entradas e saídas no mês">Saldo</span>
             </div>
-          `).join('')}
+            <div class="list">
+              ${anual.map((m) => `
+                <div class="table-anual-row">
+                  <strong>${escapeHtml(formatMesLabel(m.mes))}</strong>
+                  <span class="num col-right val-in">+ ${formatBRLShort(m.entradas)}</span>
+                  <span class="num col-right val-out">− ${formatBRLShort(m.saidas)}</span>
+                  <strong class="num col-right ${m.saldo < 0 ? 'val-warn' : ''}">${formatBRLShort(m.saldo)}</strong>
+                </div>
+              `).join('')}
+            </div>
+          </div>
         </div>
       </section>
     ` : `
