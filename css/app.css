@@ -2524,3 +2524,109 @@ code, .code {
     opacity: 0.75;
   }
 }
+
+/* Barras horizontais empilhadas interativas (data-viz.md — Gráficos) */
+.stacked-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.stacked-dist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.stacked-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stacked-val-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.stacked-val-row .big-num {
+  font-size: var(--fs-28);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.stacked-track {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 20px;
+  padding: 2px 0;
+  border-radius: 4px;
+  background: var(--sunken);
+  overflow: visible;
+}
+
+.stacked-seg {
+  min-width: 6px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out), filter 150ms var(--ease-out);
+}
+
+.stacked-seg:first-child {
+  border-radius: 4px 2px 2px 4px;
+}
+
+.stacked-seg:last-child {
+  border-radius: 2px 4px 4px 2px;
+}
+
+.stacked-seg:only-child {
+  border-radius: 4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .stacked-seg:hover {
+    filter: brightness(1.08);
+    transform: scaleY(1.12);
+  }
+}
+
+.stacked-seg.selected {
+  transform: scaleY(1.18);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--ink);
+  z-index: 1;
+}
+
+.stacked-seg.dimmed {
+  opacity: 0.34;
+}
+
+.stacked-seg:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  z-index: 2;
+}
+
+.stacked-empty {
+  flex: 1;
+  border-radius: 4px;
+  background: var(--sunken);
+}
+
+.anim-bars .stacked-track {
+  transform-origin: left center;
+  animation: barGrow 340ms var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-bars .stacked-track {
+    animation: none !important;
+    transform: none !important;
+  }
+}

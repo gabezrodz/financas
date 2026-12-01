@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { renderDonut } from '../js/shared/charts.js';
+import { renderDonut, renderStackedBar } from '../js/shared/charts.js';
 import { calcularDadosGraficosMes } from '../js/features/graficos/graficos-domain.js';
 import { RESERVA_NOME, getDefaultPorcentagens } from '../js/core/schema.js';
 
@@ -86,4 +86,28 @@ test('Item 8: graficos-view usa cores DS v3 e torna todos os blocos clicáveis p
   assert.match(src, /data-graf-soma-det/);
   assert.match(src, /var\(--pix\)/);
   assert.match(src, /var\(--card\)/);
+  assert.match(src, /renderStackedBar/);
+});
+
+test('Hallmark data-viz: renderStackedBar gera barra horizontal empilhada clicável com estados selecionado e esmaecido', () => {
+  const html = renderStackedBar({
+    barId: 'fluxo',
+    selectedKey: 'Custo fixo',
+    parts: [
+      { id: 'Custo fixo', nome: 'Custo fixo', valor: 3000, pct: 60, cor: 'var(--s-blue)' },
+      { id: 'Lazer', nome: 'Lazer', valor: 2000, pct: 40, cor: 'var(--s-magenta)' },
+    ],
+    summaryLabel: 'Custo fixo',
+    summaryValue: 'R$ 3.000',
+    summarySub: '60,0%',
+    ariaLabel: 'Saídas por grupo',
+  });
+
+  assert.match(html, /class="stacked-track"/);
+  assert.match(html, /data-stack-id="fluxo"/);
+  assert.match(html, /data-stack-seg="Custo fixo"/);
+  assert.match(html, /data-stack-seg="Lazer"/);
+  assert.match(html, /class="stacked-seg selected"/);
+  assert.match(html, /class="stacked-seg dimmed"/);
+  assert.match(html, /aria-pressed="true"/);
 });

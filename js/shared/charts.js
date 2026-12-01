@@ -85,3 +85,54 @@ export function renderDonut({
     </div>
   `;
 }
+
+export function renderStackedBar({
+  parts = [],
+  summaryLabel = '',
+  summaryValue = '',
+  summarySub = '',
+  ariaLabel = '',
+  barId = '',
+  selectedKey = null,
+}) {
+  const nonZero = parts.filter((p) => (Number(p.pct) || 0) > 0);
+  const hasActiveSelected = selectedKey !== null
+    && nonZero.some((p) => String(p.id ?? p.nome ?? '') === String(selectedKey));
+
+  const segments = nonZero.map((p) => {
+    const key = p.id ?? p.nome ?? '';
+    const pct = Math.min(100, Math.max(0, Number(p.pct) || 0));
+    const isSelected = hasActiveSelected && String(selectedKey) === String(key);
+    const isDimmed = hasActiveSelected && String(selectedKey) !== String(key);
+    const cls = `stacked-seg${isSelected ? ' selected' : isDimmed ? ' dimmed' : ''}`;
+    const segLabel = `${p.nome}: ${formatPctBR(pct)}`;
+
+    return `
+      <button
+        type="button"
+        class="${cls}"
+        style="flex:${pct.toFixed(3)} 0 0;background:${escapeHtml(p.cor)};"
+        data-stack-id="${escapeHtml(barId)}"
+        data-stack-seg="${escapeHtml(String(key))}"
+        aria-pressed="${isSelected}"
+        aria-label="${escapeHtml(segLabel)}"
+        data-tooltip="${escapeHtml(segLabel)}"
+      ></button>
+    `;
+  }).join('');
+
+  return `
+    <div class="stacked-dist">
+      <div class="stacked-head">
+        <span class="muted">${escapeHtml(summaryLabel)}</span>
+        <div class="stacked-val-row">
+          <strong class="big-num">${escapeHtml(summaryValue)}</strong>
+          ${summarySub ? `<span class="badge num">${escapeHtml(summarySub)}</span>` : ''}
+        </div>
+      </div>
+      <div class="stacked-track" role="group" aria-label="${escapeHtml(ariaLabel)}">
+        ${segments || '<span class="stacked-empty"></span>'}
+      </div>
+    </div>
+  `;
+}

@@ -1,5 +1,5 @@
 import { calcularDadosGraficosMes, calcularSomaCategorias } from './graficos-domain.js';
-import { formatPctBR, renderDonut } from '../../shared/charts.js';
+import { formatPctBR, renderStackedBar } from '../../shared/charts.js';
 import { icon } from '../../shared/icons.js';
 import { escapeHtml, formatBRL, formatBRLShort, formatDataBR, todayISO } from '../../shared/format.js';
 
@@ -83,7 +83,7 @@ export async function renderGraficosView(root, ctx) {
     root.innerHTML = `
       <div class="hrow" style="margin-bottom:0;">
         <span class="badge ${dados.ehFuturo ? 'badge-warn' : ''}">${escapeHtml(dados.seloPeriodo)}</span>
-        <span class="note">Toque ou clique em qualquer fatia ou barra para inspecionar os valores exatos.</span>
+        <span class="note">Toque ou clique em qualquer segmento ou barra para inspecionar os valores exatos.</span>
       </div>
 
       <section class="band">
@@ -99,18 +99,18 @@ export async function renderGraficosView(root, ctx) {
           <div class="hrow">
             <div>
               <h2>Para onde foi o dinheiro</h2>
-              <p class="note">Clique numa fatia ou grupo para ver as categorias.</p>
+              <p class="note">Clique num segmento ou grupo para ver as categorias.</p>
             </div>
             ${grupoFluxoSel ? `<button type="button" class="btn btn-sm btn-ghost" data-graf-fluxo-clear>Ver total</button>` : ''}
           </div>
-          <div class="donut-wrap">
-            ${renderDonut({
-              donutId: 'fluxo',
+          <div class="stacked-block">
+            ${renderStackedBar({
+              barId: 'fluxo',
               selectedKey: grupoFluxoSel?.nome || null,
               parts: dados.fluxoPorGrupo,
-              centerLabel: grupoFluxoSel ? grupoFluxoSel.nome : 'Saídas',
-              centerValue: formatBRLShort(grupoFluxoSel ? grupoFluxoSel.valor : dados.kpis.saidas),
-              centerSub: grupoFluxoSel ? formatPctBR(grupoFluxoSel.pct) : '',
+              summaryLabel: grupoFluxoSel ? grupoFluxoSel.nome : 'Saídas do mês',
+              summaryValue: formatBRLShort(grupoFluxoSel ? grupoFluxoSel.valor : dados.kpis.saidas),
+              summarySub: grupoFluxoSel ? formatPctBR(grupoFluxoSel.pct) : '',
               ariaLabel: `Saídas por grupo: ${dados.fluxoPorGrupo.map((g) => `${g.nome} ${formatPctBR(g.pct)}`).join(', ')}`,
             })}
             <div class="donut-legend" style="gap:4px;">
@@ -174,20 +174,20 @@ export async function renderGraficosView(root, ctx) {
           <div class="hrow">
             <div>
               <h2>Alocação dos investimentos</h2>
-              <p class="note">Posição de hoje · clique numa fatia ou botão para ver a composição.</p>
+              <p class="note">Posição de hoje — clique num segmento ou botão para ver a composição.</p>
             </div>
             <strong class="num" style="font-size:15px;" data-tooltip="Total investido hoje somando Reserva, Liberdade financeira e Metas: ${escapeHtml(formatBRL(dados.alocacaoInvestimentos.total))}">
               Total: ${formatBRLShort(dados.alocacaoInvestimentos.total)}
             </strong>
           </div>
-          <div class="donut-wrap">
-            ${renderDonut({
-              donutId: 'aloc',
+          <div class="stacked-block">
+            ${renderStackedBar({
+              barId: 'aloc',
               selectedKey: ui.alocShowTotal ? null : fatiaAtiva.id,
               parts: dados.alocacaoInvestimentos.fatias,
-              centerLabel: ui.alocShowTotal ? 'Total investido' : fatiaAtiva.curto,
-              centerValue: formatBRLShort(ui.alocShowTotal ? dados.alocacaoInvestimentos.total : fatiaAtiva.total),
-              centerSub: ui.alocShowTotal ? '100%' : formatPctBR(fatiaAtiva.pct),
+              summaryLabel: ui.alocShowTotal ? 'Total investido' : fatiaAtiva.nome,
+              summaryValue: formatBRLShort(ui.alocShowTotal ? dados.alocacaoInvestimentos.total : fatiaAtiva.total),
+              summarySub: ui.alocShowTotal ? '100%' : formatPctBR(fatiaAtiva.pct),
               ariaLabel: `Alocação: ${dados.alocacaoInvestimentos.fatias.map((f) => `${f.nome} ${formatPctBR(f.pct)}`).join(', ')}`,
             })}
             <div class="donut-legend" style="gap:8px;">
@@ -447,14 +447,14 @@ export async function renderGraficosView(root, ctx) {
       if (selector) root.querySelector(selector)?.focus({ preventScroll: true });
     };
 
-    const toggleDonutSlice = (donutId, key, restoreFocus = false) => {
+    const toggleStackedSeg = (barId, key, restoreFocus = false) => {
       const sel = restoreFocus
-        ? `[data-donut-id="${CSS.escape(donutId)}"][data-donut-slice="${CSS.escape(key)}"]`
+        ? `[data-stack-id="${CSS.escape(barId)}"][data-stack-seg="${CSS.escape(key)}"]`
         : null;
-      if (donutId === 'fluxo') {
+      if (barId === 'fluxo') {
         ui.selFluxo = ui.selFluxo === key ? null : key;
         focusAfterDraw(sel);
-      } else if (donutId === 'aloc') {
+      } else if (barId === 'aloc') {
         if (!ui.alocShowTotal && ui.bucket === key) {
           ui.alocShowTotal = true;
         } else {
@@ -466,13 +466,10 @@ export async function renderGraficosView(root, ctx) {
       }
     };
 
-    root.querySelectorAll('[data-donut-slice]').forEach((el) => {
-      el.addEventListener('click', () => toggleDonutSlice(el.dataset.donutId, el.dataset.donutSlice, false));
-      el.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          toggleDonutSlice(el.dataset.donutId, el.dataset.donutSlice, true);
-        }
+    root.querySelectorAll('[data-stack-seg]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        const fromKeyboard = e.detail === 0;
+        toggleStackedSeg(el.dataset.stackId, el.dataset.stackSeg, fromKeyboard);
       });
     });
 
