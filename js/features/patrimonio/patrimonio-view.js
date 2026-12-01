@@ -312,58 +312,18 @@ export async function renderPatrimonioView(root, ctx) {
 
         <section class="card">
           <div class="card-header">
-            <h2 class="card-title">Metas financeiras</h2>
-            <span class="muted">${metas.length} ativa(s)</span>
+            <h2 class="card-title">Metas e investimentos</h2>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-go-liberdade">Abrir Liberdade financeira</button>
           </div>
-          <div class="table-list-head">
-            <span>Meta e prazo</span>
-            <span>Progresso e ações</span>
+          <p class="muted" style="margin:0 0 12px;">
+            A meta principal, a reserva de emergência obrigatória, os rendimentos por categoria e suas metas agora vivem na tela dedicada <strong>Liberdade financeira</strong>.
+          </p>
+          <div class="row-sub">
+            <span>${metas.length} meta(s) ativa(s) · ${metasArquivadas.length} arquivada(s)</span>
           </div>
-          <div class="list">
-            ${metas.length === 0 ? `<div class="empty-state">Nenhuma meta ativa cadastrada.</div>` : metas.map((m) => `
-              <div class="row-item" style="flex-direction:column;align-items:stretch;gap:8px;">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-                  <div class="row-main">
-                    <div class="row-title">${escapeHtml(m.nome)}</div>
-                    <div class="row-sub num">
-                      ${formatBRL(m.valor_atual)} de ${formatBRL(m.valor_alvo)}
-                      ${m.prazo ? `· prazo ${formatDataCompletaBR(m.prazo)}` : ''}
-                    </div>
-                  </div>
-                  <div class="row-right">
-                    <strong class="num val-accent row-amount">${m.percentual.toFixed(0)}%</strong>
-                    <button type="button" class="btn btn-sm" data-open-meta="${escapeHtml(m.id)}" data-tooltip="Atualizar valor acumulado ou arquivar esta meta">Atualizar</button>
-                  </div>
-                </div>
-                <div class="bar-track">
-                  <div class="bar-fill" style="width:${m.percentual}%;background:var(--grupo-metas);"></div>
-                </div>
-                <div class="row-sub num">Faltam ${formatBRL(m.restante)}</div>
-                ${metaEditId === m.id ? `
-                  <form data-form-meta-atual="${escapeHtml(m.id)}" style="display:flex;gap:8px;background:var(--surface2);padding:10px;border-radius:var(--radius-sm);flex-wrap:wrap;">
-                    <input type="text" inputmode="decimal" name="valor_atual" value="${escapeHtml(formatBRLInput(m.valor_atual))}" required style="flex:1;min-width:120px;">
-                    <button type="submit" class="btn btn-primary btn-sm">Salvar</button>
-                    <button type="button" class="btn btn-danger btn-sm" data-open-arq-meta="${escapeHtml(m.id)}">Arquivar</button>
-                  </form>
-                ` : ''}
-              </div>
-            `).join('')}
-          </div>
-
-          <form id="form-nova-meta" style="margin-top:16px;padding-top:16px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px;">
-            <div class="field-label">Nova meta</div>
-            <input id="mt-nome" type="text" placeholder="Ex.: Reserva de emergência, Viagem" required>
-            <div class="grid-2" style="gap:8px;">
-              <input id="mt-alvo" type="text" inputmode="decimal" placeholder="Valor-alvo (R$)" required>
-              <input id="mt-atual" type="text" inputmode="decimal" placeholder="Valor atual (R$)" value="0,00">
-            </div>
-            <div class="grid-2" style="gap:8px;">
-              <input id="mt-prazo" type="date" aria-label="Prazo da meta">
-              <button type="submit" class="btn btn-primary">Criar meta</button>
-            </div>
-          </form>
         </section>
       </div>
+      <div id="pat-conquistas-slot"></div>
       ${renderModal()}
     `;
 
@@ -382,6 +342,7 @@ export async function renderPatrimonioView(root, ctx) {
   function bindEvents() {
     document.getElementById('btn-hist-contas')?.addEventListener('click', () => { modal = { type: 'hist-contas' }; draw(); });
     document.getElementById('btn-hist-metas')?.addEventListener('click', () => { modal = { type: 'hist-metas' }; draw(); });
+    document.getElementById('btn-go-liberdade')?.addEventListener('click', () => ctx.navigate('liberdade'));
 
     const closeModal = () => { modal = null; draw(); };
     document.getElementById('modal-close')?.addEventListener('click', closeModal);

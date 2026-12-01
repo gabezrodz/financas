@@ -17,7 +17,7 @@ import {
 
 const THEME_KEY = 'financas_app_theme_v1';
 const MODE_KEY = 'financas_app_mode_v1';
-const VALID_ROUTES = new Set(['dashboard', 'novo', 'lancamentos', 'recorrentes', 'orcamento', 'patrimonio', 'config']);
+const VALID_ROUTES = new Set(['dashboard', 'graficos', 'novo', 'lote', 'lancamentos', 'recorrentes', 'orcamento', 'liberdade', 'patrimonio', 'config']);
 
 const state = {
   route: 'dashboard',
@@ -208,10 +208,13 @@ function renderStatusBanner() {
 async function loadViewRenderer(route) {
   const map = {
     dashboard: () => import('./features/dashboard/dashboard-view.js').then((m) => m.renderDashboardView),
+    graficos: () => import('./features/graficos/graficos-view.js').then((m) => m.renderGraficosView),
     novo: () => import('./features/lancamentos/novo-view.js').then((m) => m.renderNovoLancamentoView),
+    lote: () => import('./features/lancamentos/lote-view.js').then((m) => m.renderLoteView),
     lancamentos: () => import('./features/lancamentos/lancamentos-view.js').then((m) => m.renderLancamentosView),
     recorrentes: () => import('./features/recorrentes/recorrentes-view.js').then((m) => m.renderRecorrentesView),
     orcamento: () => import('./features/orcamento/orcamento-view.js').then((m) => m.renderOrcamentoView),
+    liberdade: () => import('./features/liberdade/liberdade-view.js').then((m) => m.renderLiberdadeView),
     patrimonio: () => import('./features/patrimonio/patrimonio-view.js').then((m) => m.renderPatrimonioView),
     config: () => import('./features/config/config-view.js').then((m) => m.renderConfigView),
   };

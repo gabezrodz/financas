@@ -1,4 +1,10 @@
-import { GRUPOS, CORES_CARTOES_SUGERIDAS, validatePorcentagens } from '../../core/schema.js';
+import {
+  GRUPOS,
+  CORES_CARTOES_SUGERIDAS,
+  SUGESTOES_CATEGORIAS_INVESTIMENTO,
+  TIPO_INVESTIMENTO_LABELS,
+  validatePorcentagens,
+} from '../../core/schema.js';
 import { escapeHtml } from '../../shared/format.js';
 
 export const PORCENTAGENS_HEADER_TOOLTIP =
@@ -156,16 +162,23 @@ export async function renderConfigView(root, ctx) {
         && localState.editCat.categoria === c.categoria;
       return `
         <div class="row-item" style="flex-direction:column;align-items:stretch;gap:8px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <div class="row-main">
-              <span class="row-title">${escapeHtml(c.categoria)} ${c.ativa ? '' : '<span class="badge">Desativada</span>'}</span>
+              <span class="row-title">
+                ${escapeHtml(c.categoria)}
+                ${c.tipo_investimento ? `<span class="badge">${escapeHtml(TIPO_INVESTIMENTO_LABELS[c.tipo_investimento] || c.tipo_investimento)}</span>` : ''}
+                ${c.obrigatoria ? `<span class="badge badge-ok">Obrigatória</span>` : ''}
+                ${c.ativa ? '' : '<span class="badge">Desativada</span>'}
+              </span>
             </div>
             <div class="row-right">
               ${extraBtns}
-              <button type="button" class="btn btn-sm" data-edit-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}">Renomear</button>
-              <button type="button" class="btn btn-sm" data-toggle-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}">
-                ${c.ativa ? 'Desativar' : 'Reativar'}
-              </button>
+              ${c.obrigatoria ? '<span class="muted" style="font-size:12px;">Fixa</span>' : `
+                <button type="button" class="btn btn-sm" data-edit-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}">Renomear</button>
+                <button type="button" class="btn btn-sm" data-toggle-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}">
+                  ${c.ativa ? 'Desativar' : 'Reativar'}
+                </button>
+              `}
             </div>
           </div>
           ${isEdit ? `
@@ -198,10 +211,44 @@ export async function renderConfigView(root, ctx) {
         <div class="list">
           ${catSaidaGrupo.length === 0 ? `<div class="empty-state">Nenhuma categoria em ${escapeHtml(localState.grupoSel)} ainda.</div>` : catSaidaGrupo.map((c) => renderCatRow(c)).join('')}
         </div>
-        <form id="form-nova-cat-saida" style="margin-top:12px;display:flex;gap:8px;">
-          <input id="input-cat-saida" type="text" placeholder="Nova categoria em ${escapeHtml(localState.grupoSel)}" required>
-          <button type="submit" class="btn btn-primary">Criar</button>
+        <form id="form-nova-cat-saida" style="margin-top:12px;display:flex;flex-direction:column;gap:8px;">
+          ${localState.grupoSel === 'Liberdade financeira' ? `
+            <div class="chips">
+              ${SUGESTOES_CATEGORIAS_INVESTIMENTO.map((sug) => `<button type="button" class="chip" data-sug-cat="${escapeHtml(sug)}">+ ${escapeHtml(sug)}</button>`).join('')}
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input id="input-cat-saida" type="text" placeholder="Nova categoria em Liberdade financeira" style="flex:1;min-width:150px;" required>
+              <select id="select-tipo-inv" aria-label="Tipo de investimento" style="max-width:170px;">
+                <option value="renda_fixa">Renda fixa</option>
+                <option value="renda_variavel">Renda variável</option>
+                <option value="aposentadoria">Aposentadoria</option>
+                <option value="outros">Outros</option>
+              </select>
+              <button type="submit" class="btn btn-primary">Criar</button>
+            </div>
+          ` : `
+            <div style="display:flex;gap:8px;">
+              <input id="input-cat-saida" type="text" placeholder="Nova categoria em ${escapeHtml(localState.grupoSel)}" required>
+              <button type="submit" class="btn btn-primary">Criar</button>
+            </div>
+          `}
         </form>
+        ${localState.grupoSel === 'Liberdade financeira' ? `
+          <form id="form-faixa-reserva" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;">
+            <div class="field-label">Faixa da Reserva de emergência (R$)</div>
+            <div class="grid-2" style="gap:8px;">
+              <div class="field">
+                <label class="field-label" for="input-res-min">Mínimo (R$)</label>
+                <input id="input-res-min" type="number" inputmode="numeric" min="1" step="100" value="${escapeHtml(config.reserva_minimo)}" required>
+              </div>
+              <div class="field">
+                <label class="field-label" for="input-res-ideal">Ideal (R$)</label>
+                <input id="input-res-ideal" type="number" inputmode="numeric" min="1" step="100" value="${escapeHtml(config.reserva_ideal)}" required>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-sm" style="align-self:flex-start;">Salvar faixa da reserva</button>
+          </form>
+        ` : ''}
       </section>
     `;
 
@@ -381,12 +428,44 @@ export async function renderConfigView(root, ctx) {
       }
     });
 
+    root.querySelectorAll('[data-sug-cat]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const input = document.getElementById('input-cat-saida');
+        if (input) {
+          input.value = b.dataset.sugCat;
+          input.focus();
+        }
+      })
+    );
+
     document.getElementById('form-nova-cat-saida')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const nome = document.getElementById('input-cat-saida').value.trim();
+      const tipoInv = document.getElementById('select-tipo-inv')?.value || '';
       try {
-        await data.saveCategoria({ tipo: 'saida', grupo: localState.grupoSel, categoria: nome, ativa: true });
+        await data.saveCategoria({
+          tipo: 'saida',
+          grupo: localState.grupoSel,
+          categoria: nome,
+          tipo_investimento: tipoInv,
+          ativa: true,
+        });
         showToast('Categoria criada!');
+        render();
+      } catch (err) {
+        if (err.name === 'AuthExpiredError') onAuthExpired(err);
+        else showToast(err.message);
+      }
+    });
+
+    document.getElementById('form-faixa-reserva')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await data.saveConfig({
+          reserva_minimo: Number(document.getElementById('input-res-min').value),
+          reserva_ideal: Number(document.getElementById('input-res-ideal').value),
+        });
+        showToast('Faixa da reserva atualizada!');
         render();
       } catch (err) {
         if (err.name === 'AuthExpiredError') onAuthExpired(err);

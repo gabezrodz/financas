@@ -1,13 +1,17 @@
 import { escapeHtml, formatMesLabel } from './format.js';
 
 export const ROUTES = [
-  { id: 'dashboard', label: 'Dashboard', short: 'Início', icon: '◔', tip: 'Resumo do mês, alvos por grupo, cartões e visão anual' },
+  { id: 'dashboard', label: 'Dashboard', short: 'Início', icon: '◔', tip: 'Resumo do mês, avisos, alvos por grupo, cartões e visão anual' },
+  { id: 'graficos', label: 'Gráficos', short: 'Gráficos', icon: '◫', tip: 'Gráficos de fluxo mensal, Meta × real, alocação e soma de categorias' },
   { id: 'lancamentos', label: 'Lançamentos', short: 'Extrato', icon: '≡', tip: 'Lista completa do mês com filtros, busca e confirmação de previstos' },
   { id: 'recorrentes', label: 'Recorrentes', short: 'Fixos', icon: '↻', tip: 'Contas fixas permanentes, parcelamentos e projeção futura' },
   { id: 'orcamento', label: 'Orçamento', short: 'Tetos', icon: '◎', tip: 'Limites mensais por grupo/categoria e gastos planejados' },
-  { id: 'patrimonio', label: 'Patrimônio e metas', short: 'Patrimônio', icon: '△', tip: 'Contas, investimentos, snapshots de saldo, histórico e metas' },
-  { id: 'config', label: 'Configurações', short: 'Config', icon: '⚙', tip: 'Cartões, porcentagens-alvo, categorias de saída e subcategorias de entrada' },
+  { id: 'liberdade', label: 'Liberdade financeira', short: 'Liberdade', icon: '↗', tip: 'Meta de liberdade, reserva de emergência, investimentos e metas' },
+  { id: 'patrimonio', label: 'Patrimônio', short: 'Patrimônio', icon: '△', tip: 'Contas bancárias, saldos manuais, conquistas e histórico auditado' },
+  { id: 'config', label: 'Configurações', short: 'Ajustes', icon: '⚙', tip: 'Cartões, porcentagens-alvo, categorias, reserva e instalação' },
 ];
+
+export const MOBILE_BOTTOM_IDS = ['dashboard', 'lancamentos', 'liberdade', 'config'];
 
 export function renderNavigation({ route, mes, theme, authState, onNavigate, onChangeMes, onToggleTheme, onAuthAction }) {
   const sidebar = document.getElementById('sidebar');
@@ -15,7 +19,11 @@ export function renderNavigation({ route, mes, theme, authState, onNavigate, onC
   const bottomNav = document.getElementById('bottom-nav');
 
   const activeRoute = ROUTES.find((r) => r.id === route);
-  const pageTitle = route === 'novo' ? 'Novo lançamento' : activeRoute?.label || 'Dashboard';
+  const pageTitle = route === 'novo'
+    ? 'Novo lançamento'
+    : route === 'lote'
+      ? 'Vários lançamentos'
+      : activeRoute?.label || 'Dashboard';
 
   sidebar.innerHTML = `
     <div class="brand">
@@ -57,8 +65,10 @@ export function renderNavigation({ route, mes, theme, authState, onNavigate, onC
     </div>
   `;
 
-  const mobileLeft = [ROUTES[0], ROUTES[1]];
-  const mobileRight = [ROUTES[4], ROUTES[5]];
+  const routeById = new Map(ROUTES.map((r) => [r.id, r]));
+  const mobileLeft = [routeById.get(MOBILE_BOTTOM_IDS[0]), routeById.get(MOBILE_BOTTOM_IDS[1])];
+  const mobileRight = [routeById.get(MOBILE_BOTTOM_IDS[2]), routeById.get(MOBILE_BOTTOM_IDS[3])];
+
   bottomNav.innerHTML = `
     ${mobileLeft.map((r) => `
       <button type="button" class="bnav-item ${route === r.id ? 'active' : ''}" data-go="${r.id}">
@@ -66,7 +76,7 @@ export function renderNavigation({ route, mes, theme, authState, onNavigate, onC
         <span>${escapeHtml(r.short)}</span>
       </button>
     `).join('')}
-    <button type="button" class="bnav-item bnav-plus" data-go="novo" aria-label="Novo lançamento">+</button>
+    <button type="button" class="bnav-item bnav-plus" data-go="novo" id="bnav-plus-btn" aria-label="Novo lançamento">+</button>
     ${mobileRight.map((r) => `
       <button type="button" class="bnav-item ${route === r.id ? 'active' : ''}" data-go="${r.id}">
         <span aria-hidden="true" style="font-size:18px">${r.icon}</span>

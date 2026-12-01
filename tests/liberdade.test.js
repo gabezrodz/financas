@@ -116,3 +116,19 @@ test('F8: data-service protege Reserva obrigatória, salva ValoresInvestimento e
   assert.equal(snap2.config.reserva_ideal, 15000);
   assert.equal(snap2.Metas.find((m) => m.obrigatoria).valor_alvo, 15000);
 });
+
+test('F8: LIBERDADE_TOOLTIPS contém todos os 10 textos normativos e nav v2 expõe Liberdade e Gráficos', async () => {
+  const { LIBERDADE_TOOLTIPS } = await import('../js/features/liberdade/liberdade-view.js');
+  const expectedKeys = [
+    'pagina', 'meta', 'aportes', 'aportado', 'rendimento',
+    'reserva', 'distribuicao', 'tipos', 'valor_hoje', 'metas',
+  ];
+  for (const k of expectedKeys) {
+    assert.ok(LIBERDADE_TOOLTIPS[k] && LIBERDADE_TOOLTIPS[k].length > 25, `Tooltip F8 ausente: ${k}`);
+  }
+  const { ROUTES, MOBILE_BOTTOM_IDS } = await import('../js/shared/nav.js');
+  assert.ok(ROUTES.some((r) => r.id === 'graficos'));
+  assert.ok(ROUTES.some((r) => r.id === 'liberdade' && r.label === 'Liberdade financeira'));
+  assert.ok(ROUTES.some((r) => r.id === 'patrimonio' && r.label === 'Patrimônio'));
+  assert.deepEqual(MOBILE_BOTTOM_IDS, ['dashboard', 'lancamentos', 'liberdade', 'config']);
+});

@@ -817,6 +817,117 @@ textarea {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
 }
 
+/* Liberdade financeira (F8) */
+.tiles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--sp-3);
+}
+
+.tile-box {
+  background: var(--surface2);
+  border-radius: var(--radius-md);
+  padding: var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.stack-bar {
+  display: flex;
+  height: 20px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--surface2);
+  gap: 2px;
+}
+
+.inv-grid {
+  display: grid;
+  grid-template-columns: 2fr 1.1fr 1fr 1.1fr 1.2fr 96px;
+  gap: var(--sp-3);
+  align-items: center;
+  padding: 10px 0;
+}
+
+.inv-head {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--muted);
+  border-bottom: 2px solid var(--line);
+}
+
+.inv-row {
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-sm);
+}
+
+.lib-tip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.lib-tip-btn {
+  width: 44px;
+  height: 44px;
+  margin: -12px -10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.lib-tip-popover {
+  display: none;
+  position: absolute;
+  top: 34px;
+  left: -8px;
+  z-index: 60;
+  width: 300px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--text);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+}
+
+.lib-tip-mobile {
+  display: block;
+  margin: var(--sp-2) 0;
+  padding: var(--sp-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface2);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+@media (min-width: 900px) {
+  .lib-tip-popover { display: block; }
+  .lib-tip-mobile { display: none; }
+}
+
 /* Painel de avisos (F4) e barras expansíveis de previstos (F10) */
 .avisos-panel {
   display: flex;
