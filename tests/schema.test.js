@@ -10,7 +10,7 @@ import {
   validatePorcentagens,
 } from '../js/core/schema.js';
 
-test('planilha padrão define exatamente as 9 abas do escopo', () => {
+test('planilha padrão define exatamente as 12 abas do schema v2', () => {
   assert.deepEqual(SHEET_NAMES, [
     'Lancamentos',
     'Categorias',
@@ -21,6 +21,9 @@ test('planilha padrão define exatamente as 9 abas do escopo', () => {
     'Contas',
     'Saldos',
     'Config',
+    'Avisos',
+    'Conquistas',
+    'ValoresInvestimento',
   ]);
   assert.equal(SHEET_SCHEMAS.Lancamentos.length, 14);
   assert.equal(SHEET_SCHEMAS.Recorrentes.length, 16);

@@ -1,19 +1,44 @@
-import { SUBCATEGORIAS_ENTRADA_INICIAIS, getDefaultPorcentagens } from '../schema.js';
+import { SUBCATEGORIAS_ENTRADA_INICIAIS, RESERVA_NOME, RESERVA_PADRAO, getDefaultPorcentagens } from '../schema.js';
+import { migrarEstadoV1ParaV2 } from '../migrations.js';
 
 export function createEmptyState() {
   return {
     Lancamentos: [],
-    Categorias: SUBCATEGORIAS_ENTRADA_INICIAIS.map((categoria, i) => ({
-      tipo: 'entrada',
-      grupo: '',
-      categoria,
-      ordem: i + 1,
-      ativa: true,
-    })),
+    Categorias: [
+      ...SUBCATEGORIAS_ENTRADA_INICIAIS.map((categoria, i) => ({
+        tipo: 'entrada',
+        grupo: '',
+        categoria,
+        ordem: i + 1,
+        ativa: true,
+        tipo_investimento: '',
+        obrigatoria: false,
+      })),
+      {
+        tipo: 'saida',
+        grupo: 'Liberdade financeira',
+        categoria: RESERVA_NOME,
+        ordem: SUBCATEGORIAS_ENTRADA_INICIAIS.length + 1,
+        ativa: true,
+        tipo_investimento: 'reserva',
+        obrigatoria: true,
+      },
+    ],
     Cartoes: [],
     Recorrentes: [],
     Orcamento: [],
-    Metas: [],
+    Metas: [
+      {
+        id: 'meta-reserva-obrigatoria',
+        nome: RESERVA_NOME,
+        valor_alvo: RESERVA_PADRAO.ideal,
+        prazo: '',
+        valor_atual: 0,
+        ativa: true,
+        categoria: RESERVA_NOME,
+        obrigatoria: true,
+      },
+    ],
     Contas: [],
     Saldos: [],
     Config: [
@@ -21,6 +46,9 @@ export function createEmptyState() {
       { chave: 'moeda', valor: 'BRL' },
       { chave: 'nome', valor: '' },
     ],
+    Avisos: [],
+    Conquistas: [],
+    ValoresInvestimento: [],
   };
 }
 
@@ -102,10 +130,15 @@ export function createDemoSeed() {
     { data: '2026-11-30', conta_id: 'ct-inv', saldo: 29900 },
   ];
   base.Metas = [
-    { id: 'm-reserva', nome: 'Reserva de emergência', valor_alvo: 40000, prazo: '2027-06-30', valor_atual: 29900, ativa: true },
-    { id: 'm-viagem', nome: 'Viagem 2027', valor_alvo: 12000, prazo: '2027-10-01', valor_atual: 3600, ativa: true },
+    { id: 'm-reserva', nome: RESERVA_NOME, valor_alvo: 10000, prazo: '', valor_atual: 6000, ativa: true, categoria: RESERVA_NOME, obrigatoria: true },
+    { id: 'm-viagem', nome: 'Viagem 2027', valor_alvo: 12000, prazo: '2027-10-01', valor_atual: 3600, ativa: true, categoria: '*', obrigatoria: false },
   ];
-  return base;
+  base.ValoresInvestimento = [
+    { data: '2026-11-30', categoria: RESERVA_NOME, valor: 6000 },
+    { data: '2026-11-30', categoria: 'Tesouro Direto', valor: 8650 },
+    { data: '2026-11-30', categoria: 'Ações', valor: 9840 },
+  ];
+  return migrarEstadoV1ParaV2(base).state;
 }
 
 export function createLocalAdapter({
@@ -115,7 +148,14 @@ export function createLocalAdapter({
 } = {}) {
   function readRaw() {
     const raw = storage?.getItem(storageKey);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const { state, changedSheets } = migrarEstadoV1ParaV2(parsed);
+      if (changedSheets.length > 0) {
+        storage?.setItem(storageKey, JSON.stringify(state));
+      }
+      return state;
+    }
     const initial = seedDemo ? createDemoSeed() : createEmptyState();
     storage?.setItem(storageKey, JSON.stringify(initial));
     return initial;
@@ -138,6 +178,9 @@ export function createLocalAdapter({
       const demo = createDemoSeed();
       storage?.setItem(storageKey, JSON.stringify(demo));
       return demo;
+    },
+    clear() {
+      storage?.removeItem(storageKey);
     },
   };
 }

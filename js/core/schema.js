@@ -15,7 +15,7 @@ export const SHEET_SCHEMAS = Object.freeze({
     'conta_id',
     'criado_em',
   ]),
-  Categorias: Object.freeze(['tipo', 'grupo', 'categoria', 'ordem', 'ativa']),
+  Categorias: Object.freeze(['tipo', 'grupo', 'categoria', 'ordem', 'ativa', 'tipo_investimento', 'obrigatoria']),
   Cartoes: Object.freeze(['id', 'nome', 'cor', 'dia_fechamento', 'ativo']),
   Recorrentes: Object.freeze([
     'id',
@@ -36,10 +36,13 @@ export const SHEET_SCHEMAS = Object.freeze({
     'ativa',
   ]),
   Orcamento: Object.freeze(['mes', 'escopo', 'nome', 'valor_teto']),
-  Metas: Object.freeze(['id', 'nome', 'valor_alvo', 'prazo', 'valor_atual', 'ativa']),
+  Metas: Object.freeze(['id', 'nome', 'valor_alvo', 'prazo', 'valor_atual', 'ativa', 'categoria', 'obrigatoria']),
   Contas: Object.freeze(['id', 'nome', 'tipo', 'saldo_inicial', 'data_saldo_inicial', 'ativa']),
   Saldos: Object.freeze(['data', 'conta_id', 'saldo']),
   Config: Object.freeze(['chave', 'valor']),
+  Avisos: Object.freeze(['id', 'tipo', 'ref_id', 'chave', 'dispensado_em']),
+  Conquistas: Object.freeze(['id', 'tipo', 'ref', 'valor', 'atingido_em', 'visto']),
+  ValoresInvestimento: Object.freeze(['data', 'categoria', 'valor']),
 });
 
 export const SHEET_NAMES = Object.freeze(Object.keys(SHEET_SCHEMAS));
@@ -50,6 +53,29 @@ export const STATUS_LANCAMENTO = Object.freeze(['previsto', 'realizado', 'dispen
 export const MODALIDADES_RECORRENTE = Object.freeze(['permanente', 'temporaria']);
 export const TIPOS_CONTA = Object.freeze(['conta_corrente', 'investimento', 'carteira']);
 export const ESCOPOS_ORCAMENTO = Object.freeze(['grupo', 'categoria']);
+export const TIPOS_INVESTIMENTO = Object.freeze(['reserva', 'renda_fixa', 'renda_variavel', 'aposentadoria', 'outros']);
+export const TIPO_INVESTIMENTO_LABELS = Object.freeze({
+  reserva: 'Reserva',
+  renda_fixa: 'Renda fixa',
+  renda_variavel: 'Renda variável',
+  aposentadoria: 'Aposentadoria',
+  outros: 'Outros',
+});
+export const SUGESTOES_CATEGORIAS_INVESTIMENTO = Object.freeze([
+  'Renda fixa',
+  'Tesouro Direto',
+  'Renda variável',
+  'Fundos imobiliários',
+  'Previdência',
+  'Criptomoedas',
+  'Negócio próprio',
+]);
+export const MARCOS_PATRIMONIO_PADRAO = Object.freeze([
+  1000, 10000, 15000, 20000, 30000, 40000, 50000, 75000, 100000,
+  150000, 200000, 300000, 500000, 750000, 1000000,
+]);
+export const RESERVA_NOME = 'Reserva de emergência';
+export const RESERVA_PADRAO = Object.freeze({ minimo: 5000, ideal: 10000 });
 
 export const GRUPOS = Object.freeze([
   Object.freeze({ nome: 'Custo fixo', porcentagemInicial: 30, cor: '#3B6FE0' }),

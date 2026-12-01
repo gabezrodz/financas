@@ -1,4 +1,5 @@
 import { SHEET_SCHEMAS, SHEET_NAMES } from '../schema.js';
+import { calcularAbasFaltantes, migrarEstadoV1ParaV2 } from '../migrations.js';
 import { parseValorBRL } from '../../features/lancamentos/lancamentos-domain.js';
 import { APP_CONFIG } from '../../config.js';
 import { createEmptyState } from './local-adapter.js';
@@ -41,7 +42,7 @@ const NUMERIC_COLS = new Set([
   'total_parcelas', 'parcela_inicial', 'valor_teto', 'valor_alvo', 'valor_atual',
   'saldo_inicial', 'saldo',
 ]);
-const BOOL_COLS = new Set(['ativa', 'ativo', 'valor_variavel']);
+const BOOL_COLS = new Set(['ativa', 'ativo', 'valor_variavel', 'obrigatoria', 'visto']);
 
 function parseSheetNumber(raw) {
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
@@ -165,19 +166,58 @@ export function createGoogleSheetsAdapter({
     }
   }
 
+  async function ensureSchemaUpToDate(id) {
+    const meta = await apiFetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=sheets.properties.title`
+    );
+    const existingTitles = (meta?.sheets || []).map((s) => s?.properties?.title).filter(Boolean);
+    const missing = calcularAbasFaltantes(existingTitles);
+    if (missing.length === 0) return [];
+
+    await apiFetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}:batchUpdate`, {
+      method: 'POST',
+      body: JSON.stringify({
+        requests: missing.map((title) => ({ addSheet: { properties: { title } } })),
+      }),
+    });
+
+    await apiFetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values:batchUpdate`, {
+      method: 'POST',
+      body: JSON.stringify({
+        valueInputOption: 'RAW',
+        data: missing.map((name) => ({ range: `${name}!A1`, values: [SHEET_SCHEMAS[name]] })),
+      }),
+    });
+    return missing;
+  }
+
   async function loadAll() {
     const id = await ensureSpreadsheet();
     const ranges = SHEET_NAMES.map((n) => `ranges=${encodeURIComponent(n)}`).join('&');
-    const res = await apiFetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${id}/values:batchGet?${ranges}&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`
-    );
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${id}/values:batchGet?${ranges}&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`;
+    let res;
+    try {
+      res = await apiFetch(url);
+    } catch (err) {
+      // Planilha v1 existente ainda sem as novas abas v2 -> migração aditiva automática
+      if (err instanceof GoogleApiError && err.status === 400) {
+        const added = await ensureSchemaUpToDate(id);
+        if (added.length > 0) {
+          res = await apiFetch(url);
+        } else {
+          throw err;
+        }
+      } else {
+        throw err;
+      }
+    }
     const out = createEmptyState();
     const valueRanges = res.valueRanges || [];
     SHEET_NAMES.forEach((name, idx) => {
       const rows = valueRanges[idx]?.values || [];
       out[name] = rows.slice(1).filter((r) => r.some((cell) => cell !== '')).map((r) => rowToObject(name, r));
     });
-    return out;
+    return migrarEstadoV1ParaV2(out).state;
   }
 
   async function saveSheet(sheetName, items) {
@@ -207,6 +247,7 @@ export function createGoogleSheetsAdapter({
     mode: 'sheets',
     getSpreadsheetId: () => spreadsheetId,
     ensureSpreadsheet,
+    ensureSchemaUpToDate,
     loadAll,
     saveSheet,
     async saveAll(state) {

@@ -10,6 +10,7 @@ const PRECACHE_ASSETS = [
   './js/config.js',
   './js/app.js',
   './js/core/schema.js',
+  './js/core/migrations.js',
   './js/core/auth.js',
   './js/core/data-service.js',
   './js/core/adapters/local-adapter.js',
