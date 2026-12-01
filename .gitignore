@@ -1,0 +1,9 @@
+.agents/
+.superpowers/
+.DS_Store
+Thumbs.db
+node_modules/
+*.log
+.env
+.env.local
+js/config.local.js
