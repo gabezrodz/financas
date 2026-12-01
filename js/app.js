@@ -5,6 +5,7 @@ import { createGoogleAuth, AuthExpiredError } from './core/auth.js';
 import { createGoogleSheetsAdapter } from './core/adapters/sheets-adapter.js';
 import { renderNavigation } from './shared/nav.js';
 import { initTooltips } from './shared/tooltip.js';
+import { createPwaInstaller, openInstallGuideModal } from './shared/pwa-install.js';
 import { currentMesISO, escapeHtml, shiftMes } from './shared/format.js';
 import {
   resolveStartupScreen,
@@ -30,7 +31,17 @@ const state = {
 
 const auth = createGoogleAuth({ clientId: APP_CONFIG.googleClientId, scope: APP_CONFIG.googleScopes });
 const localAdapter = createLocalAdapter({ seedDemo: true });
+const pwaInstaller = createPwaInstaller();
 let data = null;
+
+async function handleInstallApp() {
+  const result = await pwaInstaller.triggerInstall();
+  if (result === 'ios-guide' || result === 'manual-guide') {
+    openInstallGuideModal(result);
+  }
+}
+
+pwaInstaller.onChange(() => renderStatusBanner());
 
 function selectAdapter() {
   const configured = auth.getState().configured;
@@ -175,6 +186,21 @@ function renderStatusBanner() {
     return;
   }
 
+  if (pwaInstaller.shouldShowTopBanner()) {
+    banner.hidden = false;
+    banner.className = 'status-banner';
+    banner.innerHTML = `
+      <span>Instale o app na tela inicial do seu celular para abrir em tela cheia.</span>
+      <div style="display:inline-flex;gap:8px;align-items:center;">
+        <button type="button" class="btn btn-primary btn-sm" id="banner-install">Instalar app</button>
+        <button type="button" class="btn btn-sm" id="banner-install-dismiss" aria-label="Dispensar aviso de instalação">Agora não</button>
+      </div>
+    `;
+    document.getElementById('banner-install')?.addEventListener('click', handleInstallApp);
+    document.getElementById('banner-install-dismiss')?.addEventListener('click', () => pwaInstaller.dismissBanner());
+    return;
+  }
+
   banner.hidden = true;
   banner.innerHTML = '';
 }
@@ -263,6 +289,8 @@ export async function render() {
       showToast,
       onExitTestMode: handleExitTestMode,
       onReconnectGoogle: handleReconnect,
+      pwaInstaller,
+      onInstallApp: handleInstallApp,
       onAuthExpired: () => {
         state.authBanner = RECONNECT_SYNC_MESSAGE;
         renderStatusBanner();

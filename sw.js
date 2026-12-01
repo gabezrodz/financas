@@ -1,10 +1,14 @@
-const CACHE_NAME = 'financas-app-v5';
+const CACHE_NAME = 'financas-app-v6';
 
 const PRECACHE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './assets/icons/icon.svg',
+  './assets/icons/icon-180.png',
+  './assets/icons/icon-192.png',
+  './assets/icons/icon-512.png',
+  './assets/icons/icon-512-maskable.png',
   './css/tokens.css',
   './css/app.css',
   './js/config.js',
@@ -18,6 +22,7 @@ const PRECACHE_ASSETS = [
   './js/shared/format.js',
   './js/shared/tooltip.js',
   './js/shared/nav.js',
+  './js/shared/pwa-install.js',
   './js/features/welcome/welcome-view.js',
   './js/features/dashboard/dashboard-domain.js',
   './js/features/dashboard/dashboard-view.js',

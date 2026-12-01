@@ -236,6 +236,7 @@ export async function renderConfigView(root, ctx) {
             : 'Os dados de exemplo estão salvos apenas neste aparelho. Ao conectar sua conta Google, os dados de teste são descartados e sua planilha privada é aberta.'}
         </p>
         <div class="chips">
+          ${ctx.pwaInstaller && !ctx.pwaInstaller.isStandalone() ? `<button type="button" class="btn btn-primary btn-sm" id="btn-install-app">Instalar app</button>` : ''}
           ${data.getMode() === 'local' ? `<button type="button" class="btn btn-sm" id="btn-reset-demo">Restaurar dados de exemplo</button>` : ''}
           ${data.getMode() === 'local' ? `<button type="button" class="btn btn-sm btn-danger" id="btn-exit-test">Sair do modo de teste</button>` : ''}
           <button type="button" class="btn btn-sm" id="btn-export-json">Exportar backup JSON</button>
@@ -467,6 +468,10 @@ export async function renderConfigView(root, ctx) {
         }
       })
     );
+
+    document.getElementById('btn-install-app')?.addEventListener('click', () => {
+      ctx.onInstallApp?.();
+    });
 
     document.getElementById('btn-reset-demo')?.addEventListener('click', async () => {
       localAdapter.resetDemo();
