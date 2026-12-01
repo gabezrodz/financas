@@ -58,7 +58,7 @@ test('Critical #2: saveSheet grava via PUT antes de limpar linhas excedentes', a
   assert.equal(ops.length, 2);
   assert.match(ops[0], /^PUT /);
   assert.match(ops[1], /^POST .*:clear$/);
-  assert.match(ops[1], /A3%3AZ/);
+  assert.match(ops[1], /A4%3AZ/);
 });
 
 test('Critical #3 & #4: leitura cai para cache em AuthExpiredError e escrita falhada não suja estado em memória', async () => {

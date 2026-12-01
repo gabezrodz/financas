@@ -44,6 +44,109 @@ const NUMERIC_COLS = new Set([
 ]);
 const BOOL_COLS = new Set(['ativa', 'ativo', 'valor_variavel', 'obrigatoria', 'visto']);
 
+export const SHEET_ALERT_TEXT =
+  'ATENÇÃO: Não altere, exclua ou mova nenhum valor nesta planilha manualmente — isso pode quebrar o app. Faça todas as edições pelo aplicativo Minhas Finanças.';
+
+export const SHEET_ALERT_STYLE = Object.freeze({
+  backgroundColor: Object.freeze({ red: 0.992, green: 0.91, blue: 0.91 }), // #FDE8E8
+  foregroundColor: Object.freeze({ red: 0.6, green: 0.106, blue: 0.106 }), // #991B1B (contraste ~6.7:1)
+});
+
+export function isAlertRow(row = []) {
+  const first = String(row?.[0] ?? '').trim();
+  return /^(?:⚠️\s*)?ATENÇÃO:/i.test(first);
+}
+
+export function isHeaderRow(sheetName, row = []) {
+  const cols = SHEET_SCHEMAS[sheetName];
+  if (!cols || !Array.isArray(row) || row.length === 0) return false;
+  return String(row[0] ?? '').trim() === cols[0] && (cols.length === 1 || String(row[1] ?? '').trim() === cols[1]);
+}
+
+export function extractDataRows(sheetName, rows = []) {
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+  let start = 0;
+  if (isAlertRow(rows[start])) start += 1;
+  if (start < rows.length && (isHeaderRow(sheetName, rows[start]) || start === 0)) start += 1;
+  return rows
+    .slice(start)
+    .filter((r) => Array.isArray(r) && r.some((cell) => cell !== '' && cell !== null && cell !== undefined))
+    .filter((r) => !isAlertRow(r) && !isHeaderRow(sheetName, r));
+}
+
+export function buildSheetValues(sheetName, items = []) {
+  const header = SHEET_SCHEMAS[sheetName];
+  if (!header) throw new Error(`Aba desconhecida: ${sheetName}`);
+  return [[SHEET_ALERT_TEXT], header, ...(items || []).map((item) => objectToRow(sheetName, item))];
+}
+
+export function buildAlertFormattingRequests(sheetsMeta = []) {
+  const requests = [];
+  for (const sheet of sheetsMeta) {
+    const props = sheet?.properties || sheet;
+    const sheetId = props?.sheetId;
+    const title = props?.title;
+    if (typeof sheetId !== 'number' || !SHEET_SCHEMAS[title]) continue;
+    const colSpan = Math.max(SHEET_SCHEMAS[title].length, 6);
+
+    requests.push({
+      unmergeCells: {
+        range: { sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 26 },
+      },
+    });
+    requests.push({
+      mergeCells: {
+        range: { sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: colSpan },
+        mergeType: 'MERGE_ALL',
+      },
+    });
+    requests.push({
+      repeatCell: {
+        range: { sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: colSpan },
+        cell: {
+          userEnteredFormat: {
+            backgroundColor: SHEET_ALERT_STYLE.backgroundColor,
+            verticalAlignment: 'MIDDLE',
+            wrapStrategy: 'WRAP',
+            textFormat: {
+              foregroundColor: SHEET_ALERT_STYLE.foregroundColor,
+              bold: true,
+              fontSize: 10,
+            },
+          },
+        },
+        fields: 'userEnteredFormat(backgroundColor,verticalAlignment,wrapStrategy,textFormat)',
+      },
+    });
+    requests.push({
+      repeatCell: {
+        range: { sheetId, startRowIndex: 1, endRowIndex: 2, startColumnIndex: 0, endColumnIndex: SHEET_SCHEMAS[title].length },
+        cell: {
+          userEnteredFormat: {
+            backgroundColor: { red: 0.953, green: 0.961, blue: 0.949 },
+            textFormat: { bold: true },
+          },
+        },
+        fields: 'userEnteredFormat(backgroundColor,textFormat.bold)',
+      },
+    });
+    requests.push({
+      updateDimensionProperties: {
+        range: { sheetId, dimension: 'ROWS', startIndex: 0, endIndex: 1 },
+        properties: { pixelSize: 38 },
+        fields: 'pixelSize',
+      },
+    });
+    requests.push({
+      updateSheetProperties: {
+        properties: { sheetId, gridProperties: { frozenRowCount: 2 } },
+        fields: 'gridProperties.frozenRowCount',
+      },
+    });
+  }
+  return requests;
+}
+
 function parseSheetNumber(raw) {
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
   const direct = Number(raw);
@@ -119,6 +222,15 @@ export function createGoogleSheetsAdapter({
     return res.json();
   }
 
+  async function applyAlertFormatting(id, sheetsMeta = []) {
+    const requests = buildAlertFormattingRequests(sheetsMeta);
+    if (requests.length === 0) return;
+    await apiFetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}:batchUpdate`, {
+      method: 'POST',
+      body: JSON.stringify({ requests }),
+    });
+  }
+
   async function ensureSpreadsheet() {
     if (spreadsheetId) return spreadsheetId;
     if (ensurePromise) return ensurePromise;
@@ -146,13 +258,21 @@ export function createGoogleSheetsAdapter({
       const initial = createEmptyState();
       const data = SHEET_NAMES.map((name) => ({
         range: `${name}!A1`,
-        values: [SHEET_SCHEMAS[name], ...initial[name].map((item) => objectToRow(name, item))],
+        values: buildSheetValues(name, initial[name]),
       }));
 
       await apiFetch(`https://sheets.googleapis.com/v4/spreadsheets/${newId}/values:batchUpdate`, {
         method: 'POST',
         body: JSON.stringify({ valueInputOption: 'RAW', data }),
       });
+
+      if (Array.isArray(created.sheets) && created.sheets.length > 0) {
+        try {
+          await applyAlertFormatting(newId, created.sheets);
+        } catch {
+          // Formatação visual é complementar; nunca bloqueia criação da planilha
+        }
+      }
 
       spreadsheetId = newId;
       storage?.setItem(spreadsheetKey, spreadsheetId);
@@ -168,13 +288,13 @@ export function createGoogleSheetsAdapter({
 
   async function ensureSchemaUpToDate(id) {
     const meta = await apiFetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=sheets.properties.title`
+      `https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=sheets.properties.title,sheets.properties.sheetId`
     );
     const existingTitles = (meta?.sheets || []).map((s) => s?.properties?.title).filter(Boolean);
     const missing = calcularAbasFaltantes(existingTitles);
     if (missing.length === 0) return [];
 
-    await apiFetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}:batchUpdate`, {
+    const addRes = await apiFetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}:batchUpdate`, {
       method: 'POST',
       body: JSON.stringify({
         requests: missing.map((title) => ({ addSheet: { properties: { title } } })),
@@ -185,10 +305,41 @@ export function createGoogleSheetsAdapter({
       method: 'POST',
       body: JSON.stringify({
         valueInputOption: 'RAW',
-        data: missing.map((name) => ({ range: `${name}!A1`, values: [SHEET_SCHEMAS[name]] })),
+        data: missing.map((name) => ({ range: `${name}!A1`, values: buildSheetValues(name, []) })),
       }),
     });
+
+    const addedSheets = (addRes?.replies || [])
+      .map((r) => r?.addSheet?.properties)
+      .filter(Boolean);
+    if (addedSheets.length > 0) {
+      try {
+        await applyAlertFormatting(id, addedSheets);
+      } catch {
+        // Formatação visual complementar
+      }
+    }
     return missing;
+  }
+
+  async function backfillAlertRows(id, tabsToUpgrade, parsedState) {
+    if (tabsToUpgrade.length === 0) return;
+    await apiFetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values:batchUpdate`, {
+      method: 'POST',
+      body: JSON.stringify({
+        valueInputOption: 'RAW',
+        data: tabsToUpgrade.map((name) => ({
+          range: `${name}!A1`,
+          values: buildSheetValues(name, parsedState[name]),
+        })),
+      }),
+    });
+    const meta = await apiFetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=sheets.properties.title,sheets.properties.sheetId`
+    );
+    const targetSet = new Set(tabsToUpgrade);
+    const sheetsToFormat = (meta?.sheets || []).filter((s) => targetSet.has(s?.properties?.title));
+    await applyAlertFormatting(id, sheetsToFormat);
   }
 
   async function loadAll() {
@@ -213,17 +364,27 @@ export function createGoogleSheetsAdapter({
     }
     const out = createEmptyState();
     const valueRanges = res.valueRanges || [];
+    const tabsMissingAlert = [];
     SHEET_NAMES.forEach((name, idx) => {
       const rows = valueRanges[idx]?.values || [];
-      out[name] = rows.slice(1).filter((r) => r.some((cell) => cell !== '')).map((r) => rowToObject(name, r));
+      out[name] = extractDataRows(name, rows).map((r) => rowToObject(name, r));
+      if (valueRanges[idx] && rows.length > 0 && !isAlertRow(rows[0])) {
+        tabsMissingAlert.push(name);
+      }
     });
+    if (tabsMissingAlert.length > 0) {
+      try {
+        await backfillAlertRows(id, tabsMissingAlert, out);
+      } catch {
+        // Não bloqueia leitura caso o backfill/formatação falhe temporariamente
+      }
+    }
     return migrarEstadoV1ParaV2(out).state;
   }
 
   async function saveSheet(sheetName, items) {
     const id = await ensureSpreadsheet();
-    const header = SHEET_SCHEMAS[sheetName];
-    const values = [header, ...(items || []).map((item) => objectToRow(sheetName, item))];
+    const values = buildSheetValues(sheetName, items);
 
     // Grava primeiro via PUT; só limpa linhas excedentes depois para nunca zerar a aba em falha intermediária
     await apiFetch(
