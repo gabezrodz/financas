@@ -26,13 +26,22 @@
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-display: 'Space Grotesk', 'Inter', sans-serif;
 
-  /* Espaçamento, raios e acessibilidade */
+  /* Espaçamento, raios, curvas e acessibilidade */
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
   --touch-min: 44px;
-  --sidebar-width: 240px;
+  --sidebar-width: 248px;
   --bottom-nav-height: 64px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* Escala tipográfica legível (impeccable/typeset) */
+  --text-xs: 13px;
+  --text-sm: 14px;
+  --text-base: 15.5px;
+  --text-md: 17px;
+  --text-lg: 21px;
+  --text-kpi: 26px;
 }
 
 [data-theme="dark"] {
@@ -41,12 +50,13 @@
   --surface2: #232A2E;
   --line: #2C3337;
   --text: #E9ECEE;
-  --muted: #A2A9B0;
+  --muted: #A8B0B8;
   --in: #8FB0FF;
   --out: #F2925F;
   --accent: #4FC2B0;
   --accent-text: #0F1214;
   --warn: #F2925F;
+  letter-spacing: 0.005em;
 }
 
 *, *::before, *::after {
@@ -64,6 +74,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
+  font-size: var(--text-base);
   line-height: 1.5;
   overscroll-behavior-y: contain;
 }

@@ -11,7 +11,10 @@ export function parseValorBRL(input, { allowZero = false } = {}) {
   } else if (typeof input === 'string') {
     const clean = input.trim().replace(/^R\$\s*/i, '').replace(/\s+/g, '');
     if (!clean) throw new Error('Valor obrigatório.');
-    // pt-BR: pontos de milhar e vírgula decimal; se só houver ponto com 1-2 casas no fim, aceita como decimal
+    // Rejeita formato misto americano "1,234.56" (ponto após vírgula)
+    if (clean.includes(',') && clean.includes('.') && clean.lastIndexOf('.') > clean.lastIndexOf(',')) {
+      throw new Error(`Valor inválido: "${input}". Use vírgula para centavos (ex.: 1.234,56).`);
+    }
     const normalized = clean.includes(',')
       ? clean.replace(/\./g, '').replace(',', '.')
       : clean.replace(/\.(?=\d{3}(?:\.|$))/g, '');

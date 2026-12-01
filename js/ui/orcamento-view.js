@@ -39,10 +39,15 @@ export async function renderOrcamentoView(root, ctx) {
               <p class="muted" style="margin:0;">Crie limites para grupos ou categorias (ex.: Uber R$ 300) ao lado.</p>
             </div>
           ` : `
+            <div class="table-list-head">
+              <span>Grupo / categoria e consumo</span>
+              <span>Ação</span>
+            </div>
             <div class="list">
               ${avaliacoes.map((a) => {
                 const badgeCls = a.alerta === 'estourado' ? 'badge-warn' : a.alerta === 'atencao' ? 'badge-warn' : 'badge-ok';
                 const badgeTxt = a.alerta === 'estourado' ? 'Acima do teto' : a.alerta === 'atencao' ? 'Próximo do limite' : 'Dentro do teto';
+                const badgeTip = a.alerta === 'estourado' ? 'Realizado + previsto ultrapassou 100% do teto' : a.alerta === 'atencao' ? 'Consumo atingiu 80% ou mais do teto' : 'Consumo abaixo de 80% do teto';
                 const barCor = a.alerta === 'estourado' ? 'var(--warn)' : a.alerta === 'atencao' ? 'var(--grupo-conforto)' : 'var(--accent)';
                 return `
                   <div class="row-item" style="flex-direction:column;align-items:stretch;gap:8px;">
@@ -51,13 +56,13 @@ export async function renderOrcamentoView(root, ctx) {
                         <div class="row-title">
                           ${escapeHtml(a.nome)}
                           <span class="badge">${a.escopo === 'grupo' ? 'Grupo' : 'Categoria'}</span>
-                          <span class="badge ${badgeCls}">${badgeTxt}</span>
+                          <span class="badge ${badgeCls}" data-tooltip="${badgeTip}">${badgeTxt}</span>
                         </div>
                         <div class="row-sub num">
                           Realizado ${formatBRL(a.realizado)} · Previsto ${formatBRL(a.previsto)} · Teto ${formatBRL(a.teto)}
                         </div>
                       </div>
-                      <button type="button" class="btn btn-danger btn-sm" data-del-escopo="${escapeHtml(a.escopo)}" data-del-nome="${escapeHtml(a.nome)}" aria-label="Remover teto">✕</button>
+                      <button type="button" class="btn btn-danger btn-sm" data-del-escopo="${escapeHtml(a.escopo)}" data-del-nome="${escapeHtml(a.nome)}" aria-label="Remover teto" data-tooltip="Remover este teto do mês">✕</button>
                     </div>
                     <div class="bar-track">
                       <div class="bar-fill" style="width:${Math.min(100, a.percentual)}%;background:${barCor};"></div>
@@ -78,6 +83,7 @@ export async function renderOrcamentoView(root, ctx) {
         <section class="card">
           <div class="card-header">
             <h2 class="card-title">Definir teto para ${escapeHtml(formatMesLabel(mes))}</h2>
+            <button type="button" class="btn btn-sm" id="orc-go-cats" data-tooltip="Criar ou renomear categorias em Configurações">⚙ Categorias</button>
           </div>
           <form id="form-teto" style="display:flex;flex-direction:column;gap:12px;">
             <div class="seg">
@@ -139,6 +145,7 @@ export async function renderOrcamentoView(root, ctx) {
     root.querySelectorAll('[data-escopo]').forEach((b) =>
       b.addEventListener('click', () => { escopoForm = b.dataset.escopo; draw(); })
     );
+    document.getElementById('orc-go-cats')?.addEventListener('click', () => navigate('config', 'aba=categorias'));
     document.getElementById('btn-planejar')?.addEventListener('click', () => {
       ctx.state.draftNovo = null;
       navigate('novo', `status=previsto&mes=${encodeURIComponent(mes)}`);

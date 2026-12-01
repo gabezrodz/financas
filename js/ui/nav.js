@@ -1,15 +1,15 @@
 import { escapeHtml, formatMesLabel } from './format.js';
 
 export const ROUTES = [
-  { id: 'dashboard', label: 'Dashboard', short: 'Início', icon: '◔' },
-  { id: 'lancamentos', label: 'Lançamentos', short: 'Extrato', icon: '≡' },
-  { id: 'recorrentes', label: 'Recorrentes', short: 'Fixos', icon: '↻' },
-  { id: 'orcamento', label: 'Orçamento', short: 'Tetos', icon: '◎' },
-  { id: 'patrimonio', label: 'Patrimônio e metas', short: 'Patrimônio', icon: '△' },
-  { id: 'config', label: 'Configurações', short: 'Config', icon: '⚙' },
+  { id: 'dashboard', label: 'Dashboard', short: 'Início', icon: '◔', tip: 'Resumo do mês, alvos por grupo, cartões e visão anual' },
+  { id: 'lancamentos', label: 'Lançamentos', short: 'Extrato', icon: '≡', tip: 'Lista completa do mês com filtros, busca e confirmação de previstos' },
+  { id: 'recorrentes', label: 'Recorrentes', short: 'Fixos', icon: '↻', tip: 'Contas fixas permanentes, parcelamentos e projeção futura' },
+  { id: 'orcamento', label: 'Orçamento', short: 'Tetos', icon: '◎', tip: 'Limites mensais por grupo/categoria e gastos planejados' },
+  { id: 'patrimonio', label: 'Patrimônio e metas', short: 'Patrimônio', icon: '△', tip: 'Contas, investimentos, snapshots de saldo, histórico e metas' },
+  { id: 'config', label: 'Configurações', short: 'Config', icon: '⚙', tip: 'Cartões, porcentagens-alvo, categorias de saída e subcategorias de entrada' },
 ];
 
-export function renderNavigation({ route, mes, theme, authState, dataMode, onNavigate, onChangeMes, onToggleTheme, onAuthAction }) {
+export function renderNavigation({ route, mes, theme, authState, onNavigate, onChangeMes, onToggleTheme, onAuthAction }) {
   const sidebar = document.getElementById('sidebar');
   const topbar = document.getElementById('topbar');
   const bottomNav = document.getElementById('bottom-nav');
@@ -22,23 +22,23 @@ export function renderNavigation({ route, mes, theme, authState, dataMode, onNav
       <span class="brand-mark">F</span>
       <span>Finanças</span>
     </div>
-    <button type="button" class="nav-item nav-cta" data-go="novo">+ Novo lançamento</button>
+    <button type="button" class="nav-item nav-cta" data-go="novo" data-tooltip="Registrar nova entrada, saída ou compra parcelada">+ Novo lançamento</button>
     ${ROUTES.map((r) => `
-      <button type="button" class="nav-item ${route === r.id ? 'active' : ''}" data-go="${r.id}">
+      <button type="button" class="nav-item ${route === r.id ? 'active' : ''}" data-go="${r.id}" data-tooltip="${escapeHtml(r.tip)}">
         <span aria-hidden="true">${r.icon}</span>
         <span>${escapeHtml(r.label)}</span>
       </button>
     `).join('')}
     <div class="sidebar-footer">
-      <button type="button" class="icon-btn" id="sb-theme-btn">
+      <button type="button" class="icon-btn" id="sb-theme-btn" data-tooltip="Alternar entre tema claro e tema escuro (salvo neste aparelho)">
         ${theme === 'dark' ? '☀ Tema claro' : '☾ Tema escuro'}
       </button>
       ${authState.configured ? `
-        <button type="button" class="icon-btn" id="sb-auth-btn">
+        <button type="button" class="icon-btn" id="sb-auth-btn" data-tooltip="${authState.signedIn ? 'Desconectar da conta Google atual' : 'Conectar à sua planilha privada no Google Sheets'}">
           ${authState.signedIn ? '✓ Google conectado (Sair)' : 'Entrar com Google'}
         </button>
       ` : `
-        <div class="muted" style="font-size:12px;padding:4px 6px;">Modo local (demo)</div>
+        <div class="muted" style="font-size:13px;padding:4px 6px;">Modo local (demo)</div>
       `}
     </div>
   `;
@@ -47,30 +47,29 @@ export function renderNavigation({ route, mes, theme, authState, dataMode, onNav
     <h1 class="topbar-title">${escapeHtml(pageTitle)}</h1>
     <div class="topbar-actions">
       <div class="month-picker" role="group" aria-label="Selecionar mês">
-        <button type="button" class="month-btn" id="mes-prev" aria-label="Mês anterior">‹</button>
-        <span class="month-label">${escapeHtml(formatMesLabel(mes, window.innerWidth < 520))}</span>
-        <button type="button" class="month-btn" id="mes-next" aria-label="Próximo mês">›</button>
+        <button type="button" class="month-btn" id="mes-prev" aria-label="Mês anterior" data-tooltip="Ir para o mês anterior">‹</button>
+        <span class="month-label" data-tooltip="Período exibido em todo o aplicativo">${escapeHtml(formatMesLabel(mes, window.innerWidth < 520))}</span>
+        <button type="button" class="month-btn" id="mes-next" aria-label="Próximo mês" data-tooltip="Ir para o próximo mês (projeta recorrentes)">›</button>
       </div>
-      <button type="button" class="icon-btn" id="tb-theme-btn" aria-label="Alternar tema">
+      <button type="button" class="icon-btn mobile-only" id="tb-theme-btn" aria-label="Alternar tema" data-tooltip="Alternar tema claro/escuro">
         ${theme === 'dark' ? '☀' : '☾'}
       </button>
     </div>
   `;
 
-  // Mobile bottom bar: 4 destinos + botão '+' central (acesso a Recorrentes/Orçamento também no topo/dashboard)
   const mobileLeft = [ROUTES[0], ROUTES[1]];
   const mobileRight = [ROUTES[4], ROUTES[5]];
   bottomNav.innerHTML = `
     ${mobileLeft.map((r) => `
       <button type="button" class="bnav-item ${route === r.id ? 'active' : ''}" data-go="${r.id}">
-        <span aria-hidden="true" style="font-size:17px">${r.icon}</span>
+        <span aria-hidden="true" style="font-size:18px">${r.icon}</span>
         <span>${escapeHtml(r.short)}</span>
       </button>
     `).join('')}
     <button type="button" class="bnav-item bnav-plus" data-go="novo" aria-label="Novo lançamento">+</button>
     ${mobileRight.map((r) => `
       <button type="button" class="bnav-item ${route === r.id ? 'active' : ''}" data-go="${r.id}">
-        <span aria-hidden="true" style="font-size:17px">${r.icon}</span>
+        <span aria-hidden="true" style="font-size:18px">${r.icon}</span>
         <span>${escapeHtml(r.short)}</span>
       </button>
     `).join('')}

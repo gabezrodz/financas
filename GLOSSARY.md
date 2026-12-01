@@ -53,8 +53,12 @@ _Avoid_: Alvo percentual, cota
 ## Patrimônio
 
 **Conta**:
-Um local onde o usuário mantém dinheiro ou ativos (`conta_corrente`, `investimento` ou `carteira`), com saldo inicial e data de referência.
+Um local onde o usuário mantém dinheiro ou ativos (`conta_corrente`, `investimento` ou `carteira`), com saldo inicial e data de referência. Pode ser arquivada (reativável) ou excluída definitivamente, sempre com motivo registrado no **Histórico de Conta**; excluir uma **Conta** com **Saldo** positivo exige digitação da frase `"confirmo a exclusão com valores"`.
 _Avoid_: Banco, carteira digital
+
+**Histórico de Conta**:
+O registro cronológico imutável de arquivamentos, exclusões e reativações de uma **Conta**, contendo data/hora, ação, motivo informado, **Saldo** no momento e indicação de confirmação com valores.
+_Avoid_: Log genérico, lixeira
 
 **Saldo**:
 Um registro manual periódico do valor total de uma **Conta** em uma data. O **Patrimônio** total é a soma do último **Saldo** de cada **Conta** ativa (ou seu `saldo_inicial` quando ainda não houver registro), independente dos **Lançamentos**.

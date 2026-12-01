@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
   Wizard interativo para configurar o Google Cloud (OAuth + Sheets/Drive APIs) e gravar o Client ID público em js/config.js.
@@ -55,7 +55,12 @@ Pause-Step
 Show-Stage 4 'Criar credencial OAuth 2.0 (Aplicação Web)'
 $ghOrigin = Read-Host 'Qual a URL do seu GitHub Pages? (ex.: https://seu-usuario.github.io)'
 if ([string]::IsNullOrWhiteSpace($ghOrigin)) { $ghOrigin = 'https://seu-usuario.github.io' }
-$ghOrigin = $ghOrigin.Trim().TrimEnd('/')
+try {
+  $uri = [Uri]$ghOrigin.Trim()
+  $ghOrigin = $uri.GetLeftPart([System.UriPartial]::Authority)
+} catch {
+  $ghOrigin = $ghOrigin.Trim().TrimEnd('/')
+}
 
 Write-Host "`nNo Google Cloud Console:" -ForegroundColor Yellow
 Write-Host "1. Clique em '+ CRIAR CREDENCIAIS' -> 'ID do cliente OAuth'."

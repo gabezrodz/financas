@@ -238,9 +238,12 @@ export async function renderNovoLancamentoView(root, ctx) {
           ` : ''}
 
           <div class="field">
-            <span class="field-label">${isSaida ? 'Categoria' : 'Subcategoria de entrada'}</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span class="field-label">${isSaida ? 'Categoria' : 'Subcategoria de entrada'}</span>
+              <button type="button" class="btn btn-sm" id="go-cfg-cats-always" data-tooltip="Criar, renomear ou desativar categorias em Configurações">⚙ Gerenciar</button>
+            </div>
             ${catList.length === 0
-              ? `<div class="muted">Nenhuma categoria cadastrada neste grupo. <button type="button" class="btn btn-sm" id="go-cfg-cats">Criar em Configurações</button></div>`
+              ? `<div class="muted">Nenhuma categoria cadastrada neste grupo. Clique em "⚙ Gerenciar" acima para criar.</div>`
               : `<div class="chips">
                   ${catList.map((c) => `
                     <button type="button" class="chip ${form.categoria === c.nome ? 'active' : ''}" data-cat="${escapeHtml(c.nome)}">${escapeHtml(c.nome)}${c.ativa ? '' : ' (desativada)'}</button>
@@ -330,8 +333,8 @@ export async function renderNovoLancamentoView(root, ctx) {
     document.getElementById('nl-repetir')?.addEventListener('change', (e) => { form.repetir = e.target.checked; draw(); });
     document.getElementById('nl-parcelas')?.addEventListener('input', (e) => { form.total_parcelas = e.target.value; updateDynamicText(); });
     document.getElementById('nl-variavel')?.addEventListener('change', (e) => { form.valor_variavel = e.target.checked; });
-    document.getElementById('go-cfg-cards')?.addEventListener('click', () => navigate('config'));
-    document.getElementById('go-cfg-cats')?.addEventListener('click', () => navigate('config'));
+    document.getElementById('go-cfg-cards')?.addEventListener('click', () => navigate('config', 'aba=cartoes'));
+    document.getElementById('go-cfg-cats-always')?.addEventListener('click', () => navigate('config', form.tipo === 'entrada' ? 'aba=entradas' : 'aba=categorias'));
     document.getElementById('btn-cancel-edit')?.addEventListener('click', () => navigate('lancamentos'));
 
     document.getElementById('form-lancamento')?.addEventListener('submit', async (e) => {

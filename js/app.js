@@ -4,6 +4,7 @@ import { createLocalAdapter } from './data/local-adapter.js';
 import { createGoogleAuth, AuthExpiredError } from './data/auth.js';
 import { createGoogleSheetsAdapter } from './data/sheets-adapter.js';
 import { renderNavigation } from './ui/nav.js';
+import { initTooltips } from './ui/tooltip.js';
 import { currentMesISO, escapeHtml, shiftMes } from './ui/format.js';
 
 const THEME_KEY = 'financas_app_theme_v1';
@@ -96,6 +97,9 @@ async function handleReconnect() {
 async function handleAuthAction() {
   if (auth.getState().signedIn) {
     localStorage.setItem(MODE_KEY, 'local');
+    // Limpa ID de planilha e cache ao trocar explicitamente de conta Google (Minor #4)
+    localStorage.removeItem('financas_spreadsheet_id');
+    localStorage.removeItem('financas_app_cache_v1');
     auth.signOut();
     showToast('Desconectado do Google.');
     return;
@@ -241,4 +245,5 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
+initTooltips();
 render();

@@ -20,6 +20,7 @@ const PRECACHE_ASSETS = [
   './js/data/auth.js',
   './js/data/sheets-adapter.js',
   './js/ui/format.js',
+  './js/ui/tooltip.js',
   './js/ui/nav.js',
   './js/ui/dashboard-view.js',
   './js/ui/novo-lancamento-view.js',

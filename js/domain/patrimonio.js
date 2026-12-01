@@ -1,5 +1,56 @@
 import { roundMoney } from './lancamentos.js';
 
+export const FRASE_CONFIRMACAO_EXCLUSAO_CONTA = 'confirmo a exclusão com valores';
+
+function normalizePhrase(text) {
+  return String(text || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+export function validarEncerramentoConta({
+  conta,
+  saldoAtual = 0,
+  acao,
+  motivo,
+  fraseConfirmacao = '',
+  id = null,
+  now = new Date().toISOString(),
+}) {
+  if (!conta?.id) throw new Error('Conta inválida.');
+  if (acao !== 'arquivada' && acao !== 'excluida') {
+    throw new Error('Ação deve ser "arquivada" ou "excluida".');
+  }
+  const motivoLimpo = String(motivo || '').trim();
+  if (!motivoLimpo) {
+    throw new Error('Informe o motivo para registrar no histórico.');
+  }
+
+  const saldo = roundMoney(Number(saldoAtual) || 0);
+  const temValores = saldo > 0;
+
+  if (acao === 'excluida' && temValores) {
+    if (normalizePhrase(fraseConfirmacao) !== normalizePhrase(FRASE_CONFIRMACAO_EXCLUSAO_CONTA)) {
+      throw new Error(
+        `Esta conta possui saldo positivo. Para excluir com valores, digite exatamente: "${FRASE_CONFIRMACAO_EXCLUSAO_CONTA}".`
+      );
+    }
+  }
+
+  return {
+    id: id || `hc-${Date.now().toString(36)}`,
+    conta_id: conta.id,
+    nome: conta.nome,
+    tipo: conta.tipo || 'conta_corrente',
+    acao,
+    motivo: motivoLimpo,
+    saldo_no_momento: saldo,
+    confirmacao_com_valores: acao === 'excluida' && temValores,
+    registrado_em: now,
+  };
+}
+
 export function calcularPatrimonio({ contas = [], saldos = [] } = {}) {
   const ativas = (contas || []).filter((c) => c.ativa !== false);
   const saldosOrdenados = (saldos || [])
@@ -22,7 +73,6 @@ export function calcularPatrimonio({ contas = [], saldos = [] } = {}) {
 
   const total = roundMoney(porConta.reduce((acc, c) => acc + c.saldoAtual, 0));
 
-  // Evolução temporal reconstruída nas datas de snapshot + data_saldo_inicial
   const datas = new Set();
   for (const c of ativas) {
     if (c.data_saldo_inicial) datas.add(c.data_saldo_inicial);
@@ -34,7 +84,7 @@ export function calcularPatrimonio({ contas = [], saldos = [] } = {}) {
   const evolucao = datasOrdenadas.map((data) => {
     let soma = 0;
     for (const c of ativas) {
-      let valor = c.data_saldo_inicial && c.data_saldo_inicial <= data ? Number(c.saldo_inicial) || 0 : 0;
+      let valor = (!c.data_saldo_inicial || c.data_saldo_inicial <= data) ? Number(c.saldo_inicial) || 0 : 0;
       for (const s of saldosOrdenados) {
         if (s.conta_id === c.id && s.data <= data) {
           valor = Number(s.saldo) || 0;

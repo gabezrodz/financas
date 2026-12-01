@@ -220,6 +220,9 @@ export function aplicarEdicaoRecorrenteEmPrevistos(recorrenteAtualizada, lancame
 
     atualizados.push({
       ...l,
+      data: recorrenteAtualizada.dia_vencimento
+        ? dataNoMes(mesLanc, recorrenteAtualizada.dia_vencimento)
+        : l.data,
       descricao: recorrenteAtualizada.descricao ?? l.descricao,
       valor: recorrenteAtualizada.valor_estimado !== undefined
         ? roundMoney(recorrenteAtualizada.valor_estimado)

@@ -1,7 +1,7 @@
 import { ESCOPOS_ORCAMENTO, getDefaultPorcentagens, validatePorcentagens } from '../domain/schema.js';
 import { createLancamento, dispensarLancamento, filterLancamentos, parseValorBRL } from '../domain/lancamentos.js';
 import { createRecorrente, gerarPrevistosDoMes, aplicarEdicaoRecorrenteEmPrevistos } from '../domain/recorrentes.js';
-import { calcularPatrimonio } from '../domain/patrimonio.js';
+import { calcularPatrimonio, validarEncerramentoConta } from '../domain/patrimonio.js';
 import { createEmptyState } from './local-adapter.js';
 
 function makeId(prefix = 'id') {
@@ -9,21 +9,25 @@ function makeId(prefix = 'id') {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function parseJsonSafe(raw, fallback) {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
 function parseConfigRows(rows = []) {
   const map = new Map(rows.map((r) => [r.chave, r.valor]));
-  let porcentagens = getDefaultPorcentagens();
-  if (map.has('porcentagens')) {
-    try {
-      porcentagens = { ...porcentagens, ...JSON.parse(map.get('porcentagens')) };
-    } catch {
-      // mantém padrão se JSON corrompido
-    }
-  }
+  const porcentagens = { ...getDefaultPorcentagens(), ...parseJsonSafe(map.get('porcentagens'), {}) };
   return {
     porcentagens,
     moeda: map.get('moeda') || 'BRL',
     nome: map.get('nome') || '',
     tema: map.get('tema') || '',
+    historico_contas: parseJsonSafe(map.get('historico_contas'), []),
+    historico_metas: parseJsonSafe(map.get('historico_metas'), []),
   };
 }
 
@@ -33,6 +37,8 @@ function toConfigRows(cfg) {
     { chave: 'moeda', valor: cfg.moeda || 'BRL' },
     { chave: 'nome', valor: cfg.nome || '' },
     ...(cfg.tema ? [{ chave: 'tema', valor: cfg.tema }] : []),
+    { chave: 'historico_contas', valor: JSON.stringify(cfg.historico_contas || []) },
+    { chave: 'historico_metas', valor: JSON.stringify(cfg.historico_metas || []) },
   ];
 }
 
@@ -379,6 +385,126 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
       else next.push(record);
       await commitSheet('Saldos', next);
       return record;
+    },
+
+    async listHistoricoContas() {
+      const s = await ensureLoaded();
+      return parseConfigRows(s.Config).historico_contas.slice().reverse();
+    },
+
+    async encerrarConta({ conta_id, acao, motivo, fraseConfirmacao = '' }) {
+      const s = await ensureLoaded();
+      const idx = s.Contas.findIndex((c) => c.id === conta_id);
+      if (idx < 0) throw new Error('Conta não encontrada.');
+      const conta = s.Contas[idx];
+      const pat = calcularPatrimonio({ contas: [conta], saldos: s.Saldos });
+      const saldoAtual = pat.porConta[0]?.saldoAtual ?? Number(conta.saldo_inicial) ?? 0;
+
+      const evento = validarEncerramentoConta({
+        conta,
+        saldoAtual,
+        acao,
+        motivo,
+        fraseConfirmacao,
+        id: makeId('hc'),
+      });
+
+      const nextContas = s.Contas.slice();
+      nextContas[idx] = { ...conta, ativa: false };
+
+      const cfg = parseConfigRows(s.Config);
+      const nextCfg = { ...cfg, historico_contas: [...cfg.historico_contas, evento] };
+
+      await commitSheet('Contas', nextContas);
+      await commitSheet('Config', toConfigRows(nextCfg));
+      return evento;
+    },
+
+    async reativarConta(conta_id, motivo = 'Conta reativada pelo usuário') {
+      const s = await ensureLoaded();
+      const idx = s.Contas.findIndex((c) => c.id === conta_id);
+      if (idx < 0) throw new Error('Conta não encontrada.');
+      const cfg = parseConfigRows(s.Config);
+      const ultimoEvento = [...cfg.historico_contas].reverse().find((h) => h.conta_id === conta_id);
+      if (ultimoEvento?.acao === 'excluida') {
+        throw new Error('Contas excluídas definitivamente não podem ser reativadas.');
+      }
+
+      const conta = s.Contas[idx];
+      const nextContas = s.Contas.slice();
+      nextContas[idx] = { ...conta, ativa: true };
+      const pat = calcularPatrimonio({ contas: [nextContas[idx]], saldos: s.Saldos });
+      const evento = {
+        id: makeId('hc'),
+        conta_id: conta.id,
+        nome: conta.nome,
+        tipo: conta.tipo,
+        acao: 'reativada',
+        motivo: String(motivo || 'Conta reativada').trim(),
+        saldo_no_momento: pat.porConta[0]?.saldoAtual ?? 0,
+        confirmacao_com_valores: false,
+        registrado_em: new Date().toISOString(),
+      };
+      const nextCfg = { ...cfg, historico_contas: [...cfg.historico_contas, evento] };
+      await commitSheet('Contas', nextContas);
+      await commitSheet('Config', toConfigRows(nextCfg));
+      return evento;
+    },
+
+    async listHistoricoMetas() {
+      const s = await ensureLoaded();
+      return parseConfigRows(s.Config).historico_metas.slice().reverse();
+    },
+
+    async arquivarMeta({ meta_id, motivo }) {
+      const s = await ensureLoaded();
+      const idx = s.Metas.findIndex((m) => m.id === meta_id);
+      if (idx < 0) throw new Error('Meta não encontrada.');
+      const motivoLimpo = String(motivo || '').trim();
+      if (!motivoLimpo) throw new Error('Informe o motivo do arquivamento da meta.');
+      const meta = s.Metas[idx];
+      const nextMetas = s.Metas.slice();
+      nextMetas[idx] = { ...meta, ativa: false };
+
+      const cfg = parseConfigRows(s.Config);
+      const evento = {
+        id: makeId('hm'),
+        meta_id: meta.id,
+        nome: meta.nome,
+        acao: 'arquivada',
+        motivo: motivoLimpo,
+        valor_atual: meta.valor_atual,
+        valor_alvo: meta.valor_alvo,
+        registrado_em: new Date().toISOString(),
+      };
+      const nextCfg = { ...cfg, historico_metas: [...cfg.historico_metas, evento] };
+      await commitSheet('Metas', nextMetas);
+      await commitSheet('Config', toConfigRows(nextCfg));
+      return evento;
+    },
+
+    async reativarMeta(meta_id) {
+      const s = await ensureLoaded();
+      const idx = s.Metas.findIndex((m) => m.id === meta_id);
+      if (idx < 0) throw new Error('Meta não encontrada.');
+      const meta = s.Metas[idx];
+      const nextMetas = s.Metas.slice();
+      nextMetas[idx] = { ...meta, ativa: true };
+      const cfg = parseConfigRows(s.Config);
+      const evento = {
+        id: makeId('hm'),
+        meta_id: meta.id,
+        nome: meta.nome,
+        acao: 'reativada',
+        motivo: 'Meta reativada pelo usuário',
+        valor_atual: meta.valor_atual,
+        valor_alvo: meta.valor_alvo,
+        registrado_em: new Date().toISOString(),
+      };
+      const nextCfg = { ...cfg, historico_metas: [...cfg.historico_metas, evento] };
+      await commitSheet('Metas', nextMetas);
+      await commitSheet('Config', toConfigRows(nextCfg));
+      return evento;
     },
   };
 }

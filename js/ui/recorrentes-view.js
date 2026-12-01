@@ -1,4 +1,5 @@
 import { GRUPOS } from '../domain/schema.js';
+import { roundMoney } from '../domain/lancamentos.js';
 import { calcularParcelaNoMes, projetarRecorrentesNoMes } from '../domain/recorrentes.js';
 import { escapeHtml, formatBRL, formatMesLabel, shiftMes } from './format.js';
 
@@ -16,12 +17,18 @@ export async function renderRecorrentesView(root, ctx) {
   const projecaoMeses = [1, 2, 3].map((offset) => {
     const m = shiftMes(mes, offset);
     const itens = projetarRecorrentesNoMes(m, snap.Recorrentes, snap.Lancamentos);
-    const total = itens.reduce((acc, i) => acc + (i.tipo === 'saida' ? i.valor : 0), 0);
+    const total = roundMoney(itens.reduce((acc, i) => acc + (i.tipo === 'saida' ? i.valor : 0), 0));
     return { mes: m, itens, total };
   });
 
-  const totalPermanentes = permanentes.reduce((acc, r) => acc + (r.tipo === 'saida' ? r.valor_estimado : 0), 0);
-  const totalTemporarias = temporarias.reduce((acc, r) => acc + (r.tipo === 'saida' ? r.valor_estimado : 0), 0);
+  // Minor #1: arredonda com roundMoney e exclui parcelamentos já concluídos neste mês da soma mensal
+  const totalPermanentes = roundMoney(permanentes.reduce((acc, r) => acc + (r.tipo === 'saida' ? r.valor_estimado : 0), 0));
+  const totalTemporarias = roundMoney(
+    temporarias.reduce((acc, r) => {
+      const info = calcularParcelaNoMes(r, mes);
+      return acc + (r.tipo === 'saida' && info.ativaNoMes ? r.valor_estimado : 0);
+    }, 0)
+  );
 
   let editRecId = null;
 
@@ -29,7 +36,10 @@ export async function renderRecorrentesView(root, ctx) {
     const info = calcularParcelaNoMes(r, mes);
     const card = r.cartao_id ? cartaoById.get(r.cartao_id) : null;
     const isEditing = editRecId === r.id;
-    const pctParc = info.totalParcelas ? Math.min(100, Math.round((info.numeroParcela / info.totalParcelas) * 100)) : 0;
+    const concluido = r.modalidade === 'temporaria' && !info.ativaNoMes && r.ativa;
+    const pctParc = concluido
+      ? 100
+      : info.totalParcelas ? Math.min(100, Math.round((info.numeroParcela / info.totalParcelas) * 100)) : 0;
 
     return `
       <div class="row-item" style="flex-direction:column;align-items:stretch;gap:8px;">
@@ -37,8 +47,9 @@ export async function renderRecorrentesView(root, ctx) {
           <div class="row-main">
             <div class="row-title">
               ${escapeHtml(r.descricao)}
-              ${r.valor_variavel ? `<span class="badge">Valor variável</span>` : ''}
+              ${r.valor_variavel ? `<span class="badge" data-tooltip="Gera lançamento previsto estimado; você confirma o valor real quando a conta chegar">Valor variável</span>` : ''}
               ${info.labelParcela ? `<span class="badge badge-ok">Parcela ${escapeHtml(info.labelParcela)}</span>` : ''}
+              ${concluido ? `<span class="badge">Concluído</span>` : ''}
             </div>
             <div class="row-sub">
               <span>Dia ${r.dia_vencimento}</span>
@@ -48,15 +59,17 @@ export async function renderRecorrentesView(root, ctx) {
             </div>
           </div>
           <div class="row-right" style="flex-direction:column;align-items:flex-end;gap:4px;">
-            <strong class="num ${r.tipo === 'entrada' ? 'val-in' : 'val-out'}">${formatBRL(r.valor_estimado)}</strong>
+            <strong class="num row-amount ${r.tipo === 'entrada' ? 'val-in' : 'val-out'}">
+              ${r.tipo === 'entrada' ? '+' : '−'} ${formatBRL(r.valor_estimado)}
+            </strong>
             ${r.modalidade === 'temporaria' && info.ativaNoMes ? `<span class="muted num">Restante: ${formatBRL(info.saldoRestante)}</span>` : ''}
             <div style="display:flex;gap:6px;">
-              <button type="button" class="btn btn-sm" data-edit-rec="${escapeHtml(r.id)}">Editar</button>
-              <button type="button" class="btn btn-danger btn-sm" data-toggle-rec="${escapeHtml(r.id)}">${r.ativa ? 'Desativar' : 'Reativar'}</button>
+              <button type="button" class="btn btn-sm" data-edit-rec="${escapeHtml(r.id)}" data-tooltip="Editar descrição, valor estimado ou dia de vencimento (preserva meses já realizados)">Editar</button>
+              <button type="button" class="btn btn-danger btn-sm" data-toggle-rec="${escapeHtml(r.id)}" data-tooltip="${r.ativa ? 'Parar de gerar esta recorrente nos meses futuros' : 'Reativar geração automática nos meses futuros'}">${r.ativa ? 'Desativar' : 'Reativar'}</button>
             </div>
           </div>
         </div>
-        ${r.modalidade === 'temporaria' && info.totalParcelas ? `
+        ${r.modalidade === 'temporaria' && (info.totalParcelas || concluido) ? `
           <div class="bar-track" style="height:6px;">
             <div class="bar-fill" style="width:${pctParc}%;background:var(--accent);"></div>
           </div>
@@ -86,34 +99,48 @@ export async function renderRecorrentesView(root, ctx) {
 
       <div class="grid-2">
         <div class="card">
-          <div class="kpi-label">Custos fixos permanentes / mês</div>
+          <div class="kpi-label">
+            Custos fixos permanentes / mês
+            <span class="info-hint" tabindex="0" data-tooltip="Contas mensais contínuas sem data de término (aluguel, internet, assinaturas).">?</span>
+          </div>
           <div class="kpi-val val-out">${formatBRL(totalPermanentes)}</div>
           <div class="muted">${permanentes.length} conta(s) sem data de fim</div>
         </div>
         <div class="card">
-          <div class="kpi-label">Parcelamentos e temporárias / mês</div>
+          <div class="kpi-label">
+            Parcelamentos e temporárias / mês
+            <span class="info-hint" tabindex="0" data-tooltip="Parcelamentos ativos neste mês com número finito de parcelas e saldo restante.">?</span>
+          </div>
           <div class="kpi-val val-out">${formatBRL(totalTemporarias)}</div>
-          <div class="muted">${temporarias.length} compromisso(s) com fim definido</div>
+          <div class="muted">${temporarias.length} compromisso(s) temporário(s)</div>
         </div>
       </div>
 
       <section class="card">
         <div class="card-header">
           <h2 class="card-title">Custos fixos permanentes</h2>
-          <button type="button" class="btn btn-primary btn-sm" id="btn-nova-rec">+ Nova recorrente</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-nova-rec" data-tooltip="Criar nova conta recorrente ou parcelamento">+ Nova recorrente</button>
         </div>
-        <div class="list">
-          ${permanentes.length === 0 ? `<div class="empty-state">Nenhuma recorrente permanente cadastrada.</div>` : permanentes.map(renderRecRow).join('')}
-        </div>
+        ${permanentes.length === 0 ? `<div class="empty-state">Nenhuma recorrente permanente cadastrada.</div>` : `
+          <div class="table-list-head">
+            <span>Descrição e vencimento</span>
+            <span>Valor mensal e ações</span>
+          </div>
+          <div class="list">${permanentes.map(renderRecRow).join('')}</div>
+        `}
       </section>
 
       <section class="card">
         <div class="card-header">
           <h2 class="card-title">Parcelamentos e compromissos temporários</h2>
         </div>
-        <div class="list">
-          ${temporarias.length === 0 ? `<div class="empty-state">Nenhum parcelamento ativo.</div>` : temporarias.map(renderRecRow).join('')}
-        </div>
+        ${temporarias.length === 0 ? `<div class="empty-state">Nenhum parcelamento ativo.</div>` : `
+          <div class="table-list-head">
+            <span>Descrição, progresso e vencimento</span>
+            <span>Parcela, saldo restante e ações</span>
+          </div>
+          <div class="list">${temporarias.map(renderRecRow).join('')}</div>
+        `}
       </section>
 
       <section class="card">
@@ -123,15 +150,15 @@ export async function renderRecorrentesView(root, ctx) {
         </div>
         <div class="grid-2">
           ${projecaoMeses.map((pm) => `
-            <div style="border:1px solid var(--line);border-radius:var(--radius-sm);padding:12px;">
-              <div class="row-sub" style="justify-content:space-between;margin-bottom:8px;">
-                <strong>${escapeHtml(formatMesLabel(pm.mes))}</strong>
+            <div style="border:1px solid var(--line);border-radius:var(--radius-sm);padding:14px;">
+              <div class="row-sub" style="justify-content:space-between;margin-bottom:8px;font-size:15px;">
+                <strong style="color:var(--text);">${escapeHtml(formatMesLabel(pm.mes))}</strong>
                 <strong class="num val-out">${formatBRL(pm.total)}</strong>
               </div>
               ${pm.itens.length === 0 ? `<div class="muted">Sem compromissos projetados.</div>` : pm.itens.map((it) => `
-                <div class="row-sub" style="justify-content:space-between;padding:4px 0;border-top:1px solid var(--line);">
+                <div class="row-sub" style="justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);">
                   <span>${escapeHtml(it.descricao)} ${it.labelParcela ? `(${escapeHtml(it.labelParcela)})` : ''} ${it.valor_variavel ? '· est.' : ''}</span>
-                  <span class="num">${formatBRL(it.valor)}</span>
+                  <span class="num ${it.tipo === 'entrada' ? 'val-in' : ''}">${it.tipo === 'entrada' ? '+' : '−'} ${formatBRL(it.valor)}</span>
                 </div>
               `).join('')}
             </div>
@@ -159,7 +186,7 @@ export async function renderRecorrentesView(root, ctx) {
         id: '', tipo: 'saida', status: 'previsto', valor: '', data: `${mes}-05`, descricao: '',
         forma_pagamento: cartoesAtivos.length ? 'cartao' : 'pix_dinheiro',
         cartao_id: cartoesAtivos[0]?.id || '', grupo: GRUPOS[0].nome, categoria: '', conta_id: '',
-        repetir: true, modalidade: 'permanente', total_parcelas: '10', valor_variavel: false,
+        repetir: true, modalidade: 'permanente', total_parcelas: '10', valor_variavel: false, createdRecId: '',
       };
       navigate('novo');
     });

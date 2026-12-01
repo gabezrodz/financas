@@ -9,14 +9,17 @@ export async function renderConfigView(root, ctx) {
     data.getConfig(),
   ]);
 
+  const requestedAba = ctx.params?.get('aba');
+  const validAbas = new Set(['cartoes', 'porcentagens', 'categorias', 'entradas']);
   const localState = ctx.state.configUI || {
-    aba: 'cartoes',
+    aba: validAbas.has(requestedAba) ? requestedAba : 'cartoes',
     grupoSel: GRUPOS[0].nome,
     novaCor: CORES_CARTOES_SUGERIDAS[2].hex,
     pcts: { ...config.porcentagens },
     editCardId: null,
     editCat: null,
   };
+  if (validAbas.has(requestedAba)) localState.aba = requestedAba;
   ctx.state.configUI = localState;
 
   function draw() {
@@ -146,9 +149,10 @@ export async function renderConfigView(root, ctx) {
     };
 
     const secCategorias = `
-      <section class="card">
+      <section class="card" id="sec-categorias">
         <div class="card-header">
           <h2 class="card-title">Categorias de saída</h2>
+          <span class="muted" data-tooltip="Escolha um dos 6 grupos abaixo para criar, renomear ou desativar categorias">Por grupo</span>
         </div>
         <div class="chips" style="margin-bottom:12px;">
           ${GRUPOS.map((g) => `
@@ -168,9 +172,10 @@ export async function renderConfigView(root, ctx) {
     `;
 
     const secEntradas = `
-      <section class="card">
+      <section class="card" id="sec-entradas">
         <div class="card-header">
           <h2 class="card-title">Subcategorias de entrada</h2>
+          <span class="muted" data-tooltip="Origens de receita (Salário, Clientes, Pensão, etc.)">Reordenável</span>
         </div>
         <div class="list">
           ${catEntrada.map((c, idx) => renderCatRow(c, `
@@ -443,4 +448,12 @@ export async function renderConfigView(root, ctx) {
   }
 
   draw();
+
+  // Ao chegar via atalho "Gerenciar categorias", rola direto para a seção correspondente no desktop
+  if (requestedAba === 'categorias' || requestedAba === 'entradas') {
+    const targetEl = document.getElementById(requestedAba === 'entradas' ? 'sec-entradas' : 'sec-categorias');
+    if (targetEl) {
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
 }

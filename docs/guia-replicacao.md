@@ -66,6 +66,6 @@ Ou seguir manualmente:
 2. Abra **Patrimônio e metas** e cadastre suas contas com o saldo inicial e suas metas.
 3. Para migrar os lançamentos de novembro:
    - Você pode lançar direto pelo botão **+** (selecionando a data de novembro), ou
-   - Colar as linhas diretamente na aba `Lancamentos` da planilha `Financas App - Backend` seguindo exatamente a ordem das 14 colunas:
+   - Colar as linhas diretamente na aba `Lancamentos` da planilha `Financas App - Backend` seguindo exatamente a ordem das 14 colunas (use formato `AAAA-MM-DD` na coluna `data`, ex.: `2026-11-28`, e valor positivo em `valor`):
      `id | data | tipo | valor | descricao | forma_pagamento | cartao_id | grupo | categoria | status | recorrencia_id | parcela | conta_id | criado_em`
 4. A partir de dezembro, todo o controle acontece direto pelo app.

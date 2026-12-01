@@ -26,7 +26,6 @@ export async function renderLancamentosView(root, ctx) {
       .map((l) => l.categoria)
   )].sort();
 
-  // Renderiza o cabeçalho e os filtros uma única vez para preservar foco ao digitar na busca
   root.innerHTML = `
     <div class="mobile-subnav">
       <button type="button" class="chip active" data-sub="lancamentos">Lançamentos</button>
@@ -34,7 +33,14 @@ export async function renderLancamentosView(root, ctx) {
       <button type="button" class="chip" data-sub="orcamento">Orçamento</button>
     </div>
 
-    <section class="card" style="display:flex;flex-direction:column;gap:10px;">
+    <section class="card" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="card-header" style="margin-bottom:0;">
+        <h2 class="card-title">Filtros e resumo do mês</h2>
+        <button type="button" class="btn btn-sm" id="btn-gerenciar-cats" data-tooltip="Criar, renomear ou desativar categorias de saída e subcategorias de entrada em Configurações">
+          ⚙ Gerenciar categorias
+        </button>
+      </div>
+
       <div class="grid-2" style="gap:10px;">
         <input id="f-busca" type="search" placeholder="Buscar por descrição ou categoria..." value="${escapeHtml(filtros.busca)}" enterkeyhint="search">
         <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
@@ -56,7 +62,7 @@ export async function renderLancamentosView(root, ctx) {
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;">
         <select id="f-grupo" aria-label="Filtrar por grupo">
           <option value="">Todos os grupos</option>
           ${GRUPOS.map((g) => `<option value="${escapeHtml(g.nome)}" ${filtros.grupo === g.nome ? 'selected' : ''}>${escapeHtml(g.nome)}</option>`).join('')}
@@ -69,10 +75,10 @@ export async function renderLancamentosView(root, ctx) {
           <option value="">Todos cartões</option>
           ${snap.Cartoes.map((c) => `<option value="${escapeHtml(c.id)}" ${filtros.cartao_id === c.id ? 'selected' : ''}>${escapeHtml(c.nome)}</option>`).join('')}
         </select>
-        <button type="button" class="btn btn-sm" id="f-limpar">Limpar filtros</button>
+        <button type="button" class="btn btn-sm" id="f-limpar" data-tooltip="Resetar todos os filtros e a busca">Limpar filtros</button>
       </div>
 
-      <div id="lanc-summary" class="row-sub" style="justify-content:space-between;padding-top:6px;border-top:1px solid var(--line);"></div>
+      <div id="lanc-summary" class="summary-strip"></div>
     </section>
 
     <section id="lanc-results" class="card"></section>
@@ -84,15 +90,16 @@ export async function renderLancamentosView(root, ctx) {
 
     const entradas = roundMoney(lista.filter((l) => l.tipo === 'entrada').reduce((a, b) => a + b.valor, 0));
     const saidas = roundMoney(lista.filter((l) => l.tipo === 'saida').reduce((a, b) => a + b.valor, 0));
+    const saldo = roundMoney(entradas - saidas);
 
     const summaryEl = document.getElementById('lanc-summary');
     summaryEl.innerHTML = `
-      <span>${lista.length} lançamento(s)</span>
-      <span class="num">
-        <span class="val-in">+ ${formatBRL(entradas)}</span> ·
-        <span class="val-out">− ${formatBRL(saidas)}</span> ·
-        <strong>Saldo ${formatBRL(roundMoney(entradas - saidas))}</strong>
-      </span>
+      <span class="muted"><strong>${lista.length}</strong> lançamento(s) exibido(s)</span>
+      <div class="summary-metrics num">
+        <span class="val-in" data-tooltip="Soma das entradas exibidas nos filtros atuais">Entradas: + ${formatBRL(entradas)}</span>
+        <span class="val-out" data-tooltip="Soma das saídas exibidas nos filtros atuais">Saídas: − ${formatBRL(saidas)}</span>
+        <span class="${saldo < 0 ? 'val-warn' : ''}" data-tooltip="Entradas menos saídas exibidas">Saldo: ${formatBRL(saldo)}</span>
+      </div>
     `;
 
     const resultsEl = document.getElementById('lanc-results');
@@ -105,6 +112,10 @@ export async function renderLancamentosView(root, ctx) {
         </div>
       `
       : `
+        <div class="table-list-head">
+          <span>Data, descrição e classificação</span>
+          <span>Valor e ações</span>
+        </div>
         <div class="list">
           ${lista.map((l) => {
             const card = l.cartao_id ? cartaoById.get(l.cartao_id) : null;
@@ -119,7 +130,7 @@ export async function renderLancamentosView(root, ctx) {
                     <div class="row-title">
                       ${escapeHtml(l.descricao || l.categoria || 'Sem descrição')}
                       ${l.parcela ? `<span class="badge">${escapeHtml(l.parcela)}</span>` : ''}
-                      ${l.status === 'previsto' ? `<span class="badge badge-warn">Previsto</span>` : ''}
+                      ${l.status === 'previsto' ? `<span class="badge badge-warn" data-tooltip="Ainda previsto — clique em Confirmar para efetivar com o valor real">Previsto</span>` : ''}
                     </div>
                     <div class="row-sub">
                       <span class="num">${formatDataBR(l.data)}</span>
@@ -127,14 +138,14 @@ export async function renderLancamentosView(root, ctx) {
                       <span>${escapeHtml(formaTxt)}</span>
                     </div>
                   </div>
-                  <div class="row-right" style="flex-direction:column;align-items:flex-end;gap:4px;">
-                    <strong class="num ${l.tipo === 'entrada' ? 'val-in' : 'val-out'}">
+                  <div class="row-right" style="flex-direction:column;align-items:flex-end;gap:6px;">
+                    <strong class="num row-amount ${l.tipo === 'entrada' ? 'val-in' : 'val-out'}">
                       ${l.tipo === 'entrada' ? '+' : '−'} ${formatBRL(l.valor)}
                     </strong>
                     <div style="display:flex;gap:6px;">
-                      ${l.status === 'previsto' ? `<button type="button" class="btn btn-primary btn-sm" data-open-confirm="${escapeHtml(l.id)}">Confirmar</button>` : ''}
-                      <button type="button" class="btn btn-sm" data-edit="${escapeHtml(l.id)}">Editar</button>
-                      <button type="button" class="btn btn-danger btn-sm" data-del="${escapeHtml(l.id)}" aria-label="Excluir">✕</button>
+                      ${l.status === 'previsto' ? `<button type="button" class="btn btn-primary btn-sm" data-open-confirm="${escapeHtml(l.id)}" data-tooltip="Efetivar lançamento previsto ajustando o valor real se necessário">Confirmar</button>` : ''}
+                      <button type="button" class="btn btn-sm" data-edit="${escapeHtml(l.id)}" data-tooltip="Editar dados deste lançamento">Editar</button>
+                      <button type="button" class="btn btn-danger btn-sm" data-del="${escapeHtml(l.id)}" aria-label="Excluir lançamento" data-tooltip="Excluir este lançamento">✕</button>
                     </div>
                   </div>
                 </div>
@@ -208,6 +219,7 @@ export async function renderLancamentosView(root, ctx) {
   root.querySelectorAll('[data-sub]').forEach((b) =>
     b.addEventListener('click', () => navigate(b.dataset.sub))
   );
+  document.getElementById('btn-gerenciar-cats')?.addEventListener('click', () => navigate('config', 'aba=categorias'));
   document.getElementById('f-busca')?.addEventListener('input', (e) => { filtros.busca = e.target.value; updateResults(); });
   document.getElementById('f-tipo')?.addEventListener('change', (e) => { filtros.tipo = e.target.value; updateResults(); });
   document.getElementById('f-status')?.addEventListener('change', (e) => { filtros.status = e.target.value; updateResults(); });
