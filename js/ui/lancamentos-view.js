@@ -20,158 +20,151 @@ export async function renderLancamentosView(root, ctx) {
 
   let confirmId = null;
 
-  function draw() {
+  const catsDisponiveis = [...new Set(
+    snap.Lancamentos
+      .filter((l) => l.status !== 'dispensado' && l.data?.slice(0, 7) === mes && l.categoria)
+      .map((l) => l.categoria)
+  )].sort();
+
+  // Renderiza o cabeçalho e os filtros uma única vez para preservar foco ao digitar na busca
+  root.innerHTML = `
+    <div class="mobile-subnav">
+      <button type="button" class="chip active" data-sub="lancamentos">Lançamentos</button>
+      <button type="button" class="chip" data-sub="recorrentes">Recorrentes</button>
+      <button type="button" class="chip" data-sub="orcamento">Orçamento</button>
+    </div>
+
+    <section class="card" style="display:flex;flex-direction:column;gap:10px;">
+      <div class="grid-2" style="gap:10px;">
+        <input id="f-busca" type="search" placeholder="Buscar por descrição ou categoria..." value="${escapeHtml(filtros.busca)}" enterkeyhint="search">
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
+          <select id="f-tipo" aria-label="Filtrar por tipo">
+            <option value="">Todos tipos</option>
+            <option value="entrada" ${filtros.tipo === 'entrada' ? 'selected' : ''}>Entradas</option>
+            <option value="saida" ${filtros.tipo === 'saida' ? 'selected' : ''}>Saídas</option>
+          </select>
+          <select id="f-status" aria-label="Filtrar por status">
+            <option value="">Todos status</option>
+            <option value="realizado" ${filtros.status === 'realizado' ? 'selected' : ''}>Realizado</option>
+            <option value="previsto" ${filtros.status === 'previsto' ? 'selected' : ''}>Previsto</option>
+          </select>
+          <select id="f-forma" aria-label="Filtrar por forma">
+            <option value="">Todas formas</option>
+            <option value="cartao" ${filtros.forma_pagamento === 'cartao' ? 'selected' : ''}>Cartão</option>
+            <option value="pix_dinheiro" ${filtros.forma_pagamento === 'pix_dinheiro' ? 'selected' : ''}>Pix/dinheiro</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;">
+        <select id="f-grupo" aria-label="Filtrar por grupo">
+          <option value="">Todos os grupos</option>
+          ${GRUPOS.map((g) => `<option value="${escapeHtml(g.nome)}" ${filtros.grupo === g.nome ? 'selected' : ''}>${escapeHtml(g.nome)}</option>`).join('')}
+        </select>
+        <select id="f-cat" aria-label="Filtrar por categoria">
+          <option value="">Todas categorias</option>
+          ${catsDisponiveis.map((c) => `<option value="${escapeHtml(c)}" ${filtros.categoria === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+        </select>
+        <select id="f-cartao" aria-label="Filtrar por cartão">
+          <option value="">Todos cartões</option>
+          ${snap.Cartoes.map((c) => `<option value="${escapeHtml(c.id)}" ${filtros.cartao_id === c.id ? 'selected' : ''}>${escapeHtml(c.nome)}</option>`).join('')}
+        </select>
+        <button type="button" class="btn btn-sm" id="f-limpar">Limpar filtros</button>
+      </div>
+
+      <div id="lanc-summary" class="row-sub" style="justify-content:space-between;padding-top:6px;border-top:1px solid var(--line);"></div>
+    </section>
+
+    <section id="lanc-results" class="card"></section>
+  `;
+
+  function updateResults() {
     const lista = filterLancamentos(snap.Lancamentos, { ...filtros, mes })
       .sort((a, b) => b.data.localeCompare(a.data));
 
     const entradas = roundMoney(lista.filter((l) => l.tipo === 'entrada').reduce((a, b) => a + b.valor, 0));
     const saidas = roundMoney(lista.filter((l) => l.tipo === 'saida').reduce((a, b) => a + b.valor, 0));
-    const catsDisponiveis = [...new Set(
-      snap.Lancamentos
-        .filter((l) => l.status !== 'dispensado' && l.data?.slice(0, 7) === mes && l.categoria)
-        .map((l) => l.categoria)
-    )].sort();
 
-    root.innerHTML = `
-      <div class="mobile-subnav">
-        <button type="button" class="chip active" data-sub="lancamentos">Lançamentos</button>
-        <button type="button" class="chip" data-sub="recorrentes">Recorrentes</button>
-        <button type="button" class="chip" data-sub="orcamento">Orçamento</button>
-      </div>
-
-      <section class="card" style="display:flex;flex-direction:column;gap:10px;">
-        <div class="grid-2" style="gap:10px;">
-          <input id="f-busca" type="search" placeholder="Buscar por descrição ou categoria..." value="${escapeHtml(filtros.busca)}" enterkeyhint="search">
-          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
-            <select id="f-tipo" aria-label="Filtrar por tipo">
-              <option value="">Todos tipos</option>
-              <option value="entrada" ${filtros.tipo === 'entrada' ? 'selected' : ''}>Entradas</option>
-              <option value="saida" ${filtros.tipo === 'saida' ? 'selected' : ''}>Saídas</option>
-            </select>
-            <select id="f-status" aria-label="Filtrar por status">
-              <option value="">Todos status</option>
-              <option value="realizado" ${filtros.status === 'realizado' ? 'selected' : ''}>Realizado</option>
-              <option value="previsto" ${filtros.status === 'previsto' ? 'selected' : ''}>Previsto</option>
-            </select>
-            <select id="f-forma" aria-label="Filtrar por forma">
-              <option value="">Todas formas</option>
-              <option value="cartao" ${filtros.forma_pagamento === 'cartao' ? 'selected' : ''}>Cartão</option>
-              <option value="pix_dinheiro" ${filtros.forma_pagamento === 'pix_dinheiro' ? 'selected' : ''}>Pix/dinheiro</option>
-            </select>
-          </div>
-        </div>
-
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;">
-          <select id="f-grupo" aria-label="Filtrar por grupo">
-            <option value="">Todos os grupos</option>
-            ${GRUPOS.map((g) => `<option value="${escapeHtml(g.nome)}" ${filtros.grupo === g.nome ? 'selected' : ''}>${escapeHtml(g.nome)}</option>`).join('')}
-          </select>
-          <select id="f-cat" aria-label="Filtrar por categoria">
-            <option value="">Todas categorias</option>
-            ${catsDisponiveis.map((c) => `<option value="${escapeHtml(c)}" ${filtros.categoria === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
-          </select>
-          <select id="f-cartao" aria-label="Filtrar por cartão">
-            <option value="">Todos cartões</option>
-            ${snap.Cartoes.map((c) => `<option value="${escapeHtml(c.id)}" ${filtros.cartao_id === c.id ? 'selected' : ''}>${escapeHtml(c.nome)}</option>`).join('')}
-          </select>
-          <button type="button" class="btn btn-sm" id="f-limpar">Limpar filtros</button>
-        </div>
-
-        <div class="row-sub" style="justify-content:space-between;padding-top:6px;border-top:1px solid var(--line);">
-          <span>${lista.length} lançamento(s)</span>
-          <span class="num">
-            <span class="val-in">+ ${formatBRL(entradas)}</span> ·
-            <span class="val-out">− ${formatBRL(saidas)}</span> ·
-            <strong>Saldo ${formatBRL(entradas - saidas)}</strong>
-          </span>
-        </div>
-      </section>
-
-      <section class="card">
-        ${lista.length === 0 ? `
-          <div class="empty-state">
-            <strong>Nenhum lançamento encontrado neste mês</strong>
-            <p class="muted" style="margin:0;">Ajuste os filtros ou registre um novo lançamento.</p>
-            <button type="button" class="btn btn-primary" id="btn-empty-novo">+ Novo lançamento</button>
-          </div>
-        ` : `
-          <div class="list">
-            ${lista.map((l) => {
-              const card = l.cartao_id ? cartaoById.get(l.cartao_id) : null;
-              const formaTxt = l.tipo === 'entrada'
-                ? `Entrada · ${l.categoria || 'Sem subcategoria'}`
-                : `${l.grupo} · ${l.categoria || 'Sem categoria'} · ${l.forma_pagamento === 'cartao' ? (card?.nome || 'Cartão') : 'Pix/dinheiro'}`;
-              const isConfirming = confirmId === l.id;
-              return `
-                <div class="row-item" style="flex-direction:column;align-items:stretch;gap:8px;">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-                    <div class="row-main">
-                      <div class="row-title">
-                        ${escapeHtml(l.descricao || l.categoria || 'Sem descrição')}
-                        ${l.parcela ? `<span class="badge">${escapeHtml(l.parcela)}</span>` : ''}
-                        ${l.status === 'previsto' ? `<span class="badge badge-warn">Previsto</span>` : ''}
-                      </div>
-                      <div class="row-sub">
-                        <span class="num">${formatDataBR(l.data)}</span>
-                        ${card ? `<span class="dot" style="background:${escapeHtml(card.cor)}"></span>` : ''}
-                        <span>${escapeHtml(formaTxt)}</span>
-                      </div>
-                    </div>
-                    <div class="row-right" style="flex-direction:column;align-items:flex-end;gap:4px;">
-                      <strong class="num ${l.tipo === 'entrada' ? 'val-in' : 'val-out'}">
-                        ${l.tipo === 'entrada' ? '+' : '−'} ${formatBRL(l.valor)}
-                      </strong>
-                      <div style="display:flex;gap:6px;">
-                        ${l.status === 'previsto' ? `<button type="button" class="btn btn-primary btn-sm" data-open-confirm="${escapeHtml(l.id)}">Confirmar</button>` : ''}
-                        <button type="button" class="btn btn-sm" data-edit="${escapeHtml(l.id)}">Editar</button>
-                        <button type="button" class="btn btn-danger btn-sm" data-del="${escapeHtml(l.id)}" aria-label="Excluir">✕</button>
-                      </div>
-                    </div>
-                  </div>
-                  ${isConfirming ? `
-                    <form class="confirm-inline" data-confirm-form="${escapeHtml(l.id)}" style="display:flex;gap:8px;align-items:center;background:var(--surface2);padding:10px;border-radius:var(--radius-sm);">
-                      <label class="field-label" style="white-space:nowrap;">Valor real (R$)</label>
-                      <input type="text" inputmode="decimal" name="valorReal" value="${escapeHtml(formatBRLInput(l.valor))}" required>
-                      <button type="submit" class="btn btn-primary btn-sm">Efetivar</button>
-                      <button type="button" class="btn btn-sm" data-cancel-confirm>Cancelar</button>
-                    </form>
-                  ` : ''}
-                </div>
-              `;
-            }).join('')}
-          </div>
-        `}
-      </section>
+    const summaryEl = document.getElementById('lanc-summary');
+    summaryEl.innerHTML = `
+      <span>${lista.length} lançamento(s)</span>
+      <span class="num">
+        <span class="val-in">+ ${formatBRL(entradas)}</span> ·
+        <span class="val-out">− ${formatBRL(saidas)}</span> ·
+        <strong>Saldo ${formatBRL(roundMoney(entradas - saidas))}</strong>
+      </span>
     `;
 
-    bindEvents();
+    const resultsEl = document.getElementById('lanc-results');
+    resultsEl.innerHTML = lista.length === 0
+      ? `
+        <div class="empty-state">
+          <strong>Nenhum lançamento encontrado neste mês</strong>
+          <p class="muted" style="margin:0;">Ajuste os filtros ou registre um novo lançamento.</p>
+          <button type="button" class="btn btn-primary" id="btn-empty-novo">+ Novo lançamento</button>
+        </div>
+      `
+      : `
+        <div class="list">
+          ${lista.map((l) => {
+            const card = l.cartao_id ? cartaoById.get(l.cartao_id) : null;
+            const formaTxt = l.tipo === 'entrada'
+              ? `Entrada · ${l.categoria || 'Sem subcategoria'}`
+              : `${l.grupo} · ${l.categoria || 'Sem categoria'} · ${l.forma_pagamento === 'cartao' ? (card?.nome || 'Cartão') : 'Pix/dinheiro'}`;
+            const isConfirming = confirmId === l.id;
+            return `
+              <div class="row-item" style="flex-direction:column;align-items:stretch;gap:8px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+                  <div class="row-main">
+                    <div class="row-title">
+                      ${escapeHtml(l.descricao || l.categoria || 'Sem descrição')}
+                      ${l.parcela ? `<span class="badge">${escapeHtml(l.parcela)}</span>` : ''}
+                      ${l.status === 'previsto' ? `<span class="badge badge-warn">Previsto</span>` : ''}
+                    </div>
+                    <div class="row-sub">
+                      <span class="num">${formatDataBR(l.data)}</span>
+                      ${card ? `<span class="dot" style="background:${escapeHtml(card.cor)}"></span>` : ''}
+                      <span>${escapeHtml(formaTxt)}</span>
+                    </div>
+                  </div>
+                  <div class="row-right" style="flex-direction:column;align-items:flex-end;gap:4px;">
+                    <strong class="num ${l.tipo === 'entrada' ? 'val-in' : 'val-out'}">
+                      ${l.tipo === 'entrada' ? '+' : '−'} ${formatBRL(l.valor)}
+                    </strong>
+                    <div style="display:flex;gap:6px;">
+                      ${l.status === 'previsto' ? `<button type="button" class="btn btn-primary btn-sm" data-open-confirm="${escapeHtml(l.id)}">Confirmar</button>` : ''}
+                      <button type="button" class="btn btn-sm" data-edit="${escapeHtml(l.id)}">Editar</button>
+                      <button type="button" class="btn btn-danger btn-sm" data-del="${escapeHtml(l.id)}" aria-label="Excluir">✕</button>
+                    </div>
+                  </div>
+                </div>
+                ${isConfirming ? `
+                  <form class="confirm-inline" data-confirm-form="${escapeHtml(l.id)}" style="display:flex;gap:8px;align-items:center;background:var(--surface2);padding:10px;border-radius:var(--radius-sm);flex-wrap:wrap;">
+                    <label class="field-label" style="white-space:nowrap;">Valor real (R$)</label>
+                    <input type="text" inputmode="decimal" name="valorReal" value="${escapeHtml(formatBRLInput(l.valor))}" required style="flex:1;min-width:120px;">
+                    <button type="submit" class="btn btn-primary btn-sm">Efetivar</button>
+                    <button type="button" class="btn btn-sm" data-cancel-confirm>Cancelar</button>
+                  </form>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+    bindResultEvents();
   }
 
-  function bindEvents() {
-    root.querySelectorAll('[data-sub]').forEach((b) =>
-      b.addEventListener('click', () => navigate(b.dataset.sub))
-    );
-    document.getElementById('f-busca')?.addEventListener('input', (e) => { filtros.busca = e.target.value; draw(); });
-    document.getElementById('f-tipo')?.addEventListener('change', (e) => { filtros.tipo = e.target.value; draw(); });
-    document.getElementById('f-status')?.addEventListener('change', (e) => { filtros.status = e.target.value; draw(); });
-    document.getElementById('f-forma')?.addEventListener('change', (e) => { filtros.forma_pagamento = e.target.value; draw(); });
-    document.getElementById('f-grupo')?.addEventListener('change', (e) => { filtros.grupo = e.target.value; draw(); });
-    document.getElementById('f-cat')?.addEventListener('change', (e) => { filtros.categoria = e.target.value; draw(); });
-    document.getElementById('f-cartao')?.addEventListener('change', (e) => { filtros.cartao_id = e.target.value; draw(); });
-    document.getElementById('f-limpar')?.addEventListener('click', () => {
-      Object.assign(filtros, { tipo: '', grupo: '', categoria: '', forma_pagamento: '', cartao_id: '', status: '', busca: '' });
-      draw();
-    });
+  function bindResultEvents() {
     document.getElementById('btn-empty-novo')?.addEventListener('click', () => navigate('novo'));
-
     root.querySelectorAll('[data-edit]').forEach((b) =>
       b.addEventListener('click', () => navigate('novo', `edit=${encodeURIComponent(b.dataset.edit)}`))
     );
     root.querySelectorAll('[data-open-confirm]').forEach((b) =>
-      b.addEventListener('click', () => { confirmId = b.dataset.openConfirm; draw(); })
+      b.addEventListener('click', () => { confirmId = b.dataset.openConfirm; updateResults(); })
     );
     root.querySelectorAll('[data-cancel-confirm]').forEach((b) =>
-      b.addEventListener('click', () => { confirmId = null; draw(); })
+      b.addEventListener('click', () => { confirmId = null; updateResults(); })
     );
     root.querySelectorAll('[data-confirm-form]').forEach((formEl) =>
       formEl.addEventListener('submit', async (e) => {
@@ -192,7 +185,6 @@ export async function renderLancamentosView(root, ctx) {
         }
       })
     );
-
     root.querySelectorAll('[data-del]').forEach((b) =>
       b.addEventListener('click', async () => {
         const id = b.dataset.del;
@@ -213,5 +205,27 @@ export async function renderLancamentosView(root, ctx) {
     );
   }
 
-  draw();
+  root.querySelectorAll('[data-sub]').forEach((b) =>
+    b.addEventListener('click', () => navigate(b.dataset.sub))
+  );
+  document.getElementById('f-busca')?.addEventListener('input', (e) => { filtros.busca = e.target.value; updateResults(); });
+  document.getElementById('f-tipo')?.addEventListener('change', (e) => { filtros.tipo = e.target.value; updateResults(); });
+  document.getElementById('f-status')?.addEventListener('change', (e) => { filtros.status = e.target.value; updateResults(); });
+  document.getElementById('f-forma')?.addEventListener('change', (e) => { filtros.forma_pagamento = e.target.value; updateResults(); });
+  document.getElementById('f-grupo')?.addEventListener('change', (e) => { filtros.grupo = e.target.value; updateResults(); });
+  document.getElementById('f-cat')?.addEventListener('change', (e) => { filtros.categoria = e.target.value; updateResults(); });
+  document.getElementById('f-cartao')?.addEventListener('change', (e) => { filtros.cartao_id = e.target.value; updateResults(); });
+  document.getElementById('f-limpar')?.addEventListener('click', () => {
+    Object.assign(filtros, { tipo: '', grupo: '', categoria: '', forma_pagamento: '', cartao_id: '', status: '', busca: '' });
+    document.getElementById('f-busca').value = '';
+    document.getElementById('f-tipo').value = '';
+    document.getElementById('f-status').value = '';
+    document.getElementById('f-forma').value = '';
+    document.getElementById('f-grupo').value = '';
+    document.getElementById('f-cat').value = '';
+    document.getElementById('f-cartao').value = '';
+    updateResults();
+  });
+
+  updateResults();
 }

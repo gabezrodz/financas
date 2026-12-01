@@ -1,5 +1,5 @@
-import { getDefaultPorcentagens, validatePorcentagens } from '../domain/schema.js';
-import { createLancamento, dispensarLancamento, filterLancamentos, parseValorBRL, roundMoney } from '../domain/lancamentos.js';
+import { ESCOPOS_ORCAMENTO, getDefaultPorcentagens, validatePorcentagens } from '../domain/schema.js';
+import { createLancamento, dispensarLancamento, filterLancamentos, parseValorBRL } from '../domain/lancamentos.js';
 import { createRecorrente, gerarPrevistosDoMes, aplicarEdicaoRecorrenteEmPrevistos } from '../domain/recorrentes.js';
 import { calcularPatrimonio } from '../domain/patrimonio.js';
 import { createEmptyState } from './local-adapter.js';
@@ -38,7 +38,9 @@ function toConfigRows(cfg) {
 
 export function createDataService(adapter, { cacheStorage = globalThis.localStorage, cacheKey = 'financas_app_cache_v1' } = {}) {
   let state = null;
+  let loadPromise = null;
   let offlineReadOnly = false;
+  let authRequired = false;
   let lastSyncAt = null;
 
   function writeCache(snapshot) {
@@ -61,33 +63,48 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
 
   async function ensureLoaded(forceReload = false) {
     if (state && !forceReload && !offlineReadOnly) return state;
-    try {
-      const loaded = await adapter.loadAll();
-      state = { ...createEmptyState(), ...loaded };
-      offlineReadOnly = false;
-      lastSyncAt = new Date().toISOString();
-      writeCache(state);
-      return state;
-    } catch (err) {
-      if (err?.name === 'AuthExpiredError') throw err;
-      const cached = readCache();
-      if (cached?.snapshot) {
-        state = { ...createEmptyState(), ...cached.snapshot };
-        offlineReadOnly = true;
-        lastSyncAt = cached.savedAt || lastSyncAt;
+    if (loadPromise && !forceReload) return loadPromise;
+
+    loadPromise = (async () => {
+      try {
+        const loaded = await adapter.loadAll();
+        state = { ...createEmptyState(), ...loaded };
+        offlineReadOnly = false;
+        authRequired = false;
+        lastSyncAt = new Date().toISOString();
+        writeCache(state);
         return state;
+      } catch (err) {
+        const isAuth = err?.name === 'AuthExpiredError';
+        const cached = readCache();
+        if (cached?.snapshot) {
+          state = { ...createEmptyState(), ...cached.snapshot };
+          offlineReadOnly = true;
+          authRequired = isAuth;
+          lastSyncAt = cached.savedAt || lastSyncAt;
+          return state;
+        }
+        throw err;
       }
-      throw err;
+    })();
+
+    try {
+      return await loadPromise;
+    } finally {
+      loadPromise = null;
     }
   }
 
-  async function persistSheet(sheetName) {
+  // Persiste antes de commitar no estado em memória para evitar dirty state em falha de rede/401
+  async function commitSheet(sheetName, nextRows) {
     if (adapter.saveSheet) {
-      await adapter.saveSheet(sheetName, state[sheetName]);
+      await adapter.saveSheet(sheetName, nextRows);
     } else {
-      await adapter.saveAll(state);
+      await adapter.saveAll({ ...state, [sheetName]: nextRows });
     }
+    state[sheetName] = nextRows;
     offlineReadOnly = false;
+    authRequired = false;
     lastSyncAt = new Date().toISOString();
     writeCache(state);
   }
@@ -95,6 +112,7 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
   return {
     getMode: () => adapter.mode || 'local',
     isOfflineReadOnly: () => offlineReadOnly,
+    isAuthRequired: () => authRequired,
     getLastSyncAt: () => lastSyncAt,
     getSpreadsheetId: () => adapter.getSpreadsheetId?.() || null,
 
@@ -124,9 +142,10 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
         id: existente ? existente.id : input?.id || makeId('l'),
         now: existente?.criado_em || new Date().toISOString(),
       });
-      if (idx >= 0) s.Lancamentos[idx] = record;
-      else s.Lancamentos.push(record);
-      await persistSheet('Lancamentos');
+      const next = s.Lancamentos.slice();
+      if (idx >= 0) next[idx] = record;
+      else next.push(record);
+      await commitSheet('Lancamentos', next);
       return record;
     },
 
@@ -136,12 +155,10 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
       if (idx < 0) return false;
       const alvo = s.Lancamentos[idx];
       const dispensado = dispensarLancamento(alvo);
-      if (dispensado) {
-        s.Lancamentos[idx] = dispensado;
-      } else {
-        s.Lancamentos.splice(idx, 1);
-      }
-      await persistSheet('Lancamentos');
+      const next = s.Lancamentos.slice();
+      if (dispensado) next[idx] = dispensado;
+      else next.splice(idx, 1);
+      await commitSheet('Lancamentos', next);
       return true;
     },
 
@@ -156,16 +173,17 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
       const record = createRecorrente(input, {
         id: idx >= 0 ? s.Recorrentes[idx].id : input?.id || makeId('r'),
       });
-      if (idx >= 0) s.Recorrentes[idx] = record;
-      else s.Recorrentes.push(record);
-      await persistSheet('Recorrentes');
+      const nextRecs = s.Recorrentes.slice();
+      if (idx >= 0) nextRecs[idx] = record;
+      else nextRecs.push(record);
+      await commitSheet('Recorrentes', nextRecs);
 
       if (idx >= 0 && mesCorte) {
         const atualizados = aplicarEdicaoRecorrenteEmPrevistos(record, s.Lancamentos, mesCorte);
         if (atualizados.length > 0) {
           const byId = new Map(atualizados.map((l) => [l.id, l]));
-          s.Lancamentos = s.Lancamentos.map((l) => byId.get(l.id) || l);
-          await persistSheet('Lancamentos');
+          const nextLancs = s.Lancamentos.map((l) => byId.get(l.id) || l);
+          await commitSheet('Lancamentos', nextLancs);
         }
       }
       return record;
@@ -173,12 +191,11 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
 
     async gerarPrevistos(mes) {
       const s = await ensureLoaded();
+      if (offlineReadOnly) return [];
       const novos = gerarPrevistosDoMes(mes, s.Recorrentes, s.Lancamentos, { makeId: () => makeId('l') });
       if (novos.length === 0) return [];
-      s.Lancamentos.push(...novos);
-      if (!offlineReadOnly) {
-        await persistSheet('Lancamentos');
-      }
+      const next = [...s.Lancamentos, ...novos];
+      await commitSheet('Lancamentos', next);
       return novos;
     },
 
@@ -189,21 +206,30 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
 
     async saveOrcamento(item) {
       const s = await ensureLoaded();
+      if (!/^\d{4}-\d{2}$/.test(String(item?.mes || ''))) {
+        throw new Error('Mês do orçamento inválido (use AAAA-MM).');
+      }
+      if (!ESCOPOS_ORCAMENTO.includes(item?.escopo)) {
+        throw new Error('Escopo do orçamento inválido.');
+      }
+      const nome = String(item?.nome || '').trim();
+      if (!nome) throw new Error('Nome do grupo ou categoria é obrigatório.');
       const valor_teto = parseValorBRL(item.valor_teto);
-      const record = { mes: item.mes, escopo: item.escopo, nome: String(item.nome).trim(), valor_teto };
-      const idx = s.Orcamento.findIndex(
+      const record = { mes: item.mes, escopo: item.escopo, nome, valor_teto };
+      const next = s.Orcamento.slice();
+      const idx = next.findIndex(
         (o) => o.mes === record.mes && o.escopo === record.escopo && o.nome === record.nome
       );
-      if (idx >= 0) s.Orcamento[idx] = record;
-      else s.Orcamento.push(record);
-      await persistSheet('Orcamento');
+      if (idx >= 0) next[idx] = record;
+      else next.push(record);
+      await commitSheet('Orcamento', next);
       return record;
     },
 
     async deleteOrcamento({ mes, escopo, nome }) {
       const s = await ensureLoaded();
-      s.Orcamento = s.Orcamento.filter((o) => !(o.mes === mes && o.escopo === escopo && o.nome === nome));
-      await persistSheet('Orcamento');
+      const next = s.Orcamento.filter((o) => !(o.mes === mes && o.escopo === escopo && o.nome === nome));
+      await commitSheet('Orcamento', next);
     },
 
     async getConfig() {
@@ -219,8 +245,7 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
         const check = validatePorcentagens(patch.porcentagens);
         if (!check.valido) throw new Error(check.erro);
       }
-      s.Config = toConfigRows(next);
-      await persistSheet('Config');
+      await commitSheet('Config', toConfigRows(next));
       return next;
     },
 
@@ -243,18 +268,19 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
         oldKey
           ? c.tipo === oldKey.tipo && c.grupo === oldKey.grupo && c.categoria === oldKey.categoria
           : c.tipo === record.tipo && c.grupo === record.grupo && c.categoria === record.categoria;
-      const idx = s.Categorias.findIndex(matchFn);
-      if (idx >= 0) s.Categorias[idx] = record;
-      else s.Categorias.push(record);
-      await persistSheet('Categorias');
+      const next = s.Categorias.slice();
+      const idx = next.findIndex(matchFn);
+      if (idx >= 0) next[idx] = record;
+      else next.push(record);
+      await commitSheet('Categorias', next);
       return record;
     },
 
     async saveCategoriasAll(lista) {
-      const s = await ensureLoaded();
-      s.Categorias = lista.map((c, i) => ({ ...c, ordem: i + 1 }));
-      await persistSheet('Categorias');
-      return s.Categorias;
+      await ensureLoaded();
+      const next = lista.map((c, i) => ({ ...c, ordem: i + 1 }));
+      await commitSheet('Categorias', next);
+      return next;
     },
 
     async listCartoes() {
@@ -266,17 +292,18 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
       const s = await ensureLoaded();
       const nome = String(cartao?.nome || '').trim();
       if (!nome) throw new Error('Nome do cartão é obrigatório.');
-      const idx = cartao?.id ? s.Cartoes.findIndex((c) => c.id === cartao.id) : -1;
+      const next = s.Cartoes.slice();
+      const idx = cartao?.id ? next.findIndex((c) => c.id === cartao.id) : -1;
       const record = {
-        id: idx >= 0 ? s.Cartoes[idx].id : cartao?.id || makeId('card'),
+        id: idx >= 0 ? next[idx].id : cartao?.id || makeId('card'),
         nome,
         cor: cartao?.cor || '#3B6FE0',
         dia_fechamento: cartao?.dia_fechamento ? Number(cartao.dia_fechamento) : '',
         ativo: cartao?.ativo !== false,
       };
-      if (idx >= 0) s.Cartoes[idx] = record;
-      else s.Cartoes.push(record);
-      await persistSheet('Cartoes');
+      if (idx >= 0) next[idx] = record;
+      else next.push(record);
+      await commitSheet('Cartoes', next);
       return record;
     },
 
@@ -289,18 +316,19 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
       const s = await ensureLoaded();
       const nome = String(meta?.nome || '').trim();
       if (!nome) throw new Error('Nome da meta é obrigatório.');
-      const idx = meta?.id ? s.Metas.findIndex((m) => m.id === meta.id) : -1;
+      const next = s.Metas.slice();
+      const idx = meta?.id ? next.findIndex((m) => m.id === meta.id) : -1;
       const record = {
-        id: idx >= 0 ? s.Metas[idx].id : meta?.id || makeId('meta'),
+        id: idx >= 0 ? next[idx].id : meta?.id || makeId('meta'),
         nome,
         valor_alvo: parseValorBRL(meta.valor_alvo),
         prazo: String(meta?.prazo || ''),
         valor_atual: parseValorBRL(meta?.valor_atual ?? 0, { allowZero: true }),
         ativa: meta?.ativa !== false,
       };
-      if (idx >= 0) s.Metas[idx] = record;
-      else s.Metas.push(record);
-      await persistSheet('Metas');
+      if (idx >= 0) next[idx] = record;
+      else next.push(record);
+      await commitSheet('Metas', next);
       return record;
     },
 
@@ -313,18 +341,20 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
       const s = await ensureLoaded();
       const nome = String(conta?.nome || '').trim();
       if (!nome) throw new Error('Nome da conta é obrigatório.');
-      const idx = conta?.id ? s.Contas.findIndex((c) => c.id === conta.id) : -1;
+      const saldo_inicial = parseValorBRL(conta?.saldo_inicial ?? 0, { allowZero: true });
+      const next = s.Contas.slice();
+      const idx = conta?.id ? next.findIndex((c) => c.id === conta.id) : -1;
       const record = {
-        id: idx >= 0 ? s.Contas[idx].id : conta?.id || makeId('ct'),
+        id: idx >= 0 ? next[idx].id : conta?.id || makeId('ct'),
         nome,
         tipo: conta?.tipo || 'conta_corrente',
-        saldo_inicial: roundMoney(Number(conta?.saldo_inicial) || 0),
+        saldo_inicial,
         data_saldo_inicial: String(conta?.data_saldo_inicial || new Date().toISOString().slice(0, 10)),
         ativa: conta?.ativa !== false,
       };
-      if (idx >= 0) s.Contas[idx] = record;
-      else s.Contas.push(record);
-      await persistSheet('Contas');
+      if (idx >= 0) next[idx] = record;
+      else next.push(record);
+      await commitSheet('Contas', next);
       return record;
     },
 
@@ -335,16 +365,19 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
 
     async saveSaldo(registro) {
       const s = await ensureLoaded();
+      const conta_id = String(registro?.conta_id || '').trim();
+      if (!conta_id) throw new Error('Selecione uma conta.');
+      const saldo = parseValorBRL(registro?.saldo, { allowZero: true });
       const record = {
         data: String(registro?.data || new Date().toISOString().slice(0, 10)).slice(0, 10),
-        conta_id: String(registro?.conta_id || '').trim(),
-        saldo: roundMoney(Number(typeof registro?.saldo === 'string' ? parseValorBRL(registro.saldo, { allowZero: true }) : registro?.saldo)),
+        conta_id,
+        saldo,
       };
-      if (!record.conta_id) throw new Error('Selecione uma conta.');
-      const idx = s.Saldos.findIndex((r) => r.data === record.data && r.conta_id === record.conta_id);
-      if (idx >= 0) s.Saldos[idx] = record;
-      else s.Saldos.push(record);
-      await persistSheet('Saldos');
+      const next = s.Saldos.slice();
+      const idx = next.findIndex((r) => r.data === record.data && r.conta_id === record.conta_id);
+      if (idx >= 0) next[idx] = record;
+      else next.push(record);
+      await commitSheet('Saldos', next);
       return record;
     },
   };

@@ -18,7 +18,6 @@ export function createGoogleAuth({
   let expiresAt = 0;
   const listeners = new Set();
 
-  // Restaura token ainda válido na sessão atual
   try {
     const saved = storage?.getItem(TOKEN_KEY);
     if (saved) {
@@ -35,6 +34,17 @@ export function createGoogleAuth({
   function notify() {
     const st = getState();
     for (const fn of listeners) fn(st);
+  }
+
+  function clearToken() {
+    accessToken = null;
+    expiresAt = 0;
+    try {
+      storage?.removeItem(TOKEN_KEY);
+    } catch {
+      // ignora
+    }
+    notify();
   }
 
   function getState() {
@@ -61,6 +71,7 @@ export function createGoogleAuth({
         scope,
         callback: (resp) => {
           if (resp?.error || !resp?.access_token) {
+            if (prompt === '') clearToken();
             reject(new AuthExpiredError(resp?.error_description || 'Falha ao autenticar no Google.'));
             return;
           }
@@ -74,7 +85,10 @@ export function createGoogleAuth({
           notify();
           resolve(accessToken);
         },
-        error_callback: () => reject(new AuthExpiredError()),
+        error_callback: () => {
+          if (prompt === '') clearToken();
+          reject(new AuthExpiredError());
+        },
       });
       client.requestAccessToken({ prompt });
     });
@@ -93,23 +107,17 @@ export function createGoogleAuth({
     try {
       return await refreshSilently();
     } catch {
+      clearToken();
       throw new AuthExpiredError();
     }
   }
 
   function signOut() {
     const tok = accessToken;
-    accessToken = null;
-    expiresAt = 0;
-    try {
-      storage?.removeItem(TOKEN_KEY);
-    } catch {
-      // ignora
-    }
+    clearToken();
     if (tok && globalThis.google?.accounts?.oauth2?.revoke) {
       globalThis.google.accounts.oauth2.revoke(tok, () => {});
     }
-    notify();
   }
 
   function onStateChange(fn) {

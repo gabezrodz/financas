@@ -194,11 +194,10 @@ export async function renderPatrimonioView(root, ctx) {
     document.getElementById('form-nova-conta')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
-        const raw = document.getElementById('ct-saldo').value.replace(/\./g, '').replace(',', '.');
         await data.saveConta({
           nome: document.getElementById('ct-nome').value.trim(),
           tipo: document.getElementById('ct-tipo').value,
-          saldo_inicial: Number(raw) || 0,
+          saldo_inicial: document.getElementById('ct-saldo').value,
           data_saldo_inicial: todayISO(),
           ativa: true,
         });

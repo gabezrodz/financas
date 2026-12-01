@@ -13,7 +13,13 @@ export async function renderNovoLancamentoView(root, ctx) {
   const editId = params.get('edit');
   const editItem = editId ? snap.Lancamentos.find((l) => l.id === editId) : null;
 
-  // Preserva rascunho em caso de erro de autenticação/rede (Review Focus #5)
+  // Ao editar histórico, mantém visível cartão/categoria mesmo se desativados (escopo §5.7)
+  const cartoesDisponiveis = cartoesAtivos.slice();
+  if (editItem?.cartao_id && !cartoesDisponiveis.some((c) => c.id === editItem.cartao_id)) {
+    const inativo = snap.Cartoes.find((c) => c.id === editItem.cartao_id);
+    if (inativo) cartoesDisponiveis.push(inativo);
+  }
+
   const form = editItem
     ? {
         id: editItem.id,
@@ -23,7 +29,7 @@ export async function renderNovoLancamentoView(root, ctx) {
         data: editItem.data,
         descricao: editItem.descricao,
         forma_pagamento: editItem.forma_pagamento || 'pix_dinheiro',
-        cartao_id: editItem.cartao_id || (cartoesAtivos[0]?.id || ''),
+        cartao_id: editItem.cartao_id || (cartoesDisponiveis[0]?.id || ''),
         grupo: editItem.grupo || GRUPOS[0].nome,
         categoria: editItem.categoria || '',
         conta_id: editItem.conta_id || '',
@@ -33,6 +39,7 @@ export async function renderNovoLancamentoView(root, ctx) {
         modalidade: 'temporaria',
         total_parcelas: '10',
         valor_variavel: false,
+        createdRecId: '',
       }
     : ctx.state.draftNovo || {
         id: '',
@@ -41,8 +48,8 @@ export async function renderNovoLancamentoView(root, ctx) {
         valor: '',
         data: params.get('mes') ? `${params.get('mes')}-05` : todayISO(),
         descricao: '',
-        forma_pagamento: cartoesAtivos.length > 0 ? 'cartao' : 'pix_dinheiro',
-        cartao_id: cartoesAtivos[0]?.id || '',
+        forma_pagamento: cartoesDisponiveis.length > 0 ? 'cartao' : 'pix_dinheiro',
+        cartao_id: cartoesDisponiveis[0]?.id || '',
         grupo: GRUPOS[0].nome,
         categoria: '',
         conta_id: '',
@@ -50,6 +57,7 @@ export async function renderNovoLancamentoView(root, ctx) {
         modalidade: 'temporaria',
         total_parcelas: '10',
         valor_variavel: false,
+        createdRecId: '',
       };
 
   if (!editItem) ctx.state.draftNovo = form;
@@ -62,10 +70,20 @@ export async function renderNovoLancamentoView(root, ctx) {
   });
 
   function getCatsForForm() {
-    if (form.tipo === 'entrada') {
-      return categoriasAtivas.filter((c) => c.tipo === 'entrada').map((c) => c.categoria);
+    const base = form.tipo === 'entrada'
+      ? categoriasAtivas.filter((c) => c.tipo === 'entrada').map((c) => ({ nome: c.categoria, ativa: true }))
+      : categoriasAtivas.filter((c) => c.tipo === 'saida' && c.grupo === form.grupo).map((c) => ({ nome: c.categoria, ativa: true }));
+
+    if (
+      editItem &&
+      editItem.categoria &&
+      editItem.tipo === form.tipo &&
+      (form.tipo === 'entrada' || editItem.grupo === form.grupo) &&
+      !base.some((c) => c.nome === editItem.categoria)
+    ) {
+      base.push({ nome: editItem.categoria, ativa: false });
     }
-    return categoriasAtivas.filter((c) => c.tipo === 'saida' && c.grupo === form.grupo).map((c) => c.categoria);
+    return base;
   }
 
   function safeParseValor() {
@@ -76,21 +94,71 @@ export async function renderNovoLancamentoView(root, ctx) {
     }
   }
 
-  function draw() {
+  function renderPreviewHTML() {
     const isSaida = form.tipo === 'saida';
-    const catList = getCatsForForm();
-    if (catList.length > 0 && !catList.includes(form.categoria)) {
-      form.categoria = catList[0];
-    }
     const valorNum = safeParseValor();
-    const nParc = parseInt(form.total_parcelas, 10) || 0;
     const grupoResumo = resumoMes.porGrupo.find((g) => g.nome === form.grupo) || resumoMes.porGrupo[0];
     const antes = grupoResumo ? grupoResumo.total : 0;
     const depois = antes + (isSaida ? valorNum : 0);
     const alvo = grupoResumo ? grupoResumo.alvo : 0;
     const escala = Math.max(alvo, depois, 1);
-    const cardSel = cartoesAtivos.find((c) => c.id === form.cartao_id);
+    const cardSel = cartoesDisponiveis.find((c) => c.id === form.cartao_id);
     const formaTxt = form.forma_pagamento === 'cartao' ? (cardSel?.nome || 'Cartão') : 'Pix e dinheiro';
+
+    return `
+      <h2 class="card-title">Prévia</h2>
+      <div>
+        <div class="kpi-val ${isSaida ? 'val-out' : 'val-in'}">
+          ${isSaida ? '− ' : '+ '}${formatBRL(valorNum)}
+        </div>
+        <div style="font-weight:600;margin-top:4px;">${escapeHtml(form.descricao || 'Sem descrição')}</div>
+        <div class="muted" style="margin-top:2px;">
+          ${isSaida ? `${escapeHtml(form.grupo)} · ${escapeHtml(form.categoria || 'Sem categoria')} · ${escapeHtml(formaTxt)}` : `Entrada · ${escapeHtml(form.categoria || 'Sem subcategoria')}`}
+          ${form.status === 'previsto' ? ' · previsto' : ''}
+        </div>
+      </div>
+
+      ${isSaida && grupoResumo ? `
+        <div style="border-top:1px solid var(--line);padding-top:12px;">
+          <div class="row-sub" style="justify-content:space-between;margin-bottom:6px;">
+            <span>Impacto em <strong>${escapeHtml(form.grupo)}</strong> (${grupoResumo.porcentagem}%)</span>
+            <span class="num">Alvo ${formatBRLShort(alvo)}</span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:${Math.min(100, (depois / escala) * 100).toFixed(1)}%;background:${grupoResumo.cor};"></div>
+            ${alvo > 0 ? `<div class="bar-target" style="left:${Math.min(100, (alvo / escala) * 100).toFixed(1)}%;"></div>` : ''}
+          </div>
+          <div style="font-size:13px;margin-top:8px;color:${depois > alvo && alvo > 0 ? 'var(--warn)' : 'var(--accent)'};">
+            ${alvo === 0
+              ? 'Cadastre entradas no mês para calcular o alvo em reais.'
+              : depois > alvo
+                ? `Fica acima do alvo em ${formatBRLShort(depois - alvo)}`
+                : `Ainda sobram ${formatBRLShort(alvo - depois)} no alvo do grupo`}
+          </div>
+        </div>
+      ` : ''}
+    `;
+  }
+
+  function updateDynamicText() {
+    const preview = document.getElementById('nl-preview');
+    if (preview) preview.innerHTML = renderPreviewHTML();
+    const parcSummary = document.getElementById('nl-parc-summary');
+    if (parcSummary) {
+      const nParc = parseInt(form.total_parcelas, 10) || 0;
+      const valorNum = safeParseValor();
+      parcSummary.textContent = nParc > 0 && valorNum > 0
+        ? `${nParc} parcelas de ${formatBRL(valorNum)} · total ${formatBRL(valorNum * nParc)}`
+        : 'Informe valor da parcela e quantidade.';
+    }
+  }
+
+  function draw() {
+    const isSaida = form.tipo === 'saida';
+    const catList = getCatsForForm();
+    if (catList.length > 0 && !catList.some((c) => c.nome === form.categoria)) {
+      form.categoria = catList[0].nome;
+    }
 
     root.innerHTML = `
       <div class="grid-form">
@@ -145,12 +213,12 @@ export async function renderNovoLancamentoView(root, ctx) {
             ${form.forma_pagamento === 'cartao' ? `
               <div class="field">
                 <span class="field-label">Cartão</span>
-                ${cartoesAtivos.length === 0
+                ${cartoesDisponiveis.length === 0
                   ? `<div class="muted">Nenhum cartão cadastrado. <button type="button" class="btn btn-sm" id="go-cfg-cards">Cadastrar em Configurações</button></div>`
                   : `<div class="chips">
-                      ${cartoesAtivos.map((c) => `
+                      ${cartoesDisponiveis.map((c) => `
                         <button type="button" class="chip ${form.cartao_id === c.id ? 'ring' : ''}" data-cartao="${escapeHtml(c.id)}">
-                          <span class="dot" style="background:${escapeHtml(c.cor)}"></span>${escapeHtml(c.nome)}
+                          <span class="dot" style="background:${escapeHtml(c.cor)}"></span>${escapeHtml(c.nome)}${c.ativo === false ? ' (desativado)' : ''}
                         </button>
                       `).join('')}
                     </div>`}
@@ -175,7 +243,7 @@ export async function renderNovoLancamentoView(root, ctx) {
               ? `<div class="muted">Nenhuma categoria cadastrada neste grupo. <button type="button" class="btn btn-sm" id="go-cfg-cats">Criar em Configurações</button></div>`
               : `<div class="chips">
                   ${catList.map((c) => `
-                    <button type="button" class="chip ${form.categoria === c ? 'active' : ''}" data-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>
+                    <button type="button" class="chip ${form.categoria === c.nome ? 'active' : ''}" data-cat="${escapeHtml(c.nome)}">${escapeHtml(c.nome)}${c.ativa ? '' : ' (desativada)'}</button>
                   `).join('')}
                 </div>`}
           </div>
@@ -206,7 +274,7 @@ export async function renderNovoLancamentoView(root, ctx) {
                   <div class="field">
                     <label class="field-label" for="nl-parcelas">Total de parcelas</label>
                     <input id="nl-parcelas" type="number" inputmode="numeric" min="2" max="120" value="${escapeHtml(form.total_parcelas)}">
-                    <span class="muted">${nParc > 0 && valorNum > 0 ? `${nParc} parcelas de ${formatBRL(valorNum)} · total ${formatBRL(valorNum * nParc)}` : 'Informe valor da parcela e quantidade.'}</span>
+                    <span id="nl-parc-summary" class="muted"></span>
                   </div>
                 ` : `
                   <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);cursor:pointer;">
@@ -223,42 +291,11 @@ export async function renderNovoLancamentoView(root, ctx) {
           </button>
         </form>
 
-        <aside class="card" style="display:flex;flex-direction:column;gap:14px;">
-          <h2 class="card-title">Prévia</h2>
-          <div>
-            <div class="kpi-val ${isSaida ? 'val-out' : 'val-in'}">
-              ${isSaida ? '− ' : '+ '}${formatBRL(valorNum)}
-            </div>
-            <div style="font-weight:600;margin-top:4px;">${escapeHtml(form.descricao || 'Sem descrição')}</div>
-            <div class="muted" style="margin-top:2px;">
-              ${isSaida ? `${escapeHtml(form.grupo)} · ${escapeHtml(form.categoria || 'Sem categoria')} · ${escapeHtml(formaTxt)}` : `Entrada · ${escapeHtml(form.categoria || 'Sem subcategoria')}`}
-              ${form.status === 'previsto' ? ' · previsto' : ''}
-            </div>
-          </div>
-
-          ${isSaida && grupoResumo ? `
-            <div style="border-top:1px solid var(--line);padding-top:12px;">
-              <div class="row-sub" style="justify-content:space-between;margin-bottom:6px;">
-                <span>Impacto em <strong>${escapeHtml(form.grupo)}</strong> (${grupoResumo.porcentagem}%)</span>
-                <span class="num">Alvo ${formatBRLShort(alvo)}</span>
-              </div>
-              <div class="bar-track">
-                <div class="bar-fill" style="width:${Math.min(100, (depois / escala) * 100).toFixed(1)}%;background:${grupoResumo.cor};"></div>
-                ${alvo > 0 ? `<div class="bar-target" style="left:${Math.min(100, (alvo / escala) * 100).toFixed(1)}%;"></div>` : ''}
-              </div>
-              <div style="font-size:13px;margin-top:8px;color:${depois > alvo && alvo > 0 ? 'var(--warn)' : 'var(--accent)'};">
-                ${alvo === 0
-                  ? 'Cadastre entradas no mês para calcular o alvo em reais.'
-                  : depois > alvo
-                    ? `Fica acima do alvo em ${formatBRLShort(depois - alvo)}`
-                    : `Ainda sobram ${formatBRLShort(alvo - depois)} no alvo do grupo`}
-              </div>
-            </div>
-          ` : ''}
-        </aside>
+        <aside id="nl-preview" class="card" style="display:flex;flex-direction:column;gap:14px;"></aside>
       </div>
     `;
 
+    updateDynamicText();
     bindEvents();
   }
 
@@ -285,13 +322,13 @@ export async function renderNovoLancamentoView(root, ctx) {
       b.addEventListener('click', () => { form.modalidade = b.dataset.mod; draw(); })
     );
 
-    document.getElementById('nl-valor')?.addEventListener('input', (e) => { form.valor = e.target.value; });
-    document.getElementById('nl-valor')?.addEventListener('blur', () => draw());
+    // Atualiza prévia sem reconstruir o formulário (preserva foco e cliques em botões/chips)
+    document.getElementById('nl-valor')?.addEventListener('input', (e) => { form.valor = e.target.value; updateDynamicText(); });
     document.getElementById('nl-data')?.addEventListener('change', (e) => { form.data = e.target.value; });
-    document.getElementById('nl-desc')?.addEventListener('input', (e) => { form.descricao = e.target.value; });
+    document.getElementById('nl-desc')?.addEventListener('input', (e) => { form.descricao = e.target.value; updateDynamicText(); });
     document.getElementById('nl-conta')?.addEventListener('change', (e) => { form.conta_id = e.target.value; });
     document.getElementById('nl-repetir')?.addEventListener('change', (e) => { form.repetir = e.target.checked; draw(); });
-    document.getElementById('nl-parcelas')?.addEventListener('input', (e) => { form.total_parcelas = e.target.value; draw(); });
+    document.getElementById('nl-parcelas')?.addEventListener('input', (e) => { form.total_parcelas = e.target.value; updateDynamicText(); });
     document.getElementById('nl-variavel')?.addEventListener('change', (e) => { form.valor_variavel = e.target.checked; });
     document.getElementById('go-cfg-cards')?.addEventListener('click', () => navigate('config'));
     document.getElementById('go-cfg-cats')?.addEventListener('click', () => navigate('config'));
@@ -303,7 +340,8 @@ export async function renderNovoLancamentoView(root, ctx) {
         const valor = parseValorBRL(form.valor);
         if (form.repetir && !editItem) {
           const dia = Number(form.data.slice(8, 10)) || 1;
-          const rec = await data.saveRecorrente({
+          const recPayload = {
+            id: form.createdRecId || undefined,
             descricao: form.descricao || form.categoria || 'Recorrente',
             tipo: form.tipo,
             valor_estimado: valor,
@@ -318,7 +356,12 @@ export async function renderNovoLancamentoView(root, ctx) {
             parcela_inicial: 1,
             data_inicio: form.data,
             ativa: true,
-          });
+          };
+          const rec = form.createdRecId
+            ? { ...recPayload, id: form.createdRecId }
+            : await data.saveRecorrente(recPayload);
+          form.createdRecId = rec.id;
+
           await data.saveLancamento({
             data: form.data,
             tipo: form.tipo,

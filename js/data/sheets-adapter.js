@@ -1,4 +1,5 @@
 import { SHEET_SCHEMAS, SHEET_NAMES } from '../domain/schema.js';
+import { parseValorBRL } from '../domain/lancamentos.js';
 import { APP_CONFIG } from '../config.js';
 import { createEmptyState } from './local-adapter.js';
 import { AuthExpiredError } from './auth.js';
@@ -10,6 +11,17 @@ const NUMERIC_COLS = new Set([
 ]);
 const BOOL_COLS = new Set(['ativa', 'ativo', 'valor_variavel']);
 
+function parseSheetNumber(raw) {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+  const direct = Number(raw);
+  if (Number.isFinite(direct)) return direct;
+  try {
+    return parseValorBRL(String(raw), { allowZero: true });
+  } catch {
+    return 0;
+  }
+}
+
 export function rowToObject(sheetName, row = []) {
   const cols = SHEET_SCHEMAS[sheetName];
   if (!cols) throw new Error(`Aba desconhecida: ${sheetName}`);
@@ -17,12 +29,12 @@ export function rowToObject(sheetName, row = []) {
   cols.forEach((col, i) => {
     const raw = row[i] ?? '';
     if (BOOL_COLS.has(col)) {
-      obj[col] = raw === true || String(raw).toLowerCase() === 'true' || raw === '1';
+      obj[col] = raw === true || raw === 1 || String(raw).toLowerCase() === 'true' || raw === '1';
     } else if (NUMERIC_COLS.has(col)) {
       if (raw === '' || raw === null || raw === undefined) {
         obj[col] = col === 'total_parcelas' ? null : col === 'dia_fechamento' ? '' : 0;
       } else {
-        obj[col] = Number(raw);
+        obj[col] = parseSheetNumber(raw);
       }
     } else {
       obj[col] = String(raw);
@@ -50,6 +62,7 @@ export function createGoogleSheetsAdapter({
   spreadsheetKey = 'financas_spreadsheet_id',
 } = {}) {
   let spreadsheetId = storage?.getItem(spreadsheetKey) || null;
+  let ensurePromise = null;
 
   async function apiFetch(url, options = {}, retried = false) {
     const token = retried ? await auth.refreshSilently() : await auth.ensureToken();
@@ -74,51 +87,61 @@ export function createGoogleSheetsAdapter({
 
   async function ensureSpreadsheet() {
     if (spreadsheetId) return spreadsheetId;
+    if (ensurePromise) return ensurePromise;
 
-    const q = encodeURIComponent(
-      `name = '${spreadsheetTitle.replace(/'/g, "\\'")}' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false`
-    );
-    const search = await apiFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=5`);
-    if (search.files?.length > 0) {
-      spreadsheetId = search.files[0].id;
+    ensurePromise = (async () => {
+      const q = encodeURIComponent(
+        `name = '${spreadsheetTitle.replace(/'/g, "\\'")}' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false`
+      );
+      const search = await apiFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=5`);
+      if (search.files?.length > 0) {
+        spreadsheetId = search.files[0].id;
+        storage?.setItem(spreadsheetKey, spreadsheetId);
+        return spreadsheetId;
+      }
+
+      const created = await apiFetch('https://sheets.googleapis.com/v4/spreadsheets', {
+        method: 'POST',
+        body: JSON.stringify({
+          properties: { title: spreadsheetTitle, locale: 'pt_BR' },
+          sheets: SHEET_NAMES.map((title) => ({ properties: { title } })),
+        }),
+      });
+      const newId = created.spreadsheetId;
+
+      const initial = createEmptyState();
+      const data = SHEET_NAMES.map((name) => ({
+        range: `${name}!A1`,
+        values: [SHEET_SCHEMAS[name], ...initial[name].map((item) => objectToRow(name, item))],
+      }));
+
+      await apiFetch(`https://sheets.googleapis.com/v4/spreadsheets/${newId}/values:batchUpdate`, {
+        method: 'POST',
+        body: JSON.stringify({ valueInputOption: 'RAW', data }),
+      });
+
+      spreadsheetId = newId;
       storage?.setItem(spreadsheetKey, spreadsheetId);
       return spreadsheetId;
+    })();
+
+    try {
+      return await ensurePromise;
+    } finally {
+      ensurePromise = null;
     }
-
-    // Cria planilha padrão com as 9 abas exatas
-    const created = await apiFetch('https://sheets.googleapis.com/v4/spreadsheets', {
-      method: 'POST',
-      body: JSON.stringify({
-        properties: { title: spreadsheetTitle, locale: 'pt_BR' },
-        sheets: SHEET_NAMES.map((title) => ({ properties: { title } })),
-      }),
-    });
-    spreadsheetId = created.spreadsheetId;
-    storage?.setItem(spreadsheetKey, spreadsheetId);
-
-    const initial = createEmptyState();
-    const data = SHEET_NAMES.map((name) => ({
-      range: `${name}!A1`,
-      values: [SHEET_SCHEMAS[name], ...initial[name].map((item) => objectToRow(name, item))],
-    }));
-
-    await apiFetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchUpdate`, {
-      method: 'POST',
-      body: JSON.stringify({ valueInputOption: 'RAW', data }),
-    });
-
-    return spreadsheetId;
   }
 
   async function loadAll() {
     const id = await ensureSpreadsheet();
-    const ranges = SHEET_NAMES.map((n) => `ranges=${encodeURIComponent(`${n}!A1:Z5000`)}`).join('&');
-    const res = await apiFetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values:batchGet?${ranges}`);
+    const ranges = SHEET_NAMES.map((n) => `ranges=${encodeURIComponent(n)}`).join('&');
+    const res = await apiFetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${id}/values:batchGet?${ranges}&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`
+    );
     const out = createEmptyState();
     const valueRanges = res.valueRanges || [];
     SHEET_NAMES.forEach((name, idx) => {
       const rows = valueRanges[idx]?.values || [];
-      // Pula linha 0 (cabeçalho)
       out[name] = rows.slice(1).filter((r) => r.some((cell) => cell !== '')).map((r) => rowToObject(name, r));
     });
     return out;
@@ -129,15 +152,20 @@ export function createGoogleSheetsAdapter({
     const header = SHEET_SCHEMAS[sheetName];
     const values = [header, ...(items || []).map((item) => objectToRow(sheetName, item))];
 
-    await apiFetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(`${sheetName}!A1:Z5000`)}:clear`, {
-      method: 'POST',
-      body: '{}',
-    });
+    // Grava primeiro via PUT; só limpa linhas excedentes depois para nunca zerar a aba em falha intermediária
     await apiFetch(
       `https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(`${sheetName}!A1`)}?valueInputOption=RAW`,
       {
         method: 'PUT',
         body: JSON.stringify({ values }),
+      }
+    );
+    const clearRange = `${sheetName}!A${values.length + 1}:Z`;
+    await apiFetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(clearRange)}:clear`,
+      {
+        method: 'POST',
+        body: '{}',
       }
     );
   }

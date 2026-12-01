@@ -14,6 +14,8 @@ export async function renderConfigView(root, ctx) {
     grupoSel: GRUPOS[0].nome,
     novaCor: CORES_CARTOES_SUGERIDAS[2].hex,
     pcts: { ...config.porcentagens },
+    editCardId: null,
+    editCat: null,
   };
   ctx.state.configUI = localState;
 
@@ -29,39 +31,56 @@ export async function renderConfigView(root, ctx) {
           <span class="muted">${cartoes.filter((c) => c.ativo).length} ativos</span>
         </div>
         <div class="list">
-          ${cartoes.length === 0 ? `<div class="empty-state">Nenhum cartão cadastrado ainda.</div>` : cartoes.map((c) => `
-            <div class="row-item">
-              <div class="row-main" style="display:flex;align-items:center;gap:10px;">
-                <span class="dot" style="background:${escapeHtml(c.cor)};width:14px;height:14px;"></span>
-                <div>
-                  <div class="row-title">${escapeHtml(c.nome)} ${c.ativo ? '' : '<span class="badge">Desativado</span>'}</div>
-                  <div class="row-sub">${c.dia_fechamento ? `Fecha dia ${escapeHtml(c.dia_fechamento)}` : 'Sem dia de fechamento'}</div>
+          ${cartoes.length === 0 ? `<div class="empty-state">Nenhum cartão cadastrado ainda.</div>` : cartoes.map((c) => {
+            const isEdit = localState.editCardId === c.id;
+            return `
+              <div class="row-item" style="flex-direction:column;align-items:stretch;gap:8px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                  <div class="row-main" style="display:flex;align-items:center;gap:10px;">
+                    <span class="dot" style="background:${escapeHtml(c.cor)};width:14px;height:14px;"></span>
+                    <div>
+                      <div class="row-title">${escapeHtml(c.nome)} ${c.ativo ? '' : '<span class="badge">Desativado</span>'}</div>
+                      <div class="row-sub">${c.dia_fechamento ? `Fecha dia ${escapeHtml(c.dia_fechamento)}` : 'Sem dia de fechamento'}</div>
+                    </div>
+                  </div>
+                  <div class="row-right">
+                    <button type="button" class="btn btn-sm" data-edit-card="${escapeHtml(c.id)}">Editar</button>
+                    <button type="button" class="btn btn-sm" data-toggle-card="${escapeHtml(c.id)}">${c.ativo ? 'Desativar' : 'Reativar'}</button>
+                  </div>
                 </div>
+                ${isEdit ? `
+                  <form data-save-card="${escapeHtml(c.id)}" style="display:grid;grid-template-columns:1fr auto auto auto;gap:8px;align-items:center;background:var(--surface2);padding:10px;border-radius:var(--radius-sm);">
+                    <input type="text" name="nome" value="${escapeHtml(c.nome)}" placeholder="Nome" required>
+                    <input type="color" name="cor" value="${escapeHtml(c.cor)}" aria-label="Cor do cartão" style="width:48px;padding:4px;">
+                    <input type="number" inputmode="numeric" min="1" max="31" name="dia_fechamento" value="${escapeHtml(c.dia_fechamento)}" placeholder="Dia" style="width:76px;">
+                    <button type="submit" class="btn btn-primary btn-sm">Salvar</button>
+                  </form>
+                ` : ''}
               </div>
-              <button type="button" class="btn btn-sm" data-toggle-card="${escapeHtml(c.id)}">
-                ${c.ativo ? 'Desativar' : 'Reativar'}
-              </button>
-            </div>
-          `).join('')}
+            `;
+          }).join('')}
         </div>
         <form id="form-novo-cartao" style="margin-top:14px;display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px;">
           <div class="field">
             <label class="field-label" for="card-nome">Novo cartão</label>
             <input id="card-nome" type="text" placeholder="Ex.: Inter, Itaú, Nubank" required>
           </div>
-          <div class="field">
-            <label class="field-label" for="card-fecha">Dia de fechamento (opcional)</label>
-            <input id="card-fecha" type="number" inputmode="numeric" min="1" max="31" placeholder="Ex.: 25">
-          </div>
-          <div class="field">
-            <span class="field-label">Cor do cartão</span>
-            <div class="chips">
-              ${CORES_CARTOES_SUGERIDAS.map((cor) => `
-                <button type="button" class="chip ${localState.novaCor === cor.hex ? 'ring' : ''}" data-pick-cor="${cor.hex}">
-                  <span class="dot" style="background:${cor.hex}"></span>${escapeHtml(cor.nome)}
-                </button>
-              `).join('')}
+          <div class="grid-2" style="gap:8px;">
+            <div class="field">
+              <label class="field-label" for="card-fecha">Dia de fechamento (opcional)</label>
+              <input id="card-fecha" type="number" inputmode="numeric" min="1" max="31" placeholder="Ex.: 25">
             </div>
+            <div class="field">
+              <label class="field-label" for="card-cor-custom">Cor personalizada</label>
+              <input id="card-cor-custom" type="color" value="${escapeHtml(localState.novaCor)}" style="padding:4px;">
+            </div>
+          </div>
+          <div class="chips">
+            ${CORES_CARTOES_SUGERIDAS.map((cor) => `
+              <button type="button" class="chip ${localState.novaCor.toLowerCase() === cor.hex.toLowerCase() ? 'ring' : ''}" data-pick-cor="${cor.hex}">
+                <span class="dot" style="background:${cor.hex}"></span>${escapeHtml(cor.nome)}
+              </button>
+            `).join('')}
           </div>
           <button type="submit" class="btn btn-primary">Adicionar cartão</button>
         </form>
@@ -96,6 +115,36 @@ export async function renderConfigView(root, ctx) {
       </section>
     `;
 
+    const renderCatRow = (c, extraBtns = '') => {
+      const isEdit = localState.editCat
+        && localState.editCat.tipo === c.tipo
+        && localState.editCat.grupo === c.grupo
+        && localState.editCat.categoria === c.categoria;
+      return `
+        <div class="row-item" style="flex-direction:column;align-items:stretch;gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div class="row-main">
+              <span class="row-title">${escapeHtml(c.categoria)} ${c.ativa ? '' : '<span class="badge">Desativada</span>'}</span>
+            </div>
+            <div class="row-right">
+              ${extraBtns}
+              <button type="button" class="btn btn-sm" data-edit-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}">Renomear</button>
+              <button type="button" class="btn btn-sm" data-toggle-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}">
+                ${c.ativa ? 'Desativar' : 'Reativar'}
+              </button>
+            </div>
+          </div>
+          ${isEdit ? `
+            <form data-save-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}" style="display:flex;gap:8px;background:var(--surface2);padding:10px;border-radius:var(--radius-sm);">
+              <input type="text" name="novoNome" value="${escapeHtml(c.categoria)}" required>
+              <button type="submit" class="btn btn-primary btn-sm">Salvar</button>
+              <button type="button" class="btn btn-sm" data-cancel-cat>Cancelar</button>
+            </form>
+          ` : ''}
+        </div>
+      `;
+    };
+
     const secCategorias = `
       <section class="card">
         <div class="card-header">
@@ -109,16 +158,7 @@ export async function renderConfigView(root, ctx) {
           `).join('')}
         </div>
         <div class="list">
-          ${catSaidaGrupo.length === 0 ? `<div class="empty-state">Nenhuma categoria em ${escapeHtml(localState.grupoSel)} ainda.</div>` : catSaidaGrupo.map((c) => `
-            <div class="row-item">
-              <div class="row-main">
-                <span class="row-title">${escapeHtml(c.categoria)} ${c.ativa ? '' : '<span class="badge">Desativada</span>'}</span>
-              </div>
-              <button type="button" class="btn btn-sm" data-toggle-cat="saida|${escapeHtml(c.grupo)}|${escapeHtml(c.categoria)}">
-                ${c.ativa ? 'Desativar' : 'Reativar'}
-              </button>
-            </div>
-          `).join('')}
+          ${catSaidaGrupo.length === 0 ? `<div class="empty-state">Nenhuma categoria em ${escapeHtml(localState.grupoSel)} ainda.</div>` : catSaidaGrupo.map((c) => renderCatRow(c)).join('')}
         </div>
         <form id="form-nova-cat-saida" style="margin-top:12px;display:flex;gap:8px;">
           <input id="input-cat-saida" type="text" placeholder="Nova categoria em ${escapeHtml(localState.grupoSel)}" required>
@@ -133,20 +173,10 @@ export async function renderConfigView(root, ctx) {
           <h2 class="card-title">Subcategorias de entrada</h2>
         </div>
         <div class="list">
-          ${catEntrada.map((c, idx) => `
-            <div class="row-item">
-              <div class="row-main">
-                <span class="row-title">${escapeHtml(c.categoria)} ${c.ativa ? '' : '<span class="badge">Desativada</span>'}</span>
-              </div>
-              <div class="row-right">
-                <button type="button" class="btn btn-sm" data-move-ent="${idx}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} aria-label="Mover para cima">↑</button>
-                <button type="button" class="btn btn-sm" data-move-ent="${idx}" data-dir="1" ${idx === catEntrada.length - 1 ? 'disabled' : ''} aria-label="Mover para baixo">↓</button>
-                <button type="button" class="btn btn-sm" data-toggle-cat="entrada||${escapeHtml(c.categoria)}">
-                  ${c.ativa ? 'Desativar' : 'Reativar'}
-                </button>
-              </div>
-            </div>
-          `).join('')}
+          ${catEntrada.map((c, idx) => renderCatRow(c, `
+            <button type="button" class="btn btn-sm" data-move-ent="${idx}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} aria-label="Mover para cima">↑</button>
+            <button type="button" class="btn btn-sm" data-move-ent="${idx}" data-dir="1" ${idx === catEntrada.length - 1 ? 'disabled' : ''} aria-label="Mover para baixo">↓</button>
+          `)).join('')}
         </div>
         <form id="form-nova-cat-entrada" style="margin-top:12px;display:flex;gap:8px;">
           <input id="input-cat-entrada" type="text" placeholder="Ex.: Pensão, Auxílio, Freelance" required>
@@ -216,8 +246,38 @@ export async function renderConfigView(root, ctx) {
     root.querySelectorAll('[data-pick-cor]').forEach((b) =>
       b.addEventListener('click', () => { localState.novaCor = b.dataset.pickCor; draw(); })
     );
+    document.getElementById('card-cor-custom')?.addEventListener('input', (e) => { localState.novaCor = e.target.value; });
     root.querySelectorAll('[data-pick-grupo]').forEach((b) =>
       b.addEventListener('click', () => { localState.grupoSel = b.dataset.pickGrupo; draw(); })
+    );
+
+    root.querySelectorAll('[data-edit-card]').forEach((b) =>
+      b.addEventListener('click', () => {
+        localState.editCardId = localState.editCardId === b.dataset.editCard ? null : b.dataset.editCard;
+        draw();
+      })
+    );
+    root.querySelectorAll('[data-save-card]').forEach((f) =>
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const card = cartoes.find((c) => c.id === f.dataset.saveCard);
+        if (!card) return;
+        try {
+          const fecha = f.elements.dia_fechamento.value.trim();
+          await data.saveCartao({
+            ...card,
+            nome: f.elements.nome.value.trim(),
+            cor: f.elements.cor.value,
+            dia_fechamento: fecha ? Number(fecha) : '',
+          });
+          localState.editCardId = null;
+          showToast('Cartão atualizado!');
+          render();
+        } catch (err) {
+          if (err.name === 'AuthExpiredError') onAuthExpired(err);
+          else showToast(err.message);
+        }
+      })
     );
 
     root.querySelectorAll('[data-toggle-card]').forEach((b) =>
@@ -301,13 +361,40 @@ export async function renderConfigView(root, ctx) {
       }
     });
 
-    root.querySelectorAll('[data-toggle-cat]').forEach((b) =>
-      b.addEventListener('click', async () => {
-        const [tipo, grupo, categoria] = b.dataset.toggleCat.split('|');
-        const alvo = categorias.find((c) => c.tipo === tipo && c.grupo === grupo && c.categoria === categoria);
+    root.querySelectorAll('[data-edit-cat]').forEach((b) =>
+      b.addEventListener('click', () => {
+        localState.editCat = { tipo: b.dataset.tipo, grupo: b.dataset.grupo, categoria: b.dataset.categoria };
+        draw();
+      })
+    );
+    root.querySelectorAll('[data-cancel-cat]').forEach((b) =>
+      b.addEventListener('click', () => { localState.editCat = null; draw(); })
+    );
+    root.querySelectorAll('[data-save-cat]').forEach((f) =>
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const oldKey = { tipo: f.dataset.tipo, grupo: f.dataset.grupo, categoria: f.dataset.categoria };
+        const alvo = categorias.find((c) => c.tipo === oldKey.tipo && c.grupo === oldKey.grupo && c.categoria === oldKey.categoria);
         if (!alvo) return;
         try {
-          await data.saveCategoria({ ...alvo, ativa: !alvo.ativa }, { tipo, grupo, categoria });
+          await data.saveCategoria({ ...alvo, categoria: f.elements.novoNome.value.trim() }, oldKey);
+          localState.editCat = null;
+          showToast('Nome atualizado!');
+          render();
+        } catch (err) {
+          if (err.name === 'AuthExpiredError') onAuthExpired(err);
+          else showToast(err.message);
+        }
+      })
+    );
+
+    root.querySelectorAll('[data-toggle-cat]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const key = { tipo: b.dataset.tipo, grupo: b.dataset.grupo, categoria: b.dataset.categoria };
+        const alvo = categorias.find((c) => c.tipo === key.tipo && c.grupo === key.grupo && c.categoria === key.categoria);
+        if (!alvo) return;
+        try {
+          await data.saveCategoria({ ...alvo, ativa: !alvo.ativa }, key);
           showToast(alvo.ativa ? 'Item desativado.' : 'Item reativado.');
           render();
         } catch (err) {
@@ -339,7 +426,7 @@ export async function renderConfigView(root, ctx) {
     document.getElementById('btn-reset-demo')?.addEventListener('click', async () => {
       localAdapter.resetDemo();
       await data.refresh();
-      delete ctx.state.configUI;
+      ctx.state.configUI = null;
       showToast('Dados de exemplo restaurados.');
       render();
     });

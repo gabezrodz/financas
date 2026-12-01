@@ -1,4 +1,4 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 <#
 .SYNOPSIS
   Wizard interativo para configurar o Google Cloud (OAuth + Sheets/Drive APIs) e gravar o Client ID público em js/config.js.

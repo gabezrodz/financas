@@ -57,7 +57,7 @@ export async function renderOrcamentoView(root, ctx) {
                           Realizado ${formatBRL(a.realizado)} · Previsto ${formatBRL(a.previsto)} · Teto ${formatBRL(a.teto)}
                         </div>
                       </div>
-                      <button type="button" class="btn btn-danger btn-sm" data-del-teto="${escapeHtml(a.escopo)}|${escapeHtml(a.nome)}" aria-label="Remover teto">✕</button>
+                      <button type="button" class="btn btn-danger btn-sm" data-del-escopo="${escapeHtml(a.escopo)}" data-del-nome="${escapeHtml(a.nome)}" aria-label="Remover teto">✕</button>
                     </div>
                     <div class="bar-track">
                       <div class="bar-fill" style="width:${Math.min(100, a.percentual)}%;background:${barCor};"></div>
@@ -159,11 +159,10 @@ export async function renderOrcamentoView(root, ctx) {
         else showToast(err.message);
       }
     });
-    root.querySelectorAll('[data-del-teto]').forEach((b) =>
+    root.querySelectorAll('[data-del-escopo]').forEach((b) =>
       b.addEventListener('click', async () => {
-        const [escopo, nome] = b.dataset.delTeto.split('|');
         try {
-          await data.deleteOrcamento({ mes, escopo, nome });
+          await data.deleteOrcamento({ mes, escopo: b.dataset.delEscopo, nome: b.dataset.delNome });
           showToast('Teto removido.');
           render();
         } catch (err) {

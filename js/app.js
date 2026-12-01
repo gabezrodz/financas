@@ -4,9 +4,10 @@ import { createLocalAdapter } from './data/local-adapter.js';
 import { createGoogleAuth, AuthExpiredError } from './data/auth.js';
 import { createGoogleSheetsAdapter } from './data/sheets-adapter.js';
 import { renderNavigation } from './ui/nav.js';
-import { currentMesISO, shiftMes } from './ui/format.js';
+import { currentMesISO, escapeHtml, shiftMes } from './ui/format.js';
 
 const THEME_KEY = 'financas_app_theme_v1';
+const MODE_KEY = 'financas_app_mode_v1';
 const VALID_ROUTES = new Set(['dashboard', 'novo', 'lancamentos', 'recorrentes', 'orcamento', 'patrimonio', 'config']);
 
 const state = {
@@ -15,25 +16,41 @@ const state = {
   mes: localStorage.getItem('financas_app_mes_v1') || currentMesISO(),
   theme: localStorage.getItem(THEME_KEY) || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
   draftNovo: null,
+  configUI: null,
   authBanner: null,
 };
 
 const auth = createGoogleAuth({ clientId: APP_CONFIG.googleClientId, scope: APP_CONFIG.googleScopes });
 const localAdapter = createLocalAdapter({ seedDemo: true });
-let data = createDataService(localAdapter);
+let data = null;
 
-function activateGoogleAdapterIfReady() {
-  if (auth.getState().signedIn) {
-    data = createDataService(createGoogleSheetsAdapter({ auth }));
-    state.authBanner = null;
+function selectAdapter() {
+  const configured = auth.getState().configured;
+  const savedMode = localStorage.getItem(MODE_KEY);
+  const useSheets = configured && (auth.getState().signedIn || savedMode === 'sheets');
+
+  if (useSheets) {
+    localStorage.setItem(MODE_KEY, 'sheets');
+    if (data?.getMode() !== 'sheets') {
+      data = createDataService(createGoogleSheetsAdapter({ auth }));
+      state.configUI = null;
+    }
+    if (auth.getState().signedIn) state.authBanner = null;
   } else {
-    data = createDataService(localAdapter);
+    if (data?.getMode() !== 'local') {
+      data = createDataService(localAdapter);
+      state.configUI = null;
+    }
   }
 }
 
-activateGoogleAdapterIfReady();
-auth.onStateChange(() => {
-  activateGoogleAdapterIfReady();
+selectAdapter();
+auth.onStateChange((st) => {
+  if (st.signedIn) {
+    localStorage.setItem(MODE_KEY, 'sheets');
+    state.authBanner = null;
+  }
+  selectAdapter();
   render();
 });
 
@@ -67,18 +84,38 @@ export function navigate(route, query = '') {
   else location.hash = next;
 }
 
+async function handleReconnect() {
+  try {
+    await auth.signIn();
+    showToast('Conectado ao Google Sheets!');
+  } catch (err) {
+    showToast(err.message || 'Não foi possível autenticar.');
+  }
+}
+
+async function handleAuthAction() {
+  if (auth.getState().signedIn) {
+    localStorage.setItem(MODE_KEY, 'local');
+    auth.signOut();
+    showToast('Desconectado do Google.');
+    return;
+  }
+  await handleReconnect();
+}
+
 function renderStatusBanner() {
   const banner = document.getElementById('status-banner');
   if (!banner) return;
 
-  if (state.authBanner) {
+  if (state.authBanner || data.isAuthRequired?.()) {
+    const msg = state.authBanner || 'Sessão do Google expirou — exibindo último snapshot salvo (somente leitura).';
     banner.hidden = false;
     banner.className = 'status-banner warn';
     banner.innerHTML = `
-      <span>${state.authBanner}</span>
+      <span>${escapeHtml(msg)}</span>
       <button type="button" class="btn btn-primary btn-sm" id="banner-reconnect">Reconectar Google</button>
     `;
-    document.getElementById('banner-reconnect')?.addEventListener('click', handleAuthAction);
+    document.getElementById('banner-reconnect')?.addEventListener('click', handleReconnect);
     return;
   }
 
@@ -96,27 +133,12 @@ function renderStatusBanner() {
       ? `<button type="button" class="btn btn-primary btn-sm" id="banner-login">Entrar com Google</button>`
       : `<span class="muted">Configure o Client ID em <code>js/config.js</code> na Fase 1</span>`;
     banner.innerHTML = `<span>Modo local (dados salvos neste aparelho)</span>${cta}`;
-    document.getElementById('banner-login')?.addEventListener('click', handleAuthAction);
+    document.getElementById('banner-login')?.addEventListener('click', handleReconnect);
     return;
   }
 
   banner.hidden = true;
   banner.innerHTML = '';
-}
-
-async function handleAuthAction() {
-  if (auth.getState().signedIn) {
-    auth.signOut();
-    showToast('Desconectado do Google.');
-    return;
-  }
-  try {
-    await auth.signIn();
-    showToast('Conectado ao Google Sheets!');
-    await render();
-  } catch (err) {
-    showToast(err.message || 'Não foi possível autenticar.');
-  }
 }
 
 async function loadViewRenderer(route) {
@@ -158,8 +180,16 @@ export async function render() {
 
   const root = document.getElementById('view-root');
   try {
-    await data.gerarPrevistos(state.mes);
-    renderStatusBanner();
+    try {
+      await data.gerarPrevistos(state.mes);
+    } catch (genErr) {
+      if (genErr instanceof AuthExpiredError || genErr?.name === 'AuthExpiredError') {
+        state.authBanner = genErr.message;
+      } else {
+        throw genErr;
+      }
+    }
+
     const renderer = await loadViewRenderer(state.route);
     await renderer(root, {
       data,
@@ -176,16 +206,25 @@ export async function render() {
         renderStatusBanner();
       },
     });
+    renderStatusBanner();
   } catch (err) {
     if (err instanceof AuthExpiredError || err?.name === 'AuthExpiredError') {
       state.authBanner = err.message;
       renderStatusBanner();
+      root.innerHTML = `
+        <div class="card empty-state">
+          <strong>Conecte sua conta Google</strong>
+          <p class="muted">Faça login para carregar sua planilha privada "Financas App - Backend".</p>
+          <button type="button" class="btn btn-primary" id="btn-empty-signin">Entrar com Google</button>
+        </div>
+      `;
+      document.getElementById('btn-empty-signin')?.addEventListener('click', handleReconnect);
       return;
     }
     root.innerHTML = `
       <div class="card empty-state">
         <strong>Erro ao carregar esta tela</strong>
-        <p class="muted">${err?.message || 'Tente novamente.'}</p>
+        <p class="muted">${escapeHtml(err?.message || 'Tente novamente.')}</p>
         <button type="button" class="btn btn-primary" id="retry-view">Tentar novamente</button>
       </div>
     `;
