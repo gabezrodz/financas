@@ -126,4 +126,7 @@ test('Hallmark polish: contraste dark em .btn-danger-solid, ícones SVG consiste
   assert.doesNotMatch(patSrc, /✕/, 'Modais de Patrimônio devem usar icon("x") de icons.js');
   assert.doesNotMatch(cfgSrc, />↑<|>↓</, 'Botões de reordenar em Config devem usar ícones SVG');
   assert.match(appSrc, /renderLoadingSkeleton/, 'app.js deve renderizar skeleton estrutural em carregamentos demorados');
+  assert.match(css, /\.brand\s*\{[^}]*white-space:\s*nowrap/, 'Marca na sidebar nunca deve quebrar em duas linhas');
+  assert.match(css, /\.nav-item\s*\{[^}]*white-space:\s*nowrap/, 'Itens da sidebar nunca devem quebrar em duas linhas');
+  assert.match(css, /\.nav-item\s*\{[^}]*text-align:\s*left/, 'Itens da sidebar devem alinhar à esquerda');
 });
