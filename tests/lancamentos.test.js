@@ -8,6 +8,7 @@ import {
   confirmarPrevisto,
   dispensarLancamento,
   filterLancamentos,
+  getCategoriasParaFiltro,
 } from '../js/domain/lancamentos.js';
 
 test('parseValorBRL converte formatos pt-BR e rejeita zero/negativo', () => {
@@ -66,4 +67,26 @@ test('filterLancamentos exclui dispensado por padrão e combina filtros + busca'
   ];
   const res = filterLancamentos(itens, { mes: '2026-11', busca: 'mercado' });
   assert.deepEqual(res.map((x) => x.id), ['1']);
+});
+
+test('getCategoriasParaFiltro puxa somente categorias ativas configuradas respeitando tipo e grupo', () => {
+  const categorias = [
+    { tipo: 'entrada', grupo: '', categoria: 'Salário', ordem: 1, ativa: true },
+    { tipo: 'saida', grupo: 'Custo fixo', categoria: 'Aluguel', ordem: 2, ativa: true },
+    { tipo: 'saida', grupo: 'Lazer', categoria: 'iFood', ordem: 3, ativa: false },
+    { tipo: 'saida', grupo: 'Lazer', categoria: 'Cinema', ordem: 4, ativa: true },
+  ];
+
+  assert.deepEqual(
+    getCategoriasParaFiltro(categorias, {}).map((c) => c.categoria),
+    ['Salário', 'Aluguel', 'Cinema']
+  );
+  assert.deepEqual(
+    getCategoriasParaFiltro(categorias, { grupo: 'Lazer' }).map((c) => c.categoria),
+    ['Cinema']
+  );
+  assert.deepEqual(
+    getCategoriasParaFiltro(categorias, { tipo: 'entrada' }).map((c) => c.categoria),
+    ['Salário']
+  );
 });

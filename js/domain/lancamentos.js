@@ -141,3 +141,18 @@ export function filterLancamentos(lista, filtros = {}) {
     return true;
   });
 }
+
+export function getCategoriasParaFiltro(categorias = [], { tipo = '', grupo = '' } = {}) {
+  return (categorias || [])
+    .filter((c) => {
+      if (c.ativa === false) return false;
+      if (!c.categoria) return false;
+      if (tipo && c.tipo !== tipo) return false;
+      if (grupo) {
+        if (c.tipo !== 'saida' || c.grupo !== grupo) return false;
+      }
+      return true;
+    })
+    .slice()
+    .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0));
+}

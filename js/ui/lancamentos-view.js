@@ -1,5 +1,5 @@
 import { GRUPOS } from '../domain/schema.js';
-import { confirmarPrevisto, filterLancamentos, roundMoney } from '../domain/lancamentos.js';
+import { confirmarPrevisto, filterLancamentos, getCategoriasParaFiltro, roundMoney } from '../domain/lancamentos.js';
 import { escapeHtml, formatBRL, formatBRLInput, formatDataBR } from './format.js';
 
 export async function renderLancamentosView(root, ctx) {
@@ -20,11 +20,48 @@ export async function renderLancamentosView(root, ctx) {
 
   let confirmId = null;
 
-  const catsDisponiveis = [...new Set(
-    snap.Lancamentos
-      .filter((l) => l.status !== 'dispensado' && l.data?.slice(0, 7) === mes && l.categoria)
-      .map((l) => l.categoria)
-  )].sort();
+  function renderCategoriaOptions() {
+    const lista = getCategoriasParaFiltro(snap.Categorias, { tipo: filtros.tipo, grupo: filtros.grupo });
+    const nomesValidos = new Set(lista.map((c) => c.categoria));
+    if (filtros.categoria && !nomesValidos.has(filtros.categoria)) {
+      filtros.categoria = '';
+    }
+
+    const entradas = lista.filter((c) => c.tipo === 'entrada');
+    const saidasPorGrupo = GRUPOS
+      .map((g) => ({ grupo: g.nome, itens: lista.filter((c) => c.tipo === 'saida' && c.grupo === g.nome) }))
+      .filter((x) => x.itens.length > 0);
+
+    let opts = `<option value="">Todas categorias</option>`;
+    if (entradas.length > 0) {
+      const inner = entradas
+        .map((c) => `<option value="${escapeHtml(c.categoria)}" ${filtros.categoria === c.categoria ? 'selected' : ''}>${escapeHtml(c.categoria)}</option>`)
+        .join('');
+      opts += filtros.tipo === 'entrada' ? inner : `<optgroup label="Entradas">${inner}</optgroup>`;
+    }
+    for (const bloco of saidasPorGrupo) {
+      const inner = bloco.itens
+        .map((c) => `<option value="${escapeHtml(c.categoria)}" ${filtros.categoria === c.categoria ? 'selected' : ''}>${escapeHtml(c.categoria)}</option>`)
+        .join('');
+      opts += filtros.grupo ? inner : `<optgroup label="${escapeHtml(bloco.grupo)}">${inner}</optgroup>`;
+    }
+    return opts;
+  }
+
+  function renderCartaoOptions() {
+    const ativos = snap.Cartoes.filter((c) => c.ativo !== false);
+    const inativos = snap.Cartoes.filter((c) => c.ativo === false);
+    let opts = `<option value="">Todos cartões</option>`;
+    opts += ativos
+      .map((c) => `<option value="${escapeHtml(c.id)}" ${filtros.cartao_id === c.id ? 'selected' : ''}>${escapeHtml(c.nome)}</option>`)
+      .join('');
+    if (inativos.length > 0) {
+      opts += `<optgroup label="Desativados">${inativos
+        .map((c) => `<option value="${escapeHtml(c.id)}" ${filtros.cartao_id === c.id ? 'selected' : ''}>${escapeHtml(c.nome)} (desativado)</option>`)
+        .join('')}</optgroup>`;
+    }
+    return opts;
+  }
 
   root.innerHTML = `
     <div class="mobile-subnav">
@@ -68,12 +105,10 @@ export async function renderLancamentosView(root, ctx) {
           ${GRUPOS.map((g) => `<option value="${escapeHtml(g.nome)}" ${filtros.grupo === g.nome ? 'selected' : ''}>${escapeHtml(g.nome)}</option>`).join('')}
         </select>
         <select id="f-cat" aria-label="Filtrar por categoria">
-          <option value="">Todas categorias</option>
-          ${catsDisponiveis.map((c) => `<option value="${escapeHtml(c)}" ${filtros.categoria === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+          ${renderCategoriaOptions()}
         </select>
         <select id="f-cartao" aria-label="Filtrar por cartão">
-          <option value="">Todos cartões</option>
-          ${snap.Cartoes.map((c) => `<option value="${escapeHtml(c.id)}" ${filtros.cartao_id === c.id ? 'selected' : ''}>${escapeHtml(c.nome)}</option>`).join('')}
+          ${renderCartaoOptions()}
         </select>
         <button type="button" class="btn btn-sm" id="f-limpar" data-tooltip="Resetar todos os filtros e a busca">Limpar filtros</button>
       </div>
@@ -220,11 +255,16 @@ export async function renderLancamentosView(root, ctx) {
     b.addEventListener('click', () => navigate(b.dataset.sub))
   );
   document.getElementById('btn-gerenciar-cats')?.addEventListener('click', () => navigate('config', 'aba=categorias'));
+  function syncCatDropdown() {
+    const catSel = document.getElementById('f-cat');
+    if (catSel) catSel.innerHTML = renderCategoriaOptions();
+  }
+
   document.getElementById('f-busca')?.addEventListener('input', (e) => { filtros.busca = e.target.value; updateResults(); });
-  document.getElementById('f-tipo')?.addEventListener('change', (e) => { filtros.tipo = e.target.value; updateResults(); });
+  document.getElementById('f-tipo')?.addEventListener('change', (e) => { filtros.tipo = e.target.value; syncCatDropdown(); updateResults(); });
   document.getElementById('f-status')?.addEventListener('change', (e) => { filtros.status = e.target.value; updateResults(); });
   document.getElementById('f-forma')?.addEventListener('change', (e) => { filtros.forma_pagamento = e.target.value; updateResults(); });
-  document.getElementById('f-grupo')?.addEventListener('change', (e) => { filtros.grupo = e.target.value; updateResults(); });
+  document.getElementById('f-grupo')?.addEventListener('change', (e) => { filtros.grupo = e.target.value; syncCatDropdown(); updateResults(); });
   document.getElementById('f-cat')?.addEventListener('change', (e) => { filtros.categoria = e.target.value; updateResults(); });
   document.getElementById('f-cartao')?.addEventListener('change', (e) => { filtros.cartao_id = e.target.value; updateResults(); });
   document.getElementById('f-limpar')?.addEventListener('click', () => {
@@ -234,6 +274,7 @@ export async function renderLancamentosView(root, ctx) {
     document.getElementById('f-status').value = '';
     document.getElementById('f-forma').value = '';
     document.getElementById('f-grupo').value = '';
+    syncCatDropdown();
     document.getElementById('f-cat').value = '';
     document.getElementById('f-cartao').value = '';
     updateResults();

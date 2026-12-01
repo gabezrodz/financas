@@ -155,11 +155,14 @@ export async function renderConfigView(root, ctx) {
           <span class="muted" data-tooltip="Escolha um dos 6 grupos abaixo para criar, renomear ou desativar categorias">Por grupo</span>
         </div>
         <div class="chips" style="margin-bottom:12px;">
-          ${GRUPOS.map((g) => `
-            <button type="button" class="chip ${localState.grupoSel === g.nome ? 'ring' : ''}" data-pick-grupo="${escapeHtml(g.nome)}">
-              <span class="dot" style="background:${g.cor}"></span>${escapeHtml(g.nome)}
-            </button>
-          `).join('')}
+          ${GRUPOS.map((g) => {
+            const qtd = categorias.filter((c) => c.tipo === 'saida' && c.grupo === g.nome && c.ativa !== false).length;
+            return `
+              <button type="button" class="chip ${localState.grupoSel === g.nome ? 'ring' : ''}" data-pick-grupo="${escapeHtml(g.nome)}" data-tooltip="Ver e configurar categorias do grupo ${escapeHtml(g.nome)}">
+                <span class="dot" style="background:${g.cor}"></span>${escapeHtml(g.nome)} <span class="muted">(${qtd})</span>
+              </button>
+            `;
+          }).join('')}
         </div>
         <div class="list">
           ${catSaidaGrupo.length === 0 ? `<div class="empty-state">Nenhuma categoria em ${escapeHtml(localState.grupoSel)} ainda.</div>` : catSaidaGrupo.map((c) => renderCatRow(c)).join('')}

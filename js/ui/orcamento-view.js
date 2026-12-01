@@ -11,14 +11,19 @@ export async function renderOrcamentoView(root, ctx) {
     .filter((l) => !l.recorrencia_id)
     .sort((a, b) => a.data.localeCompare(b.data));
 
-  const categoriasSaida = [...new Set(
-    snap.Categorias.filter((c) => c.tipo === 'saida' && c.ativa !== false).map((c) => c.categoria)
-  )].sort();
+  const categoriasSaidaPorGrupo = GRUPOS
+    .map((g) => ({
+      grupo: g.nome,
+      itens: snap.Categorias
+        .filter((c) => c.tipo === 'saida' && c.ativa !== false && c.grupo === g.nome)
+        .map((c) => c.categoria),
+    }))
+    .filter((b) => b.itens.length > 0);
 
   let escopoForm = 'categoria';
 
   function draw() {
-    const opcoesNome = escopoForm === 'grupo' ? GRUPOS.map((g) => g.nome) : categoriasSaida;
+    const temCats = categoriasSaidaPorGrupo.length > 0;
 
     root.innerHTML = `
       <div class="mobile-subnav">
@@ -92,19 +97,27 @@ export async function renderOrcamentoView(root, ctx) {
             </div>
             <div class="field">
               <label class="field-label" for="teto-nome">${escopoForm === 'grupo' ? 'Grupo' : 'Categoria'}</label>
-              ${opcoesNome.length > 0 ? `
+              ${escopoForm === 'grupo' ? `
                 <select id="teto-nome" required>
-                  ${opcoesNome.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')}
+                  ${GRUPOS.map((g) => `<option value="${escapeHtml(g.nome)}">${escapeHtml(g.nome)}</option>`).join('')}
+                </select>
+              ` : temCats ? `
+                <select id="teto-nome" required>
+                  ${categoriasSaidaPorGrupo.map((b) => `
+                    <optgroup label="${escapeHtml(b.grupo)}">
+                      ${b.itens.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')}
+                    </optgroup>
+                  `).join('')}
                 </select>
               ` : `
-                <input id="teto-nome" type="text" placeholder="Digite o nome da categoria" required>
+                <div class="muted">Nenhuma categoria de saída cadastrada ainda. Clique em "⚙ Categorias" acima para criar.</div>
               `}
             </div>
             <div class="field">
               <label class="field-label" for="teto-valor">Valor teto (R$)</label>
               <input id="teto-valor" type="text" inputmode="decimal" placeholder="Ex.: 300,00" required>
             </div>
-            <button type="submit" class="btn btn-primary">Salvar teto</button>
+            <button type="submit" class="btn btn-primary" ${escopoForm === 'categoria' && !temCats ? 'disabled' : ''}>Salvar teto</button>
           </form>
         </section>
       </div>
@@ -155,7 +168,9 @@ export async function renderOrcamentoView(root, ctx) {
     );
     document.getElementById('form-teto')?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const nome = document.getElementById('teto-nome').value.trim();
+      const nomeEl = document.getElementById('teto-nome');
+      if (!nomeEl) return;
+      const nome = nomeEl.value.trim();
       const valor_teto = document.getElementById('teto-valor').value.trim();
       try {
         await data.saveOrcamento({ mes, escopo: escopoForm, nome, valor_teto });
