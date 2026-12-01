@@ -248,9 +248,9 @@ export async function renderAjudaView(root, ctx) {
               return `
                 <div class="expand-row">
                   <button type="button" class="expand-btn" data-faq="${f.id}" aria-expanded="${aberto}">
-                    <span class="expand-top">
-                      <span class="expand-name">${escapeHtml(f.pergunta)}</span>
-                      ${icon('down', 16, 'chev')}
+                    <span class="expand-top" style="flex-wrap:nowrap;align-items:flex-start;gap:12px;">
+                      <span class="expand-name" style="flex:1;min-width:0;line-height:1.4;">${escapeHtml(f.pergunta)}</span>
+                      <span style="padding-top:2px;flex-shrink:0;">${icon('down', 16, 'chev')}</span>
                     </span>
                   </button>
                   ${aberto ? `
