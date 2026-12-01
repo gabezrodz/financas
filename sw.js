@@ -1,4 +1,4 @@
-const CACHE_NAME = 'financas-app-v28';
+const CACHE_NAME = 'financas-app-v29';
 
 const PRECACHE_ASSETS = [
   './',

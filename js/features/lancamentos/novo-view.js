@@ -3,7 +3,69 @@ import { parseValorBRL } from './lancamentos-domain.js';
 import { calcularResumoMes } from '../dashboard/dashboard-domain.js';
 import { icon } from '../../shared/icons.js';
 import { runWithBusy } from '../../core/api-activity.js';
-import { escapeHtml, formatBRL, formatBRLInput, formatBRLShort, todayISO } from '../../shared/format.js';
+import { escapeHtml, formatBRL, formatBRLInput, formatBRLShort, formatDataBR, todayISO } from '../../shared/format.js';
+
+function openSaveSuccessPopup({
+  titulo,
+  descricao,
+  valor,
+  tipo,
+  dataISO,
+  detalhe,
+  secondaryLabel,
+  onSecondary,
+  onContinue,
+}) {
+  document.querySelectorAll('.save-popup-backdrop').forEach((el) => el.remove());
+
+  const isSaida = tipo === 'saida';
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop save-popup-backdrop';
+  backdrop.innerHTML = `
+    <div class="modal-panel save-popup" role="dialog" aria-modal="true" aria-labelledby="save-popup-title">
+      <div class="save-popup-head">
+        <span class="save-popup-check" aria-hidden="true">${icon('check', 20)}</span>
+        <div class="grow">
+          <h2 class="card-title" id="save-popup-title">${escapeHtml(titulo)}</h2>
+          <p class="note">Registrado com sucesso na planilha.</p>
+        </div>
+        <button type="button" class="btn btn-sm btn-icon btn-ghost" data-popup-close aria-label="Fechar">${icon('x', 14)}</button>
+      </div>
+      <div class="save-popup-summary">
+        <div class="row" style="justify-content:space-between;align-items:baseline;">
+          <strong>${escapeHtml(descricao)}</strong>
+          <strong class="num ${isSaida ? 'val-out' : 'val-in'}">${isSaida ? '− ' : '+ '}${formatBRL(valor)}</strong>
+        </div>
+        <div class="muted meta-items">
+          <span class="num">${formatDataBR(dataISO)}</span>
+          ${detalhe.map((d) => `<span>${escapeHtml(d)}</span>`).join('')}
+        </div>
+      </div>
+      <div class="save-popup-actions">
+        <button type="button" class="btn" data-popup-secondary>${escapeHtml(secondaryLabel)}</button>
+        <button type="button" class="btn btn-primary" data-popup-continue>Adicionar outro</button>
+      </div>
+    </div>
+  `;
+
+  const closeAndContinue = () => {
+    backdrop.remove();
+    onContinue?.();
+  };
+
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) closeAndContinue();
+  });
+  backdrop.querySelector('[data-popup-close]')?.addEventListener('click', closeAndContinue);
+  backdrop.querySelector('[data-popup-continue]')?.addEventListener('click', closeAndContinue);
+  backdrop.querySelector('[data-popup-secondary]')?.addEventListener('click', () => {
+    backdrop.remove();
+    onSecondary?.();
+  });
+
+  document.body.appendChild(backdrop);
+  backdrop.querySelector('[data-popup-continue]')?.focus();
+}
 
 export async function renderNovoLancamentoView(root, ctx) {
   const { data, mes, params, navigate, render, showToast, onAuthExpired } = ctx;
@@ -409,6 +471,15 @@ export async function renderNovoLancamentoView(root, ctx) {
               parcela: rec.modalidade === 'temporaria' ? `1/${rec.total_parcelas}` : '',
               conta_id: form.conta_id,
             });
+            const savedDesc = rec.descricao;
+            const savedData = form.data;
+            const savedTipo = form.tipo;
+            const savedGrupo = rec.grupo;
+            const savedCat = rec.categoria;
+            const savedMod = rec.modalidade === 'temporaria'
+              ? `Parcela 1/${rec.total_parcelas}`
+              : 'Recorrente mensal';
+
             ctx.state.draftNovo = {
               ...form,
               id: '',
@@ -416,23 +487,39 @@ export async function renderNovoLancamentoView(root, ctx) {
               descricao: '',
               createdRecId: '',
             };
-            showToast('Recorrente criada e lançamento do mês salvo!');
             await render();
-            document.getElementById('nl-valor')?.focus();
+            openSaveSuccessPopup({
+              titulo: 'Recorrente salva!',
+              descricao: savedDesc,
+              valor,
+              tipo: savedTipo,
+              dataISO: savedData,
+              detalhe: [savedTipo === 'saida' ? savedGrupo : 'Entrada', savedCat, savedMod].filter(Boolean),
+              secondaryLabel: 'Ver recorrentes',
+              onSecondary: () => navigate('recorrentes'),
+              onContinue: () => document.getElementById('nl-valor')?.focus(),
+            });
             return;
           }
 
+          const savedDesc = form.descricao || form.categoria || 'Sem descrição';
+          const savedData = form.data;
+          const savedTipo = form.tipo;
+          const savedGrupo = form.tipo === 'saida' ? form.grupo : '';
+          const savedCat = form.categoria;
+          const savedStatus = form.status;
+
           await data.saveLancamento({
             id: form.id || undefined,
-            data: form.data,
-            tipo: form.tipo,
+            data: savedData,
+            tipo: savedTipo,
             valor,
-            descricao: form.descricao || form.categoria || 'Sem descrição',
-            forma_pagamento: form.tipo === 'saida' ? form.forma_pagamento : '',
-            cartao_id: form.tipo === 'saida' && form.forma_pagamento === 'cartao' ? form.cartao_id : '',
-            grupo: form.tipo === 'saida' ? form.grupo : '',
-            categoria: form.categoria,
-            status: form.status,
+            descricao: savedDesc,
+            forma_pagamento: savedTipo === 'saida' ? form.forma_pagamento : '',
+            cartao_id: savedTipo === 'saida' && form.forma_pagamento === 'cartao' ? form.cartao_id : '',
+            grupo: savedGrupo,
+            categoria: savedCat,
+            status: savedStatus,
             recorrencia_id: form.recorrencia_id || '',
             parcela: form.parcela || '',
             conta_id: form.conta_id,
@@ -450,9 +537,22 @@ export async function renderNovoLancamentoView(root, ctx) {
             descricao: '',
             createdRecId: '',
           };
-          showToast('Lançamento salvo!');
           await render();
-          document.getElementById('nl-valor')?.focus();
+          openSaveSuccessPopup({
+            titulo: 'Lançamento salvo!',
+            descricao: savedDesc,
+            valor,
+            tipo: savedTipo,
+            dataISO: savedData,
+            detalhe: [
+              savedTipo === 'saida' ? savedGrupo : 'Entrada',
+              savedCat,
+              savedStatus === 'previsto' ? 'Previsto' : 'Realizado',
+            ].filter(Boolean),
+            secondaryLabel: 'Ver lançamentos',
+            onSecondary: () => navigate('lancamentos'),
+            onContinue: () => document.getElementById('nl-valor')?.focus(),
+          });
         } catch (err) {
           if (err.name === 'AuthExpiredError') {
             onAuthExpired(err);

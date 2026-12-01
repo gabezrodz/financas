@@ -181,4 +181,5 @@ test('novo-view não redireciona para dashboard ao salvar novo lançamento ou re
   );
   assert.doesNotMatch(novoSrc, /navigate\(['"]dashboard['"]\)/, 'Salvar novo lançamento ou recorrente não deve redirecionar ao dashboard');
   assert.match(novoSrc, /await render\(\)/, 'Após salvar deve permanecer na tela atualizando a prévia');
+  assert.match(novoSrc, /openSaveSuccessPopup/, 'Após salvar deve abrir popup de confirmação em vez de toast sobre o botão');
 });
