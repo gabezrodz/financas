@@ -31,6 +31,7 @@ export function renderNavigation({ route, mes, theme, authState, onNavigate, onC
       <span>Finanças</span>
     </div>
     <button type="button" class="nav-item nav-cta" data-go="novo" data-tooltip="Registrar nova entrada, saída ou compra parcelada">+ Novo lançamento</button>
+    <button type="button" class="nav-item ${route === 'lote' ? 'active' : ''}" data-go="lote" data-tooltip="Registrar de 1 a 50 lançamentos de uma vez">⊞ Vários lançamentos</button>
     ${ROUTES.map((r) => `
       <button type="button" class="nav-item ${route === r.id ? 'active' : ''}" data-go="${r.id}" data-tooltip="${escapeHtml(r.tip)}">
         <span aria-hidden="true">${r.icon}</span>
@@ -76,7 +77,7 @@ export function renderNavigation({ route, mes, theme, authState, onNavigate, onC
         <span>${escapeHtml(r.short)}</span>
       </button>
     `).join('')}
-    <button type="button" class="bnav-item bnav-plus" data-go="novo" id="bnav-plus-btn" aria-label="Novo lançamento">+</button>
+    <button type="button" class="bnav-item bnav-plus" id="bnav-plus-btn" aria-label="Novo lançamento" aria-haspopup="menu">+</button>
     ${mobileRight.map((r) => `
       <button type="button" class="bnav-item ${route === r.id ? 'active' : ''}" data-go="${r.id}">
         <span aria-hidden="true" style="font-size:18px">${r.icon}</span>
@@ -91,6 +92,31 @@ export function renderNavigation({ route, mes, theme, authState, onNavigate, onC
   bottomNav.querySelectorAll('[data-go]').forEach((el) =>
     el.addEventListener('click', () => onNavigate(el.dataset.go))
   );
+  document.getElementById('bnav-plus-btn')?.addEventListener('click', () => {
+    document.getElementById('bnav-plus-menu')?.remove();
+    const sheet = document.createElement('div');
+    sheet.id = 'bnav-plus-menu';
+    sheet.className = 'modal-backdrop sheet-backdrop';
+    sheet.innerHTML = `
+      <div class="modal-panel sheet-panel" role="menu" aria-label="Tipo de lançamento">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <button type="button" class="btn btn-primary" data-pick="novo" role="menuitem">Um lançamento</button>
+        <button type="button" class="btn" data-pick="lote" role="menuitem">Vários lançamentos</button>
+        <button type="button" class="btn" data-close>Cancelar</button>
+      </div>
+    `;
+    const close = () => sheet.remove();
+    sheet.addEventListener('click', (e) => { if (e.target === sheet) close(); });
+    sheet.querySelector('[data-close]')?.addEventListener('click', close);
+    sheet.querySelectorAll('[data-pick]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const dest = b.dataset.pick;
+        close();
+        onNavigate(dest);
+      })
+    );
+    document.body.appendChild(sheet);
+  });
   document.getElementById('mes-prev')?.addEventListener('click', () => onChangeMes(-1));
   document.getElementById('mes-next')?.addEventListener('click', () => onChangeMes(1));
   document.getElementById('tb-theme-btn')?.addEventListener('click', onToggleTheme);
