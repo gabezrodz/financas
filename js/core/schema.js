@@ -62,14 +62,23 @@ export const TIPO_INVESTIMENTO_LABELS = Object.freeze({
   outros: 'Outros',
 });
 export const SUGESTOES_CATEGORIAS_INVESTIMENTO = Object.freeze([
-  'Renda fixa',
+  'CDB / LCI / LCA',
   'Tesouro Direto',
-  'Renda variável',
+  'Ações / ETFs',
   'Fundos imobiliários',
   'Previdência',
   'Criptomoedas',
   'Negócio próprio',
 ]);
+export const SUGESTAO_TIPO_INVESTIMENTO = Object.freeze({
+  'CDB / LCI / LCA': 'renda_fixa',
+  'Tesouro Direto': 'renda_fixa',
+  'Ações / ETFs': 'renda_variavel',
+  'Fundos imobiliários': 'renda_variavel',
+  'Previdência': 'aposentadoria',
+  'Criptomoedas': 'outros',
+  'Negócio próprio': 'outros',
+});
 export const MARCOS_PATRIMONIO_PADRAO = Object.freeze([
   1000, 10000, 15000, 20000, 30000, 40000, 50000, 75000, 100000,
   150000, 200000, 300000, 500000, 750000, 1000000,

@@ -2,6 +2,7 @@ import {
   GRUPOS,
   CORES_CARTOES_SUGERIDAS,
   SUGESTOES_CATEGORIAS_INVESTIMENTO,
+  SUGESTAO_TIPO_INVESTIMENTO,
   TIPO_INVESTIMENTO_LABELS,
   getDefaultPorcentagens,
   validatePorcentagens,
@@ -11,6 +12,9 @@ import { escapeHtml } from '../../shared/format.js';
 
 export const PORCENTAGENS_HEADER_TOOLTIP =
   'Essas margens iniciais são as recomendadas pelos estudiosos de finanças pessoais, mas você deve ajustar cada percentual de acordo com a sua realidade.';
+
+export const TIPO_INVESTIMENTO_TOOLTIP =
+  'Aqui você dá o nome específico de onde aplica (ex.: CDB, Tesouro Direto, Ações, FIIs, Previdência) e escolhe o tipo de investimento (Renda fixa, Renda variável, Aposentadoria ou Outros) usado nos gráficos e na tela Liberdade financeira. Você pode alterar o nome ou o tipo depois clicando na tag.';
 
 export function nomeConfirmacaoBate(digitado, esperado) {
   const alvo = String(esperado || '').trim().toLowerCase();
@@ -262,11 +266,21 @@ export async function renderConfigView(root, ctx) {
 
     const renderCatEditor = (c) => {
       const confirmingDel = Boolean(localState.confirmDelCat);
+      const isLib = c.tipo === 'saida' && c.grupo === 'Liberdade financeira';
+      const curTipo = c.tipo_investimento || 'outros';
       return `
         <form data-save-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}" class="editor">
           <div class="row wrap">
             <input type="text" name="novoNome" value="${escapeHtml(c.categoria)}" required style="flex:1 1 160px;">
-            <button type="submit" class="btn btn-primary btn-sm">Renomear</button>
+            ${isLib ? `
+              <select name="tipo_investimento" aria-label="Tipo de investimento" style="width:auto;min-width:155px;">
+                <option value="renda_fixa" ${curTipo === 'renda_fixa' ? 'selected' : ''}>Renda fixa</option>
+                <option value="renda_variavel" ${curTipo === 'renda_variavel' ? 'selected' : ''}>Renda variável</option>
+                <option value="aposentadoria" ${curTipo === 'aposentadoria' ? 'selected' : ''}>Aposentadoria</option>
+                <option value="outros" ${curTipo === 'outros' ? 'selected' : ''}>Outros</option>
+              </select>
+            ` : ''}
+            <button type="submit" class="btn btn-primary btn-sm">${isLib ? 'Salvar' : 'Renomear'}</button>
             <button type="button" class="btn btn-sm" data-toggle-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}">
               ${c.ativa ? 'Desativar' : 'Reativar'}
             </button>
@@ -275,6 +289,9 @@ export async function renderConfigView(root, ctx) {
             </button>
             <button type="button" class="btn btn-sm btn-ghost" data-cancel-cat>Fechar</button>
           </div>
+          ${isLib ? `
+            <p class="note">Você pode mudar o nome ou reclassificar o tipo de investimento (Renda fixa, Renda variável, Aposentadoria ou Outros) sempre que precisar.</p>
+          ` : ''}
           ${confirmingDel ? `
             <div class="alert late" role="alert" style="flex-direction:column;align-items:stretch;">
               <div class="row" style="align-items:flex-start;">
@@ -314,27 +331,33 @@ export async function renderConfigView(root, ctx) {
                   <div class="gname">
                     <span class="dot" style="background:${g.cor};"></span>
                     <span>${escapeHtml(g.nome)}</span>
+                    ${isLib ? `<button type="button" class="info-hint" aria-label="Sobre tipos de investimento" data-tooltip="${escapeHtml(TIPO_INVESTIMENTO_TOOLTIP)}">?</button>` : ''}
                   </div>
-                  ${isLib ? `<span class="note">Aparecem na tela Liberdade financeira.</span>` : ''}
+                  ${isLib ? `<span class="note">Aparecem na tela Liberdade financeira. Clique numa tag para editar nome ou tipo.</span>` : ''}
                 </div>
                 <div class="col" style="gap:8px;min-width:0;">
                   <div class="chips">
-                    ${lista.map((c) => c.obrigatoria ? `
-                      <span class="tag" title="Categoria obrigatória do sistema">${escapeHtml(c.categoria)} ${icon('lock', 12)}</span>
-                    ` : `
-                      <button
-                        type="button"
-                        class="tag ${c.ativa ? '' : 'off'}"
-                        aria-expanded="${isCatEditing(c)}"
-                        data-edit-cat
-                        data-tipo="saida"
-                        data-grupo="${escapeHtml(g.nome)}"
-                        data-categoria="${escapeHtml(c.categoria)}"
-                      >
-                        ${escapeHtml(c.categoria)}
-                        ${c.tipo_investimento ? `<span class="small mut">· ${escapeHtml(TIPO_INVESTIMENTO_LABELS[c.tipo_investimento] || c.tipo_investimento)}</span>` : ''}
-                      </button>
-                    `).join('')}
+                    ${lista.map((c) => {
+                      if (c.obrigatoria) {
+                        return `<span class="tag" title="Categoria obrigatória do sistema">${escapeHtml(c.categoria)} ${icon('lock', 12)}</span>`;
+                      }
+                      const tipoLbl = c.tipo_investimento ? (TIPO_INVESTIMENTO_LABELS[c.tipo_investimento] || c.tipo_investimento) : '';
+                      const showTipo = tipoLbl && tipoLbl.toLowerCase() !== c.categoria.trim().toLowerCase();
+                      return `
+                        <button
+                          type="button"
+                          class="tag ${c.ativa ? '' : 'off'}"
+                          aria-expanded="${isCatEditing(c)}"
+                          data-edit-cat
+                          data-tipo="saida"
+                          data-grupo="${escapeHtml(g.nome)}"
+                          data-categoria="${escapeHtml(c.categoria)}"
+                        >
+                          ${escapeHtml(c.categoria)}
+                          ${showTipo ? `<span class="small mut">· ${escapeHtml(tipoLbl)}</span>` : ''}
+                        </button>
+                      `;
+                    }).join('')}
                     <button type="button" class="tag add" data-open-add-cat="${escapeHtml(g.nome)}">+ Adicionar</button>
                   </div>
 
@@ -343,14 +366,18 @@ export async function renderConfigView(root, ctx) {
                   ${addingHere ? `
                     <form data-form-add-cat="${escapeHtml(g.nome)}" class="editor">
                       ${isLib ? `
+                        <div class="row" style="gap:6px;">
+                          <span class="small mut">Escolha onde você aplica (o tipo é preenchido automaticamente, e pode ser editado depois):</span>
+                          <button type="button" class="info-hint" aria-label="Explicação sobre categoria e tipo de investimento" data-tooltip="${escapeHtml(TIPO_INVESTIMENTO_TOOLTIP)}">?</button>
+                        </div>
                         <div class="chips">
                           ${SUGESTOES_CATEGORIAS_INVESTIMENTO.map((sug) => `<button type="button" class="chip" data-sug-cat="${escapeHtml(sug)}">+ ${escapeHtml(sug)}</button>`).join('')}
                         </div>
                       ` : ''}
                       <div class="row wrap">
-                        <input id="input-cat-saida" type="text" placeholder="Nova categoria em ${escapeHtml(g.nome)}" required style="flex:1 1 160px;">
+                        <input id="input-cat-saida" type="text" placeholder="${isLib ? 'Ex.: CDB Nubank, Tesouro IPCA, ETFs...' : `Nova categoria em ${escapeHtml(g.nome)}`}" required style="flex:1 1 160px;">
                         ${isLib ? `
-                          <select id="select-tipo-inv" aria-label="Tipo de investimento" style="width:auto;min-width:150px;">
+                          <select id="select-tipo-inv" aria-label="Tipo de investimento" style="width:auto;min-width:155px;">
                             <option value="renda_fixa">Renda fixa</option>
                             <option value="renda_variavel">Renda variável</option>
                             <option value="aposentadoria">Aposentadoria</option>
@@ -769,10 +796,15 @@ export async function renderConfigView(root, ctx) {
 
     root.querySelectorAll('[data-sug-cat]').forEach((b) =>
       b.addEventListener('click', () => {
+        const sug = b.dataset.sugCat;
         const input = document.getElementById('input-cat-saida');
+        const sel = document.getElementById('select-tipo-inv');
         if (input) {
-          input.value = b.dataset.sugCat;
+          input.value = sug;
           input.focus();
+        }
+        if (sel && SUGESTAO_TIPO_INVESTIMENTO[sug]) {
+          sel.value = SUGESTAO_TIPO_INVESTIMENTO[sug];
         }
       })
     );
@@ -888,9 +920,18 @@ export async function renderConfigView(root, ctx) {
         const alvo = categorias.find((c) => c.tipo === oldKey.tipo && c.grupo === oldKey.grupo && c.categoria === oldKey.categoria);
         if (!alvo) return;
         try {
-          await data.saveCategoria({ ...alvo, categoria: f.elements.novoNome.value.trim() }, oldKey);
+          const nextTipoInv = f.elements.tipo_investimento?.value;
+          await data.saveCategoria(
+            {
+              ...alvo,
+              categoria: f.elements.novoNome.value.trim(),
+              ...(nextTipoInv ? { tipo_investimento: nextTipoInv } : {}),
+            },
+            oldKey
+          );
           localState.editCat = null;
-          showToast('Nome atualizado!');
+          localState.confirmDelCat = false;
+          showToast(nextTipoInv ? 'Categoria atualizada!' : 'Nome atualizado!');
           render();
         } catch (err) {
           if (err.name === 'AuthExpiredError') onAuthExpired(err);

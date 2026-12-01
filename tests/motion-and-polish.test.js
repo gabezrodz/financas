@@ -92,3 +92,15 @@ test('Config: excluir categoria remove tag não obrigatória e protege Reserva d
   assert.equal(nomeConfirmacaoBate('Int', 'Inter'), false);
   assert.equal(nomeConfirmacaoBate('', 'Inter'), false);
 });
+
+test('Config Liberdade financeira: permite editar tipo_investimento depois, remove sugestões redundantes e traz tooltip explicativo', async () => {
+  const { SUGESTOES_CATEGORIAS_INVESTIMENTO, SUGESTAO_TIPO_INVESTIMENTO } = await import('../js/core/schema.js');
+  assert.equal(SUGESTOES_CATEGORIAS_INVESTIMENTO.includes('Renda fixa'), false, 'Sugestões não devem repetir o próprio tipo Renda fixa');
+  assert.equal(SUGESTOES_CATEGORIAS_INVESTIMENTO.includes('Renda variável'), false, 'Sugestões não devem repetir o próprio tipo Renda variável');
+  assert.equal(SUGESTAO_TIPO_INVESTIMENTO['Previdência'], 'aposentadoria');
+  assert.equal(SUGESTAO_TIPO_INVESTIMENTO['Fundos imobiliários'], 'renda_variavel');
+
+  const cfgSrc = fs.readFileSync(path.join(ROOT, 'js/features/config/config-view.js'), 'utf8');
+  assert.match(cfgSrc, /name="tipo_investimento"/, 'Editor inline de Liberdade financeira deve permitir alterar tipo_investimento');
+  assert.match(cfgSrc, /TIPO_INVESTIMENTO_TOOLTIP/, 'Deve existir tooltip/texto explicando Categoria x Tipo de investimento');
+});
