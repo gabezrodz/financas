@@ -63,6 +63,7 @@ export function initTooltips() {
   });
 
   document.addEventListener('pointerout', (e) => {
+    if (e.pointerType === 'touch') return;
     if (!activeTarget) return;
     const related = e.relatedTarget?.closest?.('[data-tooltip]');
     if (related !== activeTarget) hide();
@@ -74,7 +75,19 @@ export function initTooltips() {
   });
 
   document.addEventListener('focusout', () => hide());
-  document.addEventListener('pointerdown', () => hide());
+  document.addEventListener('pointerdown', (e) => {
+    const hint = e.target.closest?.('.info-hint[data-tooltip]');
+    if (hint) {
+      e.preventDefault();
+      if (activeTarget === hint && !tip.hidden) {
+        hide();
+      } else {
+        show(hint, true);
+      }
+      return;
+    }
+    hide();
+  });
   window.addEventListener('scroll', hide, true);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') hide();

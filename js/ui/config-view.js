@@ -1,6 +1,24 @@
 import { GRUPOS, CORES_CARTOES_SUGERIDAS, validatePorcentagens } from '../domain/schema.js';
 import { escapeHtml } from './format.js';
 
+export const PORCENTAGENS_HEADER_TOOLTIP =
+  'Essas margens iniciais são as recomendadas pelos estudiosos de finanças pessoais, mas você deve ajustar cada percentual de acordo com a sua realidade.';
+
+export const GRUPO_TOOLTIPS = Object.freeze({
+  'Custo fixo':
+    'Aqui você deve ajustar de acordo com a sua realidade. Idealmente, valores entre 30% e 35% são ótimos, entre 40% e 50% são OK, de 50% a 70% já são alerta e acima de 70% é crítico.',
+  'Liberdade financeira':
+    'Dentro de liberdade financeira, os valores recomendados para você investir são: entre 20% e 25% são considerados ótimos, de 10% até 15% são considerados OK, e abaixo de 10% já é um valor crítico, pois você precisa pensar também no seu futuro.',
+  Metas:
+    'Todo mundo tem que ter metas, porém aqui você só deve preencher se tiver margem sobrando. Se a sua margem está apertada, diminua ou zere. Os valores das metas nunca devem superar 15%. Como metas podemos enquadrar viagens, aquisição de bens materiais, valores em dinheiro a serem guardados, etc.',
+  Conforto:
+    'O seu conforto também nunca deve superar 15% da sua margem, porque senão você tem chances de furar muito o seu orçamento. Como conforto, você deve listar coisas que facilitem a sua vida: por exemplo, se o Uber não é obrigatório e você escolhe usar, ele é um conforto; trocar de tênis sem estar precisando ou trocar de móveis também entra aqui.',
+  Lazer:
+    'O lazer fica estipulado entre 10% e 20%. Para alcançar 20%, você tem que diminuir os valores de Metas e Conforto. Não é recomendado fazer isso, mas se você quiser ter um pouco mais de lazer dependendo do momento da sua vida, você pode mexer nesse ponto. Aqui entra tudo aquilo que for de fato lazer para você.',
+  Conhecimento:
+    'É recomendado que seja pelo menos 5% da sua receita. Essa margem também pode ser alterada se você mexer nas demais, mas procure manter sempre pelo menos 5% em conhecimento. Aqui valem cursos, livros, formações e qualquer outra coisa que agregue valor para você.',
+});
+
 export async function renderConfigView(root, ctx) {
   const { data, localAdapter, showToast, render, onAuthExpired } = ctx;
   const [cartoes, categorias, config] = await Promise.all([
@@ -90,18 +108,26 @@ export async function renderConfigView(root, ctx) {
       </section>
     `;
 
+    const pctAlertTitle = pctCheck.soma > 100
+      ? `Atenção: a soma passou de 100% (${pctCheck.soma}%)`
+      : `Atenção: a soma está abaixo de 100% (${pctCheck.soma}%)`;
+
     const secPorcentagens = `
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">Porcentagens-alvo por grupo</h2>
+          <div style="display:inline-flex;align-items:center;gap:8px;">
+            <h2 class="card-title">Porcentagens-alvo por grupo</h2>
+            <button type="button" class="info-hint" aria-label="Sobre as porcentagens-alvo" data-tooltip="${escapeHtml(PORCENTAGENS_HEADER_TOOLTIP)}">?</button>
+          </div>
           <span class="badge ${pctCheck.valido ? 'badge-ok' : 'badge-warn'} num">Soma: ${pctCheck.soma}%</span>
         </div>
         <div class="list">
           ${GRUPOS.map((g) => `
             <div class="row-item">
-              <div class="row-main" style="display:flex;align-items:center;gap:10px;">
+              <div class="row-main" style="display:flex;align-items:center;gap:8px;">
                 <span class="dot" style="background:${g.cor};width:12px;height:12px;"></span>
                 <span class="row-title">${escapeHtml(g.nome)}</span>
+                <button type="button" class="info-hint" aria-label="Orientação para ${escapeHtml(g.nome)}" data-tooltip="${escapeHtml(GRUPO_TOOLTIPS[g.nome] || '')}">?</button>
               </div>
               <div class="row-right">
                 <button type="button" class="btn btn-sm" data-pct-dec="${escapeHtml(g.nome)}" aria-label="Diminuir ${escapeHtml(g.nome)}">−</button>
@@ -111,7 +137,12 @@ export async function renderConfigView(root, ctx) {
             </div>
           `).join('')}
         </div>
-        ${pctCheck.valido ? '' : `<p class="val-warn" style="font-size:13px;margin:10px 0 0;">${escapeHtml(pctCheck.erro)}</p>`}
+        ${pctCheck.valido ? '' : `
+          <div class="danger-box" role="alert" style="margin-top:12px;">
+            <strong class="val-warn">${escapeHtml(pctAlertTitle)}</strong>
+            <span>${escapeHtml(pctCheck.erro)}</span>
+          </div>
+        `}
         <button type="button" id="btn-salvar-pct" class="btn btn-primary" style="margin-top:14px;width:100%;" ${pctCheck.valido ? '' : 'disabled'}>
           Salvar porcentagens
         </button>
@@ -333,6 +364,11 @@ export async function renderConfigView(root, ctx) {
     );
 
     document.getElementById('btn-salvar-pct')?.addEventListener('click', async () => {
+      const check = validatePorcentagens(localState.pcts);
+      if (!check.valido) {
+        showToast(check.erro);
+        return;
+      }
       try {
         await data.saveConfig({ porcentagens: { ...localState.pcts } });
         showToast('Porcentagens atualizadas!');

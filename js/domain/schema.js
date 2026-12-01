@@ -94,10 +94,14 @@ export function validatePorcentagens(porcentagens) {
   }
   const arredondada = Math.round(soma * 100) / 100;
   if (arredondada !== 100) {
+    const diff = Math.round(Math.abs(arredondada - 100) * 100) / 100;
+    const erro = arredondada > 100
+      ? `A soma passou de 100% (${arredondada}%). Ajuste reduzindo ${diff}% entre os grupos para poder salvar.`
+      : `A soma está abaixo de 100% (${arredondada}%). Ajuste adicionando ${diff}% entre os grupos para poder salvar.`;
     return {
       valido: false,
       soma: arredondada,
-      erro: `A soma das porcentagens deve ser 100% (atual: ${arredondada}%).`,
+      erro,
     };
   }
   return { valido: true, soma: 100, erro: null };
