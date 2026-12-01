@@ -1,4 +1,4 @@
-const CACHE_NAME = 'financas-app-v6';
+const CACHE_NAME = 'financas-app-v7';
 
 const PRECACHE_ASSETS = [
   './',
@@ -26,6 +26,7 @@ const PRECACHE_ASSETS = [
   './js/features/welcome/welcome-view.js',
   './js/features/dashboard/dashboard-domain.js',
   './js/features/dashboard/avisos-domain.js',
+  './js/features/dashboard/avisos-panel.js',
   './js/features/dashboard/dashboard-view.js',
   './js/features/lancamentos/lancamentos-domain.js',
   './js/features/lancamentos/lancamentos-view.js',

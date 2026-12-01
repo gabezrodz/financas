@@ -20,12 +20,18 @@ export function calcularResumoMes(mes, { lancamentos = [], recorrentes = [], car
   let saidasRealizadas = 0;
   let saidasPrevistas = 0;
   let totalPixDinheiro = 0;
+  let pixRealizado = 0;
+  let pixPrevisto = 0;
+  const pixItensPrevistos = [];
 
   const grupoMap = new Map(
-    GRUPOS.map((g) => [g.nome, { nome: g.nome, cor: g.cor, porcentagem: Number(pcts[g.nome] ?? g.porcentagemInicial), realizado: 0, previsto: 0 }])
+    GRUPOS.map((g) => [
+      g.nome,
+      { nome: g.nome, cor: g.cor, porcentagem: Number(pcts[g.nome] ?? g.porcentagemInicial), realizado: 0, previsto: 0, itensPrevistos: [] },
+    ])
   );
   const cartaoById = new Map((cartoes || []).map((c) => [c.id, c]));
-  const cartaoTotais = new Map();
+  const cartaoAcc = new Map();
   const catTotais = new Map();
 
   const acumular = (item) => {
@@ -43,13 +49,27 @@ export function calcularResumoMes(mes, { lancamentos = [], recorrentes = [], car
     const g = grupoMap.get(item.grupo);
     if (g) {
       if (isReal) g.realizado += val;
-      else g.previsto += val;
+      else {
+        g.previsto += val;
+        g.itensPrevistos.push(item);
+      }
     }
 
     if (item.forma_pagamento === 'cartao' && item.cartao_id) {
-      cartaoTotais.set(item.cartao_id, (cartaoTotais.get(item.cartao_id) || 0) + val);
+      const prev = cartaoAcc.get(item.cartao_id) || { realizado: 0, previsto: 0, itensPrevistos: [] };
+      if (isReal) prev.realizado += val;
+      else {
+        prev.previsto += val;
+        prev.itensPrevistos.push(item);
+      }
+      cartaoAcc.set(item.cartao_id, prev);
     } else {
       totalPixDinheiro += val;
+      if (isReal) pixRealizado += val;
+      else {
+        pixPrevisto += val;
+        pixItensPrevistos.push(item);
+      }
     }
 
     const catKey = `${item.grupo}::${item.categoria || 'Sem categoria'}`;
@@ -68,6 +88,8 @@ export function calcularResumoMes(mes, { lancamentos = [], recorrentes = [], car
   saidasPrevistas = roundMoney(saidasPrevistas);
   const saidasTotal = roundMoney(saidasRealizadas + saidasPrevistas);
 
+  const sortByDate = (a, b) => String(a.data || '').localeCompare(String(b.data || ''));
+
   const porGrupo = GRUPOS.map((g) => {
     const acc = grupoMap.get(g.nome);
     const realizado = roundMoney(acc.realizado);
@@ -76,6 +98,7 @@ export function calcularResumoMes(mes, { lancamentos = [], recorrentes = [], car
     const alvo = roundMoney((entradasBase * acc.porcentagem) / 100);
     const percentualDoAlvo = alvo > 0 ? roundMoney((total / alvo) * 100) : 0;
     const diferenca = roundMoney(total - alvo);
+    const excessoComPrevistos = alvo > 0 && realizado <= alvo && total > alvo ? roundMoney(total - alvo) : 0;
     return {
       nome: acc.nome,
       cor: acc.cor,
@@ -87,15 +110,42 @@ export function calcularResumoMes(mes, { lancamentos = [], recorrentes = [], car
       percentualDoAlvo,
       acimaDoAlvo: alvo > 0 ? total > alvo : total > 0,
       diferenca,
+      excessoComPrevistos,
+      itensPrevistos: acc.itensPrevistos.slice().sort(sortByDate),
     };
   });
 
   const porCartao = [];
-  for (const [id, total] of cartaoTotais.entries()) {
+  for (const [id, acc] of cartaoAcc.entries()) {
     const card = cartaoById.get(id) || { id, nome: 'Cartão', cor: '#7C8A99' };
-    porCartao.push({ id: card.id, nome: card.nome, cor: card.cor, total: roundMoney(total) });
+    const realizado = roundMoney(acc.realizado);
+    const previsto = roundMoney(acc.previsto);
+    porCartao.push({
+      id: card.id,
+      key: card.id,
+      nome: card.nome,
+      cor: card.cor,
+      realizado,
+      previsto,
+      total: roundMoney(realizado + previsto),
+      itensPrevistos: acc.itensPrevistos.slice().sort(sortByDate),
+    });
   }
   porCartao.sort((a, b) => b.total - a.total);
+
+  const porFormaPagamento = [
+    ...porCartao,
+    {
+      id: 'pix_dinheiro',
+      key: 'pix_dinheiro',
+      nome: 'Pix e dinheiro',
+      cor: '#5F6B76',
+      realizado: roundMoney(pixRealizado),
+      previsto: roundMoney(pixPrevisto),
+      total: roundMoney(totalPixDinheiro),
+      itensPrevistos: pixItensPrevistos.slice().sort(sortByDate),
+    },
+  ];
 
   const porCategoria = [...catTotais.values()]
     .map((c) => ({ ...c, total: roundMoney(c.total) }))
@@ -116,6 +166,7 @@ export function calcularResumoMes(mes, { lancamentos = [], recorrentes = [], car
     totalPixDinheiro: roundMoney(totalPixDinheiro),
     porGrupo,
     porCartao,
+    porFormaPagamento,
     porCategoria,
     proximasRecorrentes,
     lancamentosDoMes: doMes.slice().sort((a, b) => b.data.localeCompare(a.data)),

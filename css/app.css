@@ -817,6 +817,229 @@ textarea {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
 }
 
+/* Painel de avisos (F4) e barras expansíveis de previstos (F10) */
+.avisos-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.aviso-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.aviso-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.aviso-atrasado {
+  border-color: color-mix(in srgb, var(--warn) 48%, var(--line));
+  background: color-mix(in srgb, var(--warn) 7%, var(--surface));
+}
+
+.aviso-conquista {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  animation: conquistaPop 260ms var(--ease-out);
+}
+
+@keyframes conquistaPop {
+  from { opacity: 0; transform: translateY(-6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.aviso-top {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+
+.aviso-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.aviso-atrasado .aviso-icon { color: var(--warn); }
+.aviso-conquista .aviso-icon,
+.aviso-ok .aviso-icon { color: var(--accent); }
+.aviso-hoje .aviso-icon { color: var(--in); }
+
+.aviso-text {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.aviso-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.aviso-inline {
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-bottom: var(--sp-2);
+}
+
+.chart-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swl {
+  display: inline-block;
+  width: 16px;
+  height: 9px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.legend-mark {
+  display: inline-block;
+  width: 2px;
+  height: 12px;
+  background: var(--text);
+  border-radius: 1px;
+}
+
+.bar-flex {
+  display: flex;
+}
+
+.bar-seg {
+  display: block;
+  height: 100%;
+}
+
+.bar-seg:first-child {
+  border-radius: 999px 0 0 999px;
+}
+
+.bar-seg:last-child {
+  border-radius: 0 999px 999px 0;
+}
+
+.bar-seg:only-child {
+  border-radius: 999px;
+}
+
+.bar-prev {
+  background: repeating-linear-gradient(135deg, var(--c) 0 3px, transparent 3px 6px);
+  opacity: 0.72;
+}
+
+.expand-row {
+  border-top: 1px solid var(--line);
+}
+
+.expand-row:first-child {
+  border-top: 0;
+}
+
+.expand-btn {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: var(--sp-3) var(--sp-1);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .expand-btn:hover {
+    background: var(--surface2);
+  }
+}
+
+.expand-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.expand-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-weight: 600;
+  font-size: var(--text-sm);
+  flex-wrap: wrap;
+}
+
+.expand-vals {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.chev {
+  transition: transform 160ms var(--ease-out);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.expand-btn[aria-expanded="true"] .chev {
+  transform: rotate(180deg);
+}
+
+.expand-det {
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  font-size: var(--text-sm);
+}
+
+.expand-det-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
 /* Welcome screen (F1) */
 .app-shell[data-welcome="true"] .sidebar,
 .app-shell[data-welcome="true"] .topbar,

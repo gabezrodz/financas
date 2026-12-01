@@ -96,3 +96,34 @@ test('calcularVisaoAnual consolida 12 meses incluindo projeção de recorrentes'
   assert.equal(ano[11].mes, '2026-12');
   assert.equal(ano[11].saidas, 1500);
 });
+
+test('F10: calcularResumoMes expõe realizado/previsto/itensPrevistos por grupo e por forma de pagamento + excessoComPrevistos', () => {
+  const res = calcularResumoMes('2026-12', {
+    lancamentos: [
+      { id: 'e1', data: '2026-12-01', tipo: 'entrada', valor: 10000, status: 'realizado', categoria: 'Salário' },
+      { id: 's1', data: '2026-12-05', tipo: 'saida', valor: 800, descricao: 'Jantar', status: 'realizado', forma_pagamento: 'cartao', cartao_id: 'c1', grupo: 'Lazer', categoria: 'Restaurantes' },
+      { id: 's2', data: '2026-12-20', tipo: 'saida', valor: 350, descricao: 'Natal', status: 'previsto', forma_pagamento: 'cartao', cartao_id: 'c1', grupo: 'Lazer', categoria: 'Presentes' },
+      { id: 's3', data: '2026-12-10', tipo: 'saida', valor: 120, descricao: 'Gás', status: 'previsto', forma_pagamento: 'pix_dinheiro', cartao_id: '', grupo: 'Custo fixo', categoria: 'Gás' },
+    ],
+    recorrentes: [],
+    cartoes: [{ id: 'c1', nome: 'Nubank', cor: '#8A05BE', ativo: true }],
+    porcentagens: getDefaultPorcentagens(),
+  });
+
+  const lazer = res.porGrupo.find((g) => g.nome === 'Lazer');
+  assert.equal(lazer.realizado, 800);
+  assert.equal(lazer.previsto, 350);
+  assert.equal(lazer.excessoComPrevistos, 150);
+  assert.equal(lazer.itensPrevistos.length, 1);
+  assert.equal(lazer.itensPrevistos[0].descricao, 'Natal');
+
+  const nubank = res.porFormaPagamento.find((f) => f.key === 'c1');
+  assert.equal(nubank.realizado, 800);
+  assert.equal(nubank.previsto, 350);
+  assert.equal(nubank.itensPrevistos.length, 1);
+
+  const pix = res.porFormaPagamento.find((f) => f.key === 'pix_dinheiro');
+  assert.equal(pix.realizado, 0);
+  assert.equal(pix.previsto, 120);
+  assert.equal(pix.itensPrevistos.length, 1);
+});
