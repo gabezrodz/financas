@@ -154,11 +154,29 @@ export async function renderConfigView(root, ctx) {
       </section>
     `;
 
-    const pctAlertTitle = pctCheck.soma > 100
-      ? `Atenção: a soma passou de 100% (${pctCheck.soma}%)`
-      : `Atenção: a soma está abaixo de 100% (${pctCheck.soma}%)`;
+    const renderPctFeedbackHtml = (check) => {
+      if (check.valido) {
+        return `<p class="note">Tudo certo: a soma fecha em 100% da renda. Os alvos do dashboard usam esses valores.</p>`;
+      }
+      const title = check.soma > 100
+        ? `Atenção: a soma passou de 100% (${check.soma}%)`
+        : `Atenção: a soma está abaixo de 100% (${check.soma}%)`;
+      return `
+        <div class="alert late" role="alert">
+          <span class="ai">${icon('alert', 18)}</span>
+          <span class="at"><strong>${escapeHtml(title)}</strong><br><span class="small">${escapeHtml(check.erro)}</span></span>
+        </div>
+      `;
+    };
 
-    const totalPctStack = Math.max(100, pctCheck.soma || 100);
+    const renderPctStackHtml = (check) => {
+      const denom = Math.max(100, check.soma || 100);
+      return GRUPOS.map((g) => {
+        const val = Math.max(0, Number(localState.pcts[g.nome]) || 0);
+        return val > 0 ? `<span style="width:${((val / denom) * 100).toFixed(2)}%;background:${g.cor};"></span>` : '';
+      }).join('');
+    };
+
     const secPorcentagens = `
       <section class="panel">
         <div class="hrow">
@@ -166,7 +184,7 @@ export async function renderConfigView(root, ctx) {
             <h2>Porcentagem da renda por grupo</h2>
             <button type="button" class="info-hint" aria-label="Sobre as porcentagens-alvo" data-tooltip="${escapeHtml(PORCENTAGENS_HEADER_TOOLTIP)}">?</button>
           </div>
-          <span class="badge ${pctCheck.valido ? 'badge-ok' : 'badge-warn'} num">Total: ${pctCheck.soma}%</span>
+          <span id="pct-total-badge" class="badge ${pctCheck.valido ? 'badge-ok' : 'badge-warn'} num">Total: ${pctCheck.soma}%</span>
         </div>
 
         <div class="list">
@@ -177,33 +195,36 @@ export async function renderConfigView(root, ctx) {
                 <span style="font-weight:500;">${escapeHtml(g.nome)}</span>
                 <button type="button" class="info-hint" aria-label="Orientação para ${escapeHtml(g.nome)}" data-tooltip="${escapeHtml(GRUPO_TOOLTIPS[g.nome] || '')}">?</button>
               </div>
-              <div class="row" style="gap:8px;">
+              <div class="row" style="gap:6px;">
                 <button type="button" class="btn btn-sm btn-icon" data-pct-dec="${escapeHtml(g.nome)}" aria-label="Diminuir ${escapeHtml(g.nome)}">−</button>
-                <strong class="num" style="min-width:44px;text-align:center;">${localState.pcts[g.nome]}%</strong>
+                <span class="pct-input-wrap" title="Clique para digitar a porcentagem">
+                  <input
+                    type="number"
+                    inputmode="numeric"
+                    min="0"
+                    max="100"
+                    step="1"
+                    class="pct-input num"
+                    data-pct-input="${escapeHtml(g.nome)}"
+                    value="${localState.pcts[g.nome]}"
+                    aria-label="Porcentagem de ${escapeHtml(g.nome)}"
+                  >
+                  <span class="pct-suffix" aria-hidden="true">%</span>
+                </span>
                 <button type="button" class="btn btn-sm btn-icon" data-pct-inc="${escapeHtml(g.nome)}" aria-label="Aumentar ${escapeHtml(g.nome)}">+</button>
               </div>
             </div>
           `).join('')}
         </div>
 
-        <div class="stack" role="img" aria-label="Distribuição das porcentagens: soma ${pctCheck.soma}%">
-          ${GRUPOS.map((g) => {
-            const val = Math.max(0, Number(localState.pcts[g.nome]) || 0);
-            return val > 0 ? `<span style="width:${((val / totalPctStack) * 100).toFixed(2)}%;background:${g.cor};"></span>` : '';
-          }).join('')}
+        <div id="pct-stack" class="stack" role="img" aria-label="Distribuição das porcentagens: soma ${pctCheck.soma}%">
+          ${renderPctStackHtml(pctCheck)}
         </div>
 
-        ${pctCheck.valido ? `
-          <p class="note">Tudo certo: a soma fecha em 100% da renda. Os alvos do dashboard usam esses valores.</p>
-        ` : `
-          <div class="alert late" role="alert">
-            <span class="ai">${icon('alert', 18)}</span>
-            <span class="at"><strong>${escapeHtml(pctAlertTitle)}</strong><br><span class="small">${escapeHtml(pctCheck.erro)}</span></span>
-          </div>
-        `}
+        <div id="pct-feedback">${renderPctFeedbackHtml(pctCheck)}</div>
 
         <div class="row wrap" style="justify-content:space-between;">
-          ${!isDefaultPcts ? `<button type="button" id="btn-reset-pct" class="btn btn-sm">${icon('reset', 14)}Restaurar padrão</button>` : '<span></span>'}
+          <button type="button" id="btn-reset-pct" class="btn btn-sm" ${isDefaultPcts ? 'hidden' : ''}>${icon('reset', 14)}Restaurar padrão</button>
           <button type="button" id="btn-salvar-pct" class="btn btn-primary" ${pctCheck.valido ? '' : 'disabled'}>
             Salvar porcentagens
           </button>
@@ -537,24 +558,97 @@ export async function renderConfigView(root, ctx) {
       }
     });
 
+    const syncPctUI = (syncInputs = false) => {
+      const check = validatePorcentagens(localState.pcts);
+      const defs = getDefaultPorcentagens();
+      const isDef = GRUPOS.every((g) => Number(localState.pcts[g.nome]) === defs[g.nome]);
+
+      if (syncInputs) {
+        root.querySelectorAll('[data-pct-input]').forEach((inp) => {
+          inp.value = String(localState.pcts[inp.dataset.pctInput] ?? 0);
+        });
+      }
+
+      const badge = document.getElementById('pct-total-badge');
+      if (badge) {
+        badge.textContent = `Total: ${check.soma}%`;
+        badge.className = `badge ${check.valido ? 'badge-ok' : 'badge-warn'} num`;
+      }
+
+      const stack = document.getElementById('pct-stack');
+      if (stack) {
+        const denom = Math.max(100, check.soma || 100);
+        stack.setAttribute('aria-label', `Distribuição das porcentagens: soma ${check.soma}%`);
+        stack.innerHTML = GRUPOS.map((g) => {
+          const val = Math.max(0, Number(localState.pcts[g.nome]) || 0);
+          return val > 0 ? `<span style="width:${((val / denom) * 100).toFixed(2)}%;background:${g.cor};"></span>` : '';
+        }).join('');
+      }
+
+      const fb = document.getElementById('pct-feedback');
+      if (fb) {
+        if (check.valido) {
+          fb.innerHTML = `<p class="note">Tudo certo: a soma fecha em 100% da renda. Os alvos do dashboard usam esses valores.</p>`;
+        } else {
+          const title = check.soma > 100
+            ? `Atenção: a soma passou de 100% (${check.soma}%)`
+            : `Atenção: a soma está abaixo de 100% (${check.soma}%)`;
+          fb.innerHTML = `
+            <div class="alert late" role="alert">
+              <span class="ai">${icon('alert', 18)}</span>
+              <span class="at"><strong>${escapeHtml(title)}</strong><br><span class="small">${escapeHtml(check.erro)}</span></span>
+            </div>
+          `;
+        }
+      }
+
+      const saveBtn = document.getElementById('btn-salvar-pct');
+      if (saveBtn) saveBtn.disabled = !check.valido;
+
+      const resetBtn = document.getElementById('btn-reset-pct');
+      if (resetBtn) resetBtn.hidden = isDef;
+    };
+
     root.querySelectorAll('[data-pct-inc]').forEach((b) =>
       b.addEventListener('click', () => {
         const g = b.dataset.pctInc;
         localState.pcts[g] = Math.min(100, (Number(localState.pcts[g]) || 0) + 1);
-        draw();
+        syncPctUI(true);
       })
     );
     root.querySelectorAll('[data-pct-dec]').forEach((b) =>
       b.addEventListener('click', () => {
         const g = b.dataset.pctDec;
         localState.pcts[g] = Math.max(0, (Number(localState.pcts[g]) || 0) - 1);
-        draw();
+        syncPctUI(true);
       })
     );
+    root.querySelectorAll('[data-pct-input]').forEach((inp) => {
+      const g = inp.dataset.pctInput;
+      inp.addEventListener('focus', () => inp.select());
+      inp.addEventListener('input', () => {
+        const raw = inp.value.trim();
+        if (raw === '') {
+          localState.pcts[g] = 0;
+          syncPctUI(false);
+          return;
+        }
+        const parsed = parseInt(raw, 10);
+        if (!Number.isFinite(parsed)) return;
+        const clamped = Math.max(0, Math.min(100, parsed));
+        localState.pcts[g] = clamped;
+        if (parsed > 100 || parsed < 0) inp.value = String(clamped);
+        syncPctUI(false);
+      });
+      inp.addEventListener('blur', () => {
+        inp.value = String(localState.pcts[g] ?? 0);
+        syncPctUI(false);
+      });
+    });
     document.getElementById('btn-reset-pct')?.addEventListener('click', () => {
       localState.pcts = getDefaultPorcentagens();
       showToast('Porcentagens restauradas para o padrão (30/25/15/15/10/5%). Clique em Salvar para confirmar.');
-      draw();
+      syncPctUI(true);
     });
 
     document.getElementById('btn-salvar-pct')?.addEventListener('click', async () => {

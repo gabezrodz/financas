@@ -38,3 +38,11 @@ test('Motion: animações fluidas usam GPU (transform/opacity), disparam só na 
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
   assert.match(appSrc, /anim-bars/, 'app.js deve aplicar .anim-bars apenas na entrada de rota/mês');
 });
+
+test('Config: porcentagens por grupo permitem digitação direta além de − e +', () => {
+  const cfgSrc = fs.readFileSync(path.join(ROOT, 'js/features/config/config-view.js'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'css/app.css'), 'utf8');
+  assert.match(cfgSrc, /data-pct-input=/, 'Cada grupo deve ter input numérico direto');
+  assert.match(cfgSrc, /syncPctUI/, 'Digitar porcentagem deve atualizar soma/barra/alerta sem perder o foco');
+  assert.match(css, /\.pct-input-wrap\s*\{/);
+});
