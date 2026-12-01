@@ -139,7 +139,7 @@ export function calcularResumoMes(mes, { lancamentos = [], recorrentes = [], car
       id: 'pix_dinheiro',
       key: 'pix_dinheiro',
       nome: 'Pix e dinheiro',
-      cor: '#5F6B76',
+      cor: 'var(--pix)',
       realizado: roundMoney(pixRealizado),
       previsto: roundMoney(pixPrevisto),
       total: roundMoney(totalPixDinheiro),

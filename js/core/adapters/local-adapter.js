@@ -55,12 +55,12 @@ export function createEmptyState() {
 export function createDemoSeed() {
   const base = createEmptyState();
   base.Cartoes = [
-    { id: 'card-nubank', nome: 'Nubank', cor: '#8A05BE', dia_fechamento: 25, ativo: true },
-    { id: 'card-bradesco', nome: 'Bradesco', cor: '#C8102E', dia_fechamento: 10, ativo: true },
+    { id: 'card-nubank', nome: 'Nubank', cor: '#820AD1', dia_fechamento: 25, ativo: true },
+    { id: 'card-bradesco', nome: 'Bradesco', cor: '#CC092F', dia_fechamento: 10, ativo: true },
   ];
   const saidaCats = [
     ['Custo fixo', ['Aluguel', 'Mercado', 'Internet', 'Luz', 'Água', 'Saúde']],
-    ['Liberdade financeira', ['Tesouro Direto', 'Ações', 'Reserva']],
+    ['Liberdade financeira', ['Renda fixa', 'Tesouro Direto', 'Renda variável']],
     ['Metas', ['Viagem', 'Carro']],
     ['Conforto', ['Uber', 'Parcelas']],
     ['Lazer', ['iFood', 'Restaurantes', 'Cafés', 'Presentes']],

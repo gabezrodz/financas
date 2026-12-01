@@ -1,70 +1,168 @@
+/* =========================================================
+   DESIGN SYSTEM v3 — tokens
+   Paleta de dados validada (daltonismo ΔE >= 8, diferença visível >= 15,
+   contraste >= 3:1) separadamente no tema claro (#FFFFFF) e escuro (#161B1F).
+   ========================================================= */
 :root {
-  /* Superfícies e texto — tema claro (tokens exatos do protótipo) */
-  --bg: #F4F5F2;
+  /* Superfícies e tinta */
+  --page: #EDF0EC;
   --surface: #FFFFFF;
-  --surface2: #ECEEEA;
-  --line: #DFE2DD;
-  --text: #15181A;
-  --muted: #575E66;
+  --sunken: #F3F5F2;
+  --line: #DCE1DB;
+  --line-strong: #C2C9C1;
+  --ink: #15191C;
+  --ink-2: #55606A;
 
-  /* Semântica financeira */
-  --in: #1D4ED8;
-  --out: #B03F0C;
-  --accent: #0F6B5F;
-  --accent-text: #FFFFFF;
-  --warn: #B03F0C;
+  /* Marca e semântica */
+  --accent: #0E6655;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #E1EFEA;
+  --pos: #1B7A4B;
+  --neg: #B14A1B;
+  --info: #2F6FD0;
+  --cel: #6A4CE2;
 
-  /* Cores fixas dos 6 grupos imutáveis */
-  --grupo-custo-fixo: #3B6FE0;
-  --grupo-liberdade: #14A090;
-  --grupo-metas: #8B5CF6;
-  --grupo-conforto: #D9922B;
-  --grupo-lazer: #E0559A;
-  --grupo-conhecimento: #7C8A99;
+  /* Séries (grupos, investimentos, meios de pagamento) */
+  --s-blue: #2F6FD0;
+  --s-teal: #0E9E85;
+  --s-violet: #6A4CE2;
+  --s-amber: #C98500;
+  --s-magenta: #D9578F;
+  --s-green: #3A8F2E;
+  --pix: #0A8EA0;
+  --card: #6A4CE2;
+  --meta: #B9C0C6;
+  --mark: #15191C;
+  --tip-bg: #15191C;
+  --tip-ink: #F2F4F1;
+  --overlay: rgba(12, 16, 18, 0.45);
 
-  /* Tipografia de sistema Apple/iOS (F7 — mobile e desktop) */
-  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, 'Segoe UI', sans-serif;
+  /* Tipografia */
+  --font-ui: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-num: 'Space Grotesk', Inter, system-ui, sans-serif;
+  --fs-11: 11px;
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-14: 14px;
+  --fs-16: 16px;
+  --fs-18: 18px;
+  --fs-22: 22px;
+  --fs-28: 28px;
+  --fs-36: 36px;
 
-  /* Escala fixa de espaçamentos (F2: 4, 8, 12, 16, 24, 32 px) */
+  /* Espaço, raio, sombra e toque */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
   --sp-4: 16px;
-  --sp-5: 24px;
-  --sp-6: 32px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 16px;
+  --r-full: 999px;
+  --sh-pop: 0 12px 32px rgba(0, 0, 0, 0.18);
+  --touch: 44px;
 
-  /* Raios concêntricos Apple, curvas e acessibilidade */
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --touch-min: 44px;
-  --sidebar-width: 248px;
-  --bottom-nav-height: 64px;
+  /* Curvas e layout */
+  --sidebar-width: 236px;
+  --bottom-nav-height: 70px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
-  /* Escala tipográfica legível (impeccable/typeset) */
-  --text-xs: 13px;
-  --text-sm: 14px;
-  --text-base: 15.5px;
-  --text-md: 17px;
-  --text-lg: 21px;
-  --text-kpi: 26px;
+  /* Aliases semânticos compatíveis com módulos existentes */
+  --bg: var(--page);
+  --surface2: var(--sunken);
+  --text: var(--ink);
+  --muted: var(--ink-2);
+  --in: var(--pos);
+  --out: var(--ink);
+  --warn: var(--neg);
+  --accent-text: var(--accent-ink);
+  --grupo-custo-fixo: var(--s-blue);
+  --grupo-liberdade: var(--s-teal);
+  --grupo-metas: var(--s-violet);
+  --grupo-conforto: var(--s-amber);
+  --grupo-lazer: var(--s-magenta);
+  --grupo-conhecimento: var(--s-green);
+  --font-sans: var(--font-ui);
+  --font-display: var(--font-num);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --touch-min: var(--touch);
+  --text-xs: var(--fs-12);
+  --text-sm: var(--fs-13);
+  --text-base: var(--fs-14);
+  --text-md: var(--fs-16);
+  --text-lg: var(--fs-22);
+  --text-kpi: var(--fs-28);
+
+  color-scheme: light;
 }
 
-[data-theme="dark"] {
-  --bg: #0F1214;
-  --surface: #171B1E;
-  --surface2: #232A2E;
-  --line: #2C3337;
-  --text: #E9ECEE;
-  --muted: #A8B0B8;
-  --in: #8FB0FF;
-  --out: #F2925F;
-  --accent: #4FC2B0;
-  --accent-text: #0F1214;
-  --warn: #F2925F;
-  letter-spacing: 0.005em;
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #0B0E10;
+    --surface: #161B1F;
+    --sunken: #1F262B;
+    --line: #2C353C;
+    --line-strong: #3F4A53;
+    --ink: #ECEFF1;
+    --ink-2: #A3ADB6;
+    --accent: #4CC3AE;
+    --accent-ink: #06231D;
+    --accent-soft: #12352F;
+    --pos: #5CC98A;
+    --neg: #F08A55;
+    --info: #7FAEF2;
+    --cel: #A898F2;
+    --s-blue: #4A8DEB;
+    --s-teal: #1FA88D;
+    --s-violet: #9887EF;
+    --s-amber: #C9921E;
+    --s-magenta: #E26A9C;
+    --s-green: #4FAE45;
+    --pix: #1FA3B5;
+    --card: #9887EF;
+    --meta: #4A545D;
+    --mark: #ECEFF1;
+    --tip-bg: #ECEFF1;
+    --tip-ink: #0B0E10;
+    --overlay: rgba(0, 0, 0, 0.62);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --page: #0B0E10;
+  --surface: #161B1F;
+  --sunken: #1F262B;
+  --line: #2C353C;
+  --line-strong: #3F4A53;
+  --ink: #ECEFF1;
+  --ink-2: #A3ADB6;
+  --accent: #4CC3AE;
+  --accent-ink: #06231D;
+  --accent-soft: #12352F;
+  --pos: #5CC98A;
+  --neg: #F08A55;
+  --info: #7FAEF2;
+  --cel: #A898F2;
+  --s-blue: #4A8DEB;
+  --s-teal: #1FA88D;
+  --s-violet: #9887EF;
+  --s-amber: #C9921E;
+  --s-magenta: #E26A9C;
+  --s-green: #4FAE45;
+  --pix: #1FA3B5;
+  --card: #9887EF;
+  --meta: #4A545D;
+  --mark: #ECEFF1;
+  --tip-bg: #ECEFF1;
+  --tip-ink: #0B0E10;
+  --overlay: rgba(0, 0, 0, 0.62);
+  color-scheme: dark;
 }
 
 *, *::before, *::after {
@@ -72,6 +170,8 @@
 }
 
 html {
+  margin: 0;
+  background: var(--page);
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
@@ -79,15 +179,32 @@ html {
 body {
   margin: 0;
   min-height: 100dvh;
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: var(--text-base);
-  line-height: 1.5;
+  background: var(--page);
+  color: var(--ink);
+  font: var(--fs-14)/1.45 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
   overscroll-behavior-y: contain;
 }
 
+h1, h2, h3 {
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .num {
-  font-family: var(--font-display);
+  font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
+}
+
+.big-num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }

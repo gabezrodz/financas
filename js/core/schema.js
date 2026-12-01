@@ -78,12 +78,12 @@ export const RESERVA_NOME = 'Reserva de emergência';
 export const RESERVA_PADRAO = Object.freeze({ minimo: 5000, ideal: 10000 });
 
 export const GRUPOS = Object.freeze([
-  Object.freeze({ nome: 'Custo fixo', porcentagemInicial: 30, cor: '#3B6FE0' }),
-  Object.freeze({ nome: 'Liberdade financeira', porcentagemInicial: 25, cor: '#14A090' }),
-  Object.freeze({ nome: 'Metas', porcentagemInicial: 15, cor: '#8B5CF6' }),
-  Object.freeze({ nome: 'Conforto', porcentagemInicial: 15, cor: '#D9922B' }),
-  Object.freeze({ nome: 'Lazer', porcentagemInicial: 10, cor: '#E0559A' }),
-  Object.freeze({ nome: 'Conhecimento', porcentagemInicial: 5, cor: '#7C8A99' }),
+  Object.freeze({ nome: 'Custo fixo', porcentagemInicial: 30, cor: 'var(--s-blue)' }),
+  Object.freeze({ nome: 'Liberdade financeira', porcentagemInicial: 25, cor: 'var(--s-teal)' }),
+  Object.freeze({ nome: 'Metas', porcentagemInicial: 15, cor: 'var(--s-violet)' }),
+  Object.freeze({ nome: 'Conforto', porcentagemInicial: 15, cor: 'var(--s-amber)' }),
+  Object.freeze({ nome: 'Lazer', porcentagemInicial: 10, cor: 'var(--s-magenta)' }),
+  Object.freeze({ nome: 'Conhecimento', porcentagemInicial: 5, cor: 'var(--s-green)' }),
 ]);
 
 export const GRUPO_NOMES = Object.freeze(GRUPOS.map((g) => g.nome));
@@ -96,13 +96,14 @@ export const SUBCATEGORIAS_ENTRADA_INICIAIS = Object.freeze([
 ]);
 
 export const CORES_CARTOES_SUGERIDAS = Object.freeze([
-  Object.freeze({ nome: 'Roxo', hex: '#8A05BE' }),
-  Object.freeze({ nome: 'Vermelho', hex: '#C8102E' }),
-  Object.freeze({ nome: 'Laranja', hex: '#FF7A00' }),
-  Object.freeze({ nome: 'Azul', hex: '#1D4ED8' }),
-  Object.freeze({ nome: 'Verde', hex: '#0F7B3F' }),
-  Object.freeze({ nome: 'Grafite', hex: '#2F3437' }),
-  Object.freeze({ nome: 'Dourado', hex: '#B5850B' }),
+  Object.freeze({ nome: 'Roxo', hex: '#820AD1' }),
+  Object.freeze({ nome: 'Vermelho', hex: '#CC092F' }),
+  Object.freeze({ nome: 'Laranja', hex: '#EC7000' }),
+  Object.freeze({ nome: 'Azul', hex: '#1F4FD8' }),
+  Object.freeze({ nome: 'Verde', hex: '#0B7A3E' }),
+  Object.freeze({ nome: 'Grafite', hex: '#2B3036' }),
+  Object.freeze({ nome: 'Dourado', hex: '#A97B10' }),
+  Object.freeze({ nome: 'Rosa', hex: '#C2366E' }),
 ]);
 
 export function getDefaultPorcentagens() {

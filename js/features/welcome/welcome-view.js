@@ -20,6 +20,7 @@ export function discardTestModeStorage({ localAdapter, storage = globalThis.loca
   storage?.removeItem?.('financas_app_local_db_v1');
   storage?.removeItem?.('financas_app_cache_local_v1');
   storage?.removeItem?.('financas_app_cache_v1');
+  storage?.removeItem?.('financas_lote_draft_local_v1');
 }
 
 const GOOGLE_G_SVG = `

@@ -1,9 +1,51 @@
 import { GRUPOS } from '../../core/schema.js';
 import { confirmarPrevisto, filterLancamentos, getCategoriasParaFiltro, roundMoney } from './lancamentos-domain.js';
+import { renderLoteView } from './lote-view.js';
+import { loadLoteDraft } from './lote-storage.js';
+import { icon } from '../../shared/icons.js';
 import { escapeHtml, formatBRL, formatBRLInput, formatDataBR } from '../../shared/format.js';
 
 export async function renderLancamentosView(root, ctx) {
-  const { data, mes, navigate, render, showToast, onAuthExpired } = ctx;
+  const { data, mes, params, navigate, render, showToast, onAuthExpired } = ctx;
+  const aba = params?.get('aba') === 'lote' ? 'lote' : 'extrato';
+  const mode = data.getMode?.() || 'local';
+  const hasSavedDraft = Boolean(
+    (ctx.state.loteUI?.etapa === 2 && ctx.state.loteUI?.linhas?.length > 0)
+    || loadLoteDraft({ mode })?.etapa === 2
+  );
+
+  const tabBar = `
+    <div class="row wrap" style="justify-content:space-between;gap:12px;">
+      <div class="seg" role="tablist" aria-label="Modo de lançamentos">
+        <button type="button" role="tab" class="seg-btn ${aba === 'extrato' ? 'active' : ''}" aria-selected="${aba === 'extrato'}" data-lanc-aba="extrato">
+          ${icon('list', 15)}Extrato
+        </button>
+        <button type="button" role="tab" class="seg-btn ${aba === 'lote' ? 'active' : ''}" aria-selected="${aba === 'lote'}" data-lanc-aba="lote">
+          ${icon('rows', 15)}Vários lançamentos${hasSavedDraft ? ' •' : ''}
+        </button>
+      </div>
+      <div class="mobile-subnav" style="padding-bottom:0;">
+        <button type="button" class="chip" data-sub="recorrentes">Recorrentes</button>
+        <button type="button" class="chip" data-sub="orcamento">Orçamento</button>
+      </div>
+    </div>
+  `;
+
+  if (aba === 'lote') {
+    root.innerHTML = `${tabBar}<div id="lanc-lote-root" class="stk"></div>`;
+    root.querySelectorAll('[data-lanc-aba]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const dest = b.dataset.lancAba;
+        navigate('lancamentos', dest === 'lote' ? 'aba=lote' : '');
+      })
+    );
+    root.querySelectorAll('[data-sub]').forEach((b) =>
+      b.addEventListener('click', () => navigate(b.dataset.sub))
+    );
+    await renderLoteView(document.getElementById('lanc-lote-root'), { ...ctx, embedded: true });
+    return;
+  }
+
   const snap = await data.getAllSnapshot();
   const cartaoById = new Map(snap.Cartoes.map((c) => [c.id, c]));
 
@@ -64,23 +106,22 @@ export async function renderLancamentosView(root, ctx) {
   }
 
   root.innerHTML = `
-    <div class="mobile-subnav">
-      <button type="button" class="chip active" data-sub="lancamentos">Lançamentos</button>
-      <button type="button" class="chip" data-sub="recorrentes">Recorrentes</button>
-      <button type="button" class="chip" data-sub="orcamento">Orçamento</button>
-    </div>
+    ${tabBar}
 
-    <section class="card" style="display:flex;flex-direction:column;gap:12px;">
-      <div class="card-header" style="margin-bottom:0;">
+    <section class="panel">
+      <div class="hrow">
         <h2 class="card-title">Filtros e resumo do mês</h2>
-        <button type="button" class="btn btn-sm" id="btn-gerenciar-cats" data-tooltip="Criar, renomear ou desativar categorias de saída e subcategorias de entrada em Configurações">
-          ⚙ Gerenciar categorias
-        </button>
+        <div class="row wrap">
+          <button type="button" class="btn btn-sm" id="btn-gerenciar-cats" data-tooltip="Criar, renomear ou desativar categorias de saída e subcategorias de entrada em Configurações">
+            ${icon('gear', 15)}Gerenciar categorias
+          </button>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-lanc-novo">${icon('plus', 15)}Novo</button>
+        </div>
       </div>
 
       <div class="grid-2" style="gap:10px;">
         <input id="f-busca" type="search" placeholder="Buscar por descrição ou categoria..." value="${escapeHtml(filtros.busca)}" enterkeyhint="search">
-        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;">
           <select id="f-tipo" aria-label="Filtrar por tipo">
             <option value="">Todos tipos</option>
             <option value="entrada" ${filtros.tipo === 'entrada' ? 'selected' : ''}>Entradas</option>
@@ -110,13 +151,13 @@ export async function renderLancamentosView(root, ctx) {
         <select id="f-cartao" aria-label="Filtrar por cartão">
           ${renderCartaoOptions()}
         </select>
-        <button type="button" class="btn btn-sm" id="f-limpar" data-tooltip="Resetar todos os filtros e a busca">Limpar filtros</button>
+        <button type="button" class="btn btn-sm" id="f-limpar" data-tooltip="Resetar todos os filtros e a busca">${icon('reset', 14)}Limpar filtros</button>
       </div>
 
       <div id="lanc-summary" class="summary-strip"></div>
     </section>
 
-    <section id="lanc-results" class="card"></section>
+    <section id="lanc-results" class="panel"></section>
   `;
 
   function updateResults() {
@@ -143,7 +184,10 @@ export async function renderLancamentosView(root, ctx) {
         <div class="empty-state">
           <strong>Nenhum lançamento encontrado neste mês</strong>
           <p class="muted" style="margin:0;">Ajuste os filtros ou registre um novo lançamento.</p>
-          <button type="button" class="btn btn-primary" id="btn-empty-novo">+ Novo lançamento</button>
+          <div class="row wrap" style="justify-content:center;">
+            <button type="button" class="btn btn-primary" id="btn-empty-novo">${icon('plus', 15)}Novo lançamento</button>
+            <button type="button" class="btn" id="btn-empty-lote">${icon('rows', 15)}Vários lançamentos</button>
+          </div>
         </div>
       `
       : `
@@ -165,7 +209,7 @@ export async function renderLancamentosView(root, ctx) {
                     <div class="row-title">
                       ${escapeHtml(l.descricao || l.categoria || 'Sem descrição')}
                       ${l.parcela ? `<span class="badge">${escapeHtml(l.parcela)}</span>` : ''}
-                      ${l.status === 'previsto' ? `<span class="badge badge-warn" data-tooltip="Ainda previsto — clique em Confirmar para efetivar com o valor real">Previsto</span>` : ''}
+                      ${l.status === 'previsto' ? `<span class="st" data-tooltip="Ainda previsto — clique em Confirmar para efetivar com o valor real">${icon('clock', 12)}previsto</span>` : ''}
                     </div>
                     <div class="row-sub">
                       <span class="num">${formatDataBR(l.data)}</span>
@@ -177,15 +221,15 @@ export async function renderLancamentosView(root, ctx) {
                     <strong class="num row-amount ${l.tipo === 'entrada' ? 'val-in' : 'val-out'}">
                       ${l.tipo === 'entrada' ? '+' : '−'} ${formatBRL(l.valor)}
                     </strong>
-                    <div style="display:flex;gap:6px;">
+                    <div class="row" style="gap:6px;">
                       ${l.status === 'previsto' ? `<button type="button" class="btn btn-primary btn-sm" data-open-confirm="${escapeHtml(l.id)}" data-tooltip="Efetivar lançamento previsto ajustando o valor real se necessário">Confirmar</button>` : ''}
                       <button type="button" class="btn btn-sm" data-edit="${escapeHtml(l.id)}" data-tooltip="Editar dados deste lançamento">Editar</button>
-                      <button type="button" class="btn btn-danger btn-sm" data-del="${escapeHtml(l.id)}" aria-label="Excluir lançamento" data-tooltip="Excluir este lançamento">✕</button>
+                      <button type="button" class="btn btn-danger btn-sm btn-icon" data-del="${escapeHtml(l.id)}" aria-label="Excluir lançamento" data-tooltip="Excluir este lançamento">${icon('trash', 14)}</button>
                     </div>
                   </div>
                 </div>
                 ${isConfirming ? `
-                  <form class="confirm-inline" data-confirm-form="${escapeHtml(l.id)}" style="display:flex;gap:8px;align-items:center;background:var(--surface2);padding:10px;border-radius:var(--radius-sm);flex-wrap:wrap;">
+                  <form class="confirm-inline" data-confirm-form="${escapeHtml(l.id)}" style="display:flex;gap:8px;align-items:center;background:var(--sunken);padding:10px;border-radius:var(--r-sm);flex-wrap:wrap;">
                     <label class="field-label" style="white-space:nowrap;">Valor real (R$)</label>
                     <input type="text" inputmode="decimal" name="valorReal" value="${escapeHtml(formatBRLInput(l.valor))}" required style="flex:1;min-width:120px;">
                     <button type="submit" class="btn btn-primary btn-sm">Efetivar</button>
@@ -203,6 +247,7 @@ export async function renderLancamentosView(root, ctx) {
 
   function bindResultEvents() {
     document.getElementById('btn-empty-novo')?.addEventListener('click', () => navigate('novo'));
+    document.getElementById('btn-empty-lote')?.addEventListener('click', () => navigate('lancamentos', 'aba=lote'));
     root.querySelectorAll('[data-edit]').forEach((b) =>
       b.addEventListener('click', () => navigate('novo', `edit=${encodeURIComponent(b.dataset.edit)}`))
     );
@@ -251,10 +296,18 @@ export async function renderLancamentosView(root, ctx) {
     );
   }
 
+  root.querySelectorAll('[data-lanc-aba]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const dest = b.dataset.lancAba;
+      navigate('lancamentos', dest === 'lote' ? 'aba=lote' : '');
+    })
+  );
   root.querySelectorAll('[data-sub]').forEach((b) =>
     b.addEventListener('click', () => navigate(b.dataset.sub))
   );
   document.getElementById('btn-gerenciar-cats')?.addEventListener('click', () => navigate('config', 'aba=categorias'));
+  document.getElementById('btn-lanc-novo')?.addEventListener('click', () => navigate('novo'));
+
   function syncCatDropdown() {
     const catSel = document.getElementById('f-cat');
     if (catSel) catSel.innerHTML = renderCategoriaOptions();

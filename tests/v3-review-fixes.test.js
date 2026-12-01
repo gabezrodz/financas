@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { renderDonut } from '../js/shared/charts.js';
+import { loadLoteDraft, getLoteDraftKey } from '../js/features/lancamentos/lote-storage.js';
+import { discardTestModeStorage } from '../js/features/welcome/welcome-view.js';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+
+test('v3 Review Critical #1: lote-view passa camposReplicados para editarCampoLinha', () => {
+  const loteSrc = fs.readFileSync(path.join(ROOT, 'js/features/lancamentos/lote-view.js'), 'utf8');
+  assert.match(
+    loteSrc,
+    /editarCampoLinha\(\s*ui\.linhas\[idx\],\s*field,\s*el\.value,\s*ui\.preencher\s*\?\s*ui\.campos\s*:\s*new Set\(\)\s*\)/,
+    'editarCampoLinha deve receber camposReplicados para gravar overrides manuais'
+  );
+});
+
+test('v3 Review Important #2 e #6: CSS mobile .cat-row .stack e .bar > span:not(.mark)', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'css/app.css'), 'utf8');
+  assert.match(css, /\.cat-row\s+\.stack\b/, '.cat-row deve estilizar .stack no mobile e desktop');
+  assert.match(css, /\.bar\s*>\s*span:not\(\.mark\)/, '.bar > span não pode sobrescrever .mark');
+  assert.doesNotMatch(css, /\.donut-slice\s*\{[^}]*outline:\s*none/, '.donut-slice não deve remover o indicador de foco do teclado');
+});
+
+test('v3 Review Important #3: data-service não retorna null em fallback concorrente e app.js usa guarda de render', () => {
+  const dsSrc = fs.readFileSync(path.join(ROOT, 'js/core/data-service.js'), 'utf8');
+  assert.match(dsSrc, /return state \|\| \{ \.\.\.createEmptyState\(\), \.\.\.cached\.snapshot \}/);
+
+  const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+  assert.match(appSrc, /renderGeneration/, 'render() deve descartar resultados de renders obsoletos');
+});
+
+test('v3 Review Important #4: alterar #lote-qtd-input não dispara draw() em change', () => {
+  const loteSrc = fs.readFileSync(path.join(ROOT, 'js/features/lancamentos/lote-view.js'), 'utf8');
+  assert.doesNotMatch(loteSrc, /getElementById\('lote-qtd-input'\)\?\.addEventListener\('change'[\s\S]{0,160}draw\(\)/);
+});
+
+test('v3 Review Minors #7, #8, #9 e #11: donut 0% não esmaece fatias, lote-storage sanitiza, reserva sem stepMismatch e manifest v3', () => {
+  const html = renderDonut({
+    donutId: 'aloc',
+    selectedKey: 'lib',
+    parts: [
+      { id: 'res', nome: 'Reserva', valor: 5000, pct: 100, cor: 'var(--s-amber)' },
+      { id: 'lib', nome: 'Liberdade', valor: 0, pct: 0, cor: 'var(--s-teal)' },
+    ],
+    centerLabel: 'Liberdade',
+    centerValue: 'R$ 0',
+    ariaLabel: 'Alocação',
+  });
+  assert.doesNotMatch(html, /class="donut-slice dimmed"/, 'Fatia única de 100% não deve ficar esmaecida se selectedKey tiver 0%');
+
+  const map = new Map();
+  const storage = {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+  };
+  storage.setItem(getLoteDraftKey('local'), JSON.stringify({
+    etapa: 2,
+    qtd: 99,
+    modelo: ['invalido'],
+    linhas: [null, 'bad', ...Array.from({ length: 60 }, (_, i) => ({ descricao: `L${i}` }))],
+  }));
+  const loaded = loadLoteDraft({ mode: 'local', storage });
+  assert.equal(loaded.modelo, null);
+  assert.equal(loaded.linhas.length, 50);
+
+  discardTestModeStorage({ localAdapter: { clear() {} }, storage });
+  assert.equal(storage.getItem(getLoteDraftKey('local')), null, 'discardTestModeStorage deve limpar rascunho de lote local');
+
+  const cfgSrc = fs.readFileSync(path.join(ROOT, 'js/features/config/config-view.js'), 'utf8');
+  assert.doesNotMatch(cfgSrc, /min="1"\s+step="100"/, 'Inputs da faixa da reserva não devem gerar stepMismatch');
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  assert.equal(manifest.theme_color, '#0E6655');
+  assert.equal(manifest.background_color, '#EDF0EC');
+});

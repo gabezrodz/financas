@@ -1,6 +1,7 @@
 import { GRUPOS } from '../../core/schema.js';
 import { parseValorBRL } from './lancamentos-domain.js';
 import { calcularResumoMes } from '../dashboard/dashboard-domain.js';
+import { icon } from '../../shared/icons.js';
 import { escapeHtml, formatBRL, formatBRLInput, formatBRLShort, todayISO } from '../../shared/format.js';
 
 export async function renderNovoLancamentoView(root, ctx) {
@@ -162,25 +163,27 @@ export async function renderNovoLancamentoView(root, ctx) {
 
     root.innerHTML = `
       <div class="grid-form">
-        <form id="form-lancamento" class="card" style="display:flex;flex-direction:column;gap:14px;">
-          <div class="card-header" style="margin-bottom:0;">
-            <h2 class="card-title">${editItem ? 'Editar lançamento' : 'Novo lançamento'}</h2>
-            ${editItem ? `<button type="button" class="btn btn-sm" id="btn-cancel-edit">Cancelar</button>` : ''}
+        <form id="form-lancamento" class="panel" style="gap:14px;">
+          <div class="hrow">
+            <h2>${editItem ? 'Editar lançamento' : 'Novo lançamento'}</h2>
+            ${editItem
+              ? `<button type="button" class="btn btn-sm" id="btn-cancel-edit">Cancelar</button>`
+              : `<button type="button" class="btn btn-sm btn-ghost" id="btn-reset-novo" data-tooltip="Limpar todos os campos do formulário">${icon('reset', 14)}Limpar</button>`}
           </div>
 
           <div class="grid-2" style="gap:10px;">
             <div class="field">
               <span class="field-label">Tipo</span>
-              <div class="seg">
-                <button type="button" class="seg-btn ${isSaida ? 'active' : ''}" data-tipo="saida">Saída</button>
-                <button type="button" class="seg-btn ${!isSaida ? 'active' : ''}" data-tipo="entrada">Entrada</button>
+              <div class="seg full">
+                <button type="button" class="seg-btn ${isSaida ? 'active' : ''}" aria-pressed="${isSaida}" data-tipo="saida">Saída</button>
+                <button type="button" class="seg-btn ${!isSaida ? 'active' : ''}" aria-pressed="${!isSaida}" data-tipo="entrada">Entrada</button>
               </div>
             </div>
             <div class="field">
               <span class="field-label">Status</span>
-              <div class="seg">
-                <button type="button" class="seg-btn ${form.status === 'realizado' ? 'active' : ''}" data-status="realizado">Realizado</button>
-                <button type="button" class="seg-btn ${form.status === 'previsto' ? 'active' : ''}" data-status="previsto">Previsto</button>
+              <div class="seg full">
+                <button type="button" class="seg-btn ${form.status === 'realizado' ? 'active' : ''}" aria-pressed="${form.status === 'realizado'}" data-status="realizado">Realizado</button>
+                <button type="button" class="seg-btn ${form.status === 'previsto' ? 'active' : ''}" aria-pressed="${form.status === 'previsto'}" data-status="previsto">Previsto</button>
               </div>
             </div>
           </div>
@@ -188,11 +191,14 @@ export async function renderNovoLancamentoView(root, ctx) {
           <div class="grid-2" style="gap:10px;">
             <div class="field">
               <label class="field-label" for="nl-valor">${form.repetir && form.modalidade === 'temporaria' ? 'Valor da parcela (R$)' : 'Valor (R$)'}</label>
-              <input id="nl-valor" class="num" type="text" inputmode="decimal" placeholder="0,00" value="${escapeHtml(form.valor)}" style="font-size:22px;font-weight:700;color:${isSaida ? 'var(--out)' : 'var(--in)'};" required>
+              <div class="big-input" style="color:${isSaida ? 'var(--ink)' : 'var(--pos)'};">
+                <span>R$</span>
+                <input id="nl-valor" class="num" type="text" inputmode="decimal" placeholder="0,00" value="${escapeHtml(form.valor)}" required>
+              </div>
             </div>
             <div class="field">
               <label class="field-label" for="nl-data">Data ${isSaida && form.forma_pagamento === 'cartao' ? '(data da compra)' : ''}</label>
-              <input id="nl-data" type="date" value="${escapeHtml(form.data)}" required>
+              <input id="nl-data" type="date" value="${escapeHtml(form.data)}" required style="height:56px;">
             </div>
           </div>
 
@@ -240,10 +246,10 @@ export async function renderNovoLancamentoView(root, ctx) {
           <div class="field">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
               <span class="field-label">${isSaida ? 'Categoria' : 'Subcategoria de entrada'}</span>
-              <button type="button" class="btn btn-sm" id="go-cfg-cats-always" data-tooltip="Criar, renomear ou desativar categorias em Configurações">⚙ Gerenciar</button>
+              <button type="button" class="btn btn-sm" id="go-cfg-cats-always" data-tooltip="Criar, renomear ou desativar categorias em Configurações">${icon('gear', 14)}Gerenciar</button>
             </div>
             ${catList.length === 0
-              ? `<div class="muted">Nenhuma categoria cadastrada neste grupo. Clique em "⚙ Gerenciar" acima para criar.</div>`
+              ? `<div class="muted">Nenhuma categoria cadastrada neste grupo. Clique em "Gerenciar" acima para criar.</div>`
               : `<div class="chips">
                   ${catList.map((c) => `
                     <button type="button" class="chip ${form.categoria === c.nome ? 'active' : ''}" data-cat="${escapeHtml(c.nome)}">${escapeHtml(c.nome)}${c.ativa ? '' : ' (desativada)'}</button>
@@ -336,6 +342,27 @@ export async function renderNovoLancamentoView(root, ctx) {
     document.getElementById('go-cfg-cards')?.addEventListener('click', () => navigate('config', 'aba=cartoes'));
     document.getElementById('go-cfg-cats-always')?.addEventListener('click', () => navigate('config', form.tipo === 'entrada' ? 'aba=entradas' : 'aba=categorias'));
     document.getElementById('btn-cancel-edit')?.addEventListener('click', () => navigate('lancamentos'));
+    document.getElementById('btn-reset-novo')?.addEventListener('click', () => {
+      Object.assign(form, {
+        tipo: 'saida',
+        status: 'realizado',
+        valor: '',
+        data: todayISO(),
+        descricao: '',
+        forma_pagamento: cartoesDisponiveis.length > 0 ? 'cartao' : 'pix_dinheiro',
+        cartao_id: cartoesDisponiveis[0]?.id || '',
+        grupo: GRUPOS[0].nome,
+        categoria: '',
+        conta_id: '',
+        repetir: false,
+        modalidade: 'temporaria',
+        total_parcelas: '10',
+        valor_variavel: false,
+        createdRecId: '',
+      });
+      showToast('Formulário limpo.');
+      draw();
+    });
 
     document.getElementById('form-lancamento')?.addEventListener('submit', async (e) => {
       e.preventDefault();

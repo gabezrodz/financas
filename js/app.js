@@ -3,6 +3,8 @@ import { createDataService } from './core/data-service.js';
 import { createLocalAdapter } from './core/adapters/local-adapter.js';
 import { createGoogleAuth, AuthExpiredError } from './core/auth.js';
 import { createGoogleSheetsAdapter } from './core/adapters/sheets-adapter.js';
+import { reconnectGoogleSession } from './core/reconnect.js';
+import { clearLoteDraft } from './features/lancamentos/lote-storage.js';
 import { renderNavigation } from './shared/nav.js';
 import { initTooltips } from './shared/tooltip.js';
 import { createPwaInstaller, openInstallGuideModal } from './shared/pwa-install.js';
@@ -17,7 +19,7 @@ import {
 
 const THEME_KEY = 'financas_app_theme_v1';
 const MODE_KEY = 'financas_app_mode_v1';
-const VALID_ROUTES = new Set(['dashboard', 'graficos', 'novo', 'lote', 'lancamentos', 'recorrentes', 'orcamento', 'liberdade', 'patrimonio', 'config']);
+const VALID_ROUTES = new Set(['dashboard', 'graficos', 'novo', 'lote', 'lancamentos', 'recorrentes', 'orcamento', 'liberdade', 'patrimonio', 'config', 'design']);
 
 const state = {
   route: 'dashboard',
@@ -76,17 +78,33 @@ function selectAdapter() {
 }
 
 selectAdapter();
+let reconnecting = false;
+let renderGeneration = 0;
+let lastSignedIn = auth.getState().signedIn;
+
 auth.onStateChange((st) => {
+  const wasSignedIn = lastSignedIn;
+  lastSignedIn = Boolean(st.signedIn);
+  if (reconnecting) return;
   if (st.signedIn) {
+    // Renovação silenciosa de token com usuário já logado não deve interromper escrita/render em andamento
+    if (wasSignedIn) return;
     const wasSheets = localStorage.getItem(MODE_KEY) === 'sheets';
-    // Descarta dados do modo de teste ao conectar conta Google (F1)
     if (!wasSheets) {
       discardTestModeStorage({ localAdapter, storage: localStorage });
     }
     localStorage.setItem(MODE_KEY, 'sheets');
     state.authBanner = null;
     selectAdapter();
-    data.refresh().catch(() => {}).finally(() => render());
+    data.refresh()
+      .then(() => {
+        resetViewUIState();
+        return render();
+      })
+      .catch((err) => {
+        showToast(err?.message || 'Não foi possível atualizar os dados da planilha.');
+        render();
+      });
     return;
   }
   selectAdapter();
@@ -96,7 +114,7 @@ auth.onStateChange((st) => {
 function applyTheme() {
   document.documentElement.dataset.theme = state.theme;
   const meta = document.getElementById('meta-theme-color');
-  if (meta) meta.setAttribute('content', state.theme === 'dark' ? '#0F1214' : '#F4F5F2');
+  if (meta) meta.setAttribute('content', state.theme === 'dark' ? '#0B0E10' : '#0E6655');
   localStorage.setItem(THEME_KEY, state.theme);
 }
 
@@ -113,6 +131,13 @@ export function showToast(msg) {
 function parseHash() {
   const raw = (location.hash || '#dashboard').replace(/^#/, '');
   const [name, qs = ''] = raw.split('?');
+  if (name === 'lote') {
+    state.route = 'lancamentos';
+    const nextParams = new URLSearchParams(qs);
+    nextParams.set('aba', 'lote');
+    state.params = nextParams;
+    return;
+  }
   state.route = VALID_ROUTES.has(name) ? name : 'dashboard';
   state.params = new URLSearchParams(qs);
 }
@@ -124,11 +149,28 @@ export function navigate(route, query = '') {
 }
 
 async function handleReconnect() {
+  if (reconnecting) return;
+  reconnecting = true;
   try {
-    await auth.signIn();
-    showToast('Conectado ao Google Sheets!');
+    await reconnectGoogleSession({
+      signIn: () => auth.signIn(),
+      storage: localStorage,
+      modeKey: MODE_KEY,
+      discardTestMode: () => discardTestModeStorage({ localAdapter, storage: localStorage }),
+      selectAdapter,
+      getData: () => data,
+      clearBanner: () => {
+        state.authBanner = null;
+        resetViewUIState();
+      },
+      render,
+    });
+    showToast('Conectado e sincronizado com o Google Sheets!');
   } catch (err) {
-    showToast(err.message || 'Não foi possível autenticar.');
+    showToast(err?.message || 'Não foi possível autenticar ou sincronizar.');
+    render();
+  } finally {
+    reconnecting = false;
   }
 }
 
@@ -139,6 +181,7 @@ async function handleAuthAction() {
     localStorage.removeItem('financas_spreadsheet_id');
     localStorage.removeItem('financas_app_cache_v1');
     localStorage.removeItem('financas_app_cache_sheets_v1');
+    clearLoteDraft({ mode: 'sheets', storage: localStorage });
     resetViewUIState();
     auth.signOut();
     showToast('Desconectado do Google.');
@@ -156,6 +199,7 @@ function handleStartTestMode() {
 
 function handleExitTestMode() {
   discardTestModeStorage({ localAdapter, storage: localStorage });
+  clearLoteDraft({ mode: 'local', storage: localStorage });
   localStorage.removeItem(MODE_KEY);
   resetViewUIState();
   showToast('Você saiu do modo de teste.');
@@ -234,11 +278,13 @@ async function loadViewRenderer(route) {
     liberdade: () => import('./features/liberdade/liberdade-view.js').then((m) => m.renderLiberdadeView),
     patrimonio: () => import('./features/patrimonio/patrimonio-view.js').then((m) => m.renderPatrimonioView),
     config: () => import('./features/config/config-view.js').then((m) => m.renderConfigView),
+    design: () => import('./features/design/design-view.js').then((m) => m.renderDesignView),
   };
   return map[route]();
 }
 
 export async function render() {
+  const myGen = ++renderGeneration;
   parseHash();
   applyTheme();
 
@@ -271,7 +317,7 @@ export async function render() {
     theme: state.theme,
     authState: auth.getState(),
     dataMode: data.getMode(),
-    onNavigate: (r) => navigate(r),
+    onNavigate: (r, q = '') => navigate(r, q),
     onChangeMes: (delta) => {
       state.mes = shiftMes(state.mes, delta);
       localStorage.setItem('financas_app_mes_v1', state.mes);
@@ -287,8 +333,10 @@ export async function render() {
 
   try {
     await data.gerarPrevistos(state.mes);
+    if (myGen !== renderGeneration) return;
 
     const renderer = await loadViewRenderer(state.route);
+    if (myGen !== renderGeneration) return;
     await renderer(root, {
       data,
       localAdapter,
@@ -308,8 +356,10 @@ export async function render() {
         renderStatusBanner();
       },
     });
+    if (myGen !== renderGeneration) return;
     renderStatusBanner();
   } catch (err) {
+    if (myGen !== renderGeneration) return;
     if (err instanceof AuthExpiredError || err?.name === 'AuthExpiredError') {
       state.authBanner = RECONNECT_SYNC_MESSAGE;
       renderStatusBanner();
@@ -341,6 +391,12 @@ export async function render() {
 }
 
 window.addEventListener('hashchange', () => render());
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    const modals = document.querySelectorAll('.modal-backdrop');
+    if (modals.length > 0) modals[modals.length - 1].remove();
+  }
+});
 window.addEventListener('online', () => {
   data.refresh().then(() => render()).catch(() => {});
 });

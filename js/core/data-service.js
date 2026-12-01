@@ -72,6 +72,7 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
   const effectiveCacheKey = cacheKey || `financas_app_cache_${adapter.mode || 'local'}_v1`;
   let state = null;
   let loadPromise = null;
+  let loadGeneration = 0;
   let offlineReadOnly = false;
   let authRequired = false;
   let lastSyncAt = null;
@@ -98,9 +99,11 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
     if (state && !forceReload) return state;
     if (loadPromise && !forceReload) return loadPromise;
 
-    loadPromise = (async () => {
+    const gen = ++loadGeneration;
+    const currentPromise = (async () => {
       try {
         const loaded = await adapter.loadAll();
+        if (gen !== loadGeneration) return state || { ...createEmptyState(), ...loaded };
         state = { ...createEmptyState(), ...loaded };
         offlineReadOnly = false;
         authRequired = false;
@@ -114,20 +117,23 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
         const isAuth = err?.name === 'AuthExpiredError';
         const cached = readCache();
         if (cached?.snapshot) {
-          state = { ...createEmptyState(), ...cached.snapshot };
-          offlineReadOnly = true;
-          authRequired = isAuth;
-          lastSyncAt = cached.savedAt || lastSyncAt;
-          return state;
+          if (gen === loadGeneration) {
+            state = { ...createEmptyState(), ...cached.snapshot };
+            offlineReadOnly = true;
+            authRequired = isAuth;
+            lastSyncAt = cached.savedAt || lastSyncAt;
+          }
+          return state || { ...createEmptyState(), ...cached.snapshot };
         }
         throw err;
       }
     })();
 
+    loadPromise = currentPromise;
     try {
-      return await loadPromise;
+      return await currentPromise;
     } finally {
-      loadPromise = null;
+      if (loadPromise === currentPromise) loadPromise = null;
     }
   }
 

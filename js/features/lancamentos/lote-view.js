@@ -10,10 +10,13 @@ import {
   validarLote,
   resumirLote,
 } from './lote-domain.js';
+import { saveLoteDraft, loadLoteDraft, clearLoteDraft } from './lote-storage.js';
+import { icon } from '../../shared/icons.js';
 import { escapeHtml, formatBRL, todayISO } from '../../shared/format.js';
 
 export async function renderLoteView(root, ctx) {
-  const { data, navigate, render, showToast, onAuthExpired } = ctx;
+  const { data, navigate, render, showToast, onAuthExpired, embedded = false } = ctx;
+  const mode = data.getMode?.() || 'local';
   const [categorias, cartoes] = await Promise.all([data.listCategorias(), data.listCartoes()]);
   const cartoesAtivos = cartoes.filter((c) => c.ativo !== false);
   const entradasCats = categorias.filter((c) => c.tipo === 'entrada' && c.ativa !== false).map((c) => c.categoria);
@@ -21,7 +24,7 @@ export async function renderLoteView(root, ctx) {
   const catsPorGrupo = (grupo) =>
     categorias.filter((c) => c.tipo === 'saida' && c.grupo === grupo && c.ativa !== false).map((c) => c.categoria);
 
-  const ui = ctx.state.loteUI || {
+  const createInitialUI = () => ({
     etapa: 1,
     qtd: 5,
     preencher: true,
@@ -39,8 +42,41 @@ export async function renderLoteView(root, ctx) {
     linhas: [],
     erros: new Map(),
     salvando: false,
-  };
-  ctx.state.loteUI = ui;
+    confirmReset: false,
+    restauradoDeCache: false,
+  });
+
+  if (!ctx.state.loteUI) {
+    const saved = loadLoteDraft({ mode });
+    const base = createInitialUI();
+    if (saved) {
+      ctx.state.loteUI = {
+        ...base,
+        etapa: saved.etapa,
+        qtd: saved.qtd,
+        preencher: saved.preencher,
+        campos: saved.campos,
+        modelo: { ...base.modelo, ...(saved.modelo || {}) },
+        linhas: saved.linhas,
+        restauradoDeCache: saved.etapa === 2 && saved.linhas.length > 0,
+      };
+    } else {
+      ctx.state.loteUI = base;
+    }
+  }
+  const ui = ctx.state.loteUI;
+
+  function persistDraft() {
+    saveLoteDraft(ui, { mode });
+  }
+
+  function resetLote() {
+    const fresh = createInitialUI();
+    Object.assign(ui, fresh);
+    clearLoteDraft({ mode });
+    showToast('Lançamentos em massa resetados.');
+    draw();
+  }
 
   function hasDirtyData() {
     return ui.etapa === 2 && ui.linhas.some((l) => String(l.descricao || '').trim() || String(l.valor || '').trim());
@@ -62,52 +98,103 @@ export async function renderLoteView(root, ctx) {
   }
 
   function draw() {
+    const modSaida = ui.modelo.tipo === 'saida';
+
     if (ui.etapa === 1) {
       root.innerHTML = `
-        <section class="card" style="max-width:480px;margin:0 auto;width:100%;">
-          <div class="card-header">
-            <h2 class="card-title">Quantos lançamentos?</h2>
+        <section class="panel" style="max-width:520px;margin:0 auto;width:100%;">
+          <div class="hrow">
+            <div>
+              <h2>Vários lançamentos</h2>
+              <p class="note">Passo 1 de 2 · ideal para registrar clientes do dia ou compras de uma vez.</p>
+            </div>
             <span class="badge">1 a ${LOTE_MAX_LINHAS}</span>
           </div>
-          <p class="muted" style="margin:0 0 14px;">
-            Ideal para registrar vários atendimentos, compras ou receitas de uma vez em uma única gravação na planilha.
-          </p>
-          <div style="display:flex;align-items:center;gap:10px;max-width:260px;margin-bottom:16px;">
-            <button type="button" class="btn" id="lote-qtd-dec" aria-label="Diminuir quantidade">−</button>
-            <input id="lote-qtd-input" type="number" inputmode="numeric" min="${LOTE_MIN_LINHAS}" max="${LOTE_MAX_LINHAS}" value="${ui.qtd}" style="text-align:center;">
-            <button type="button" class="btn" id="lote-qtd-inc" aria-label="Aumentar quantidade">+</button>
+
+          <div class="field">
+            <span class="field-label">Tipo padrão do lote</span>
+            <div class="seg full" role="group" aria-label="Tipo padrão do lote">
+              <button type="button" class="seg-btn ${!modSaida ? 'active' : ''}" aria-pressed="${!modSaida}" data-lote-tipo="entrada">Entradas</button>
+              <button type="button" class="seg-btn ${modSaida ? 'active' : ''}" aria-pressed="${modSaida}" data-lote-tipo="saida">Saídas</button>
+            </div>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+
+          <div class="field">
+            <label class="field-label" for="lote-qtd-input">Quantos lançamentos você quer fazer?</label>
+            <div class="row" style="gap:10px;">
+              <button type="button" class="btn btn-icon" id="lote-qtd-dec" aria-label="Diminuir quantidade">−</button>
+              <input id="lote-qtd-input" class="num" type="number" inputmode="numeric" min="${LOTE_MIN_LINHAS}" max="${LOTE_MAX_LINHAS}" value="${ui.qtd}" style="width:96px;text-align:center;font-size:22px;font-weight:600;">
+              <button type="button" class="btn btn-icon" id="lote-qtd-inc" aria-label="Aumentar quantidade">+</button>
+            </div>
+            <div class="chips" style="margin-top:6px;">
+              ${[5, 10, 20].map((n) => `
+                <button type="button" class="chip ${ui.qtd === n ? 'active' : ''}" data-lote-preset="${n}" aria-pressed="${ui.qtd === n}">${n}</button>
+              `).join('')}
+            </div>
+            <p class="note">Tudo que você preencher fica salvo automaticamente neste aparelho até salvar ou resetar.</p>
+          </div>
+
+          <div class="row wrap" style="justify-content:flex-end;">
+            ${!embedded ? `<button type="button" class="btn" id="lote-cancel-1">Voltar</button>` : ''}
             <button type="button" class="btn btn-primary" id="lote-start">Continuar (${ui.qtd} linhas)</button>
-            <button type="button" class="btn" id="lote-cancel-1">Cancelar</button>
           </div>
         </section>
       `;
+
+      root.querySelectorAll('[data-lote-tipo]').forEach((btn) =>
+        btn.addEventListener('click', () => {
+          ui.modelo.tipo = btn.dataset.loteTipo;
+          const nextCats = categoriasPara(ui.modelo.tipo, ui.modelo.grupo);
+          ui.modelo.categoria = nextCats[0] || '';
+          persistDraft();
+          draw();
+        })
+      );
       document.getElementById('lote-qtd-dec')?.addEventListener('click', () => {
         ui.qtd = Math.max(LOTE_MIN_LINHAS, ui.qtd - 1);
+        persistDraft();
         draw();
       });
       document.getElementById('lote-qtd-inc')?.addEventListener('click', () => {
         ui.qtd = Math.min(LOTE_MAX_LINHAS, ui.qtd + 1);
+        persistDraft();
         draw();
       });
-      document.getElementById('lote-qtd-input')?.addEventListener('change', (e) => {
-        ui.qtd = Math.max(LOTE_MIN_LINHAS, Math.min(LOTE_MAX_LINHAS, parseInt(e.target.value, 10) || 1));
-        draw();
+      root.querySelectorAll('[data-lote-preset]').forEach((btn) =>
+        btn.addEventListener('click', () => {
+          ui.qtd = Number(btn.dataset.lotePreset);
+          persistDraft();
+          draw();
+        })
+      );
+      document.getElementById('lote-qtd-input')?.addEventListener('input', (e) => {
+        const parsed = parseInt(e.target.value, 10);
+        if (!Number.isFinite(parsed)) return;
+        ui.qtd = Math.max(LOTE_MIN_LINHAS, Math.min(LOTE_MAX_LINHAS, parsed));
+        persistDraft();
+        const startBtn = document.getElementById('lote-start');
+        if (startBtn) startBtn.textContent = `Continuar (${ui.qtd} linhas)`;
+        root.querySelectorAll('[data-lote-preset]').forEach((b) => {
+          const active = Number(b.dataset.lotePreset) === ui.qtd;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-pressed', String(active));
+        });
       });
       document.getElementById('lote-start')?.addEventListener('click', () => {
         ui.linhas = criarLinhasLote(ui.qtd, ui.modelo);
         ui.erros = new Map();
         ui.etapa = 2;
+        ui.confirmReset = false;
+        ui.restauradoDeCache = false;
+        persistDraft();
         draw();
       });
-      document.getElementById('lote-cancel-1')?.addEventListener('click', () => navigate('dashboard'));
+      document.getElementById('lote-cancel-1')?.addEventListener('click', () => navigate('lancamentos'));
       return;
     }
 
-    const isDesktop = window.innerWidth >= 900;
     const modCats = categoriasPara(ui.modelo.tipo, ui.modelo.grupo);
-    const modSaida = ui.modelo.tipo === 'saida';
+    const todasEntradas = ui.linhas.every((l) => l.tipo === 'entrada') && !modSaida;
 
     const catSelectOptions = (cats, current) => {
       const list = cats.includes(current) || !current ? cats : [current, ...cats];
@@ -121,363 +208,324 @@ export async function renderLoteView(root, ctx) {
       return placeholder + cartoesAtivos.map((c) => `<option value="${escapeHtml(c.id)}" ${c.id === current ? 'selected' : ''}>${escapeHtml(c.nome)}</option>`).join('');
     };
 
-    const templateCard = `
-      <section class="card ${isDesktop ? '' : 'lote-sticky-model'}">
-        <div class="card-header" style="margin-bottom:10px;">
-          <label style="display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;">
+    const campoCls = (linha, campo) => {
+      const replicado = ui.preencher && ui.campos.has(campo);
+      if (!replicado) return '';
+      return linha.overrides?.has(campo) ? 'own' : 'rep';
+    };
+
+    const camposVisiveis = CAMPOS_REPLICAVEIS_LOTE.filter((c) =>
+      modSaida ? true : !['forma_pagamento', 'cartao_id', 'grupo'].includes(c.key)
+    );
+
+    const templatePanel = `
+      <section class="panel">
+        <div class="hrow">
+          <label class="row" style="cursor:pointer;font-weight:600;">
             <input type="checkbox" id="lote-toggle-pre" ${ui.preencher ? 'checked' : ''} style="width:20px;height:20px;min-height:auto;">
             <span>Pré-preencher linhas (linha-modelo)</span>
           </label>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-sm" id="lote-add-row" ${ui.linhas.length >= LOTE_MAX_LINHAS ? 'disabled' : ''}>+ Adicionar linha</button>
-            <button type="button" class="btn btn-sm" id="lote-back">Sair</button>
+          <div class="row wrap">
+            ${ui.restauradoDeCache ? `<span class="badge badge-ok">Rascunho salvo restaurado</span>` : ''}
+            <button type="button" class="btn btn-sm" id="lote-add-row" ${ui.linhas.length >= LOTE_MAX_LINHAS ? 'disabled' : ''}>${icon('plus', 15)}Linha</button>
+            <button type="button" class="btn btn-sm btn-danger" id="lote-reset">${icon('reset', 15)}Resetar</button>
           </div>
         </div>
+
+        ${ui.confirmReset ? `
+          <div class="alert late">
+            <span class="ai">${icon('alert', 18)}</span>
+            <span class="at"><strong>Resetar rascunho?</strong> Todas as linhas preenchidas e o cache salvo neste aparelho serão limpos.</span>
+            <span class="aa">
+              <button type="button" class="btn btn-sm btn-danger-solid" id="lote-reset-confirm">Confirmar reset</button>
+              <button type="button" class="btn btn-sm" id="lote-reset-cancel">Continuar editando</button>
+            </span>
+          </div>
+        ` : ''}
+
         ${ui.preencher ? `
-          <div style="margin-bottom:10px;">
-            <div class="field-label" style="margin-bottom:6px;">Campos para replicar</div>
+          <div>
+            <div class="field-label" style="margin-bottom:6px;">Campos copiados da linha-modelo</div>
             <div class="chips" role="group" aria-label="Campos para replicar">
-              ${CAMPOS_REPLICAVEIS_LOTE.map((c) => `
-                <button type="button" class="chip ${ui.campos.has(c.key) ? 'active' : ''}" data-lote-campo="${c.key}">${escapeHtml(c.label)}</button>
+              ${camposVisiveis.map((c) => `
+                <button type="button" class="chip ${ui.campos.has(c.key) ? 'active' : ''}" aria-pressed="${ui.campos.has(c.key)}" data-lote-campo="${c.key}">${escapeHtml(c.label)}</button>
               `).join('')}
             </div>
           </div>
-          <div class="lote-model-grid">
-            <div class="field">
-              <label class="field-label" for="lm-tipo">Tipo</label>
-              <select id="lm-tipo" data-lm="tipo">
-                <option value="entrada" ${ui.modelo.tipo === 'entrada' ? 'selected' : ''}>Entrada</option>
-                <option value="saida" ${ui.modelo.tipo === 'saida' ? 'selected' : ''}>Saída</option>
-              </select>
+
+          <div class="lrow model">
+            <div class="row" style="margin-bottom:8px;">
+              <span class="ln" style="background:var(--accent);color:var(--accent-ink);">M</span>
+              <strong class="small">Linha-modelo</strong>
+              <span class="small mut">Alterações aqui atualizam automaticamente as células em verde abaixo.</span>
             </div>
-            <div class="field">
-              <label class="field-label" for="lm-data">Data</label>
-              <input id="lm-data" type="date" data-lm="data" value="${escapeHtml(ui.modelo.data)}">
-            </div>
-            <div class="field">
-              <label class="field-label" for="lm-status">Status</label>
-              <select id="lm-status" data-lm="status">
-                <option value="realizado" ${ui.modelo.status === 'realizado' ? 'selected' : ''}>Realizado</option>
-                <option value="previsto" ${ui.modelo.status === 'previsto' ? 'selected' : ''}>Previsto</option>
-              </select>
-            </div>
-            ${modSaida ? `
+            <div class="lote-model-grid">
               <div class="field">
-                <label class="field-label" for="lm-grupo">Grupo</label>
-                <select id="lm-grupo" data-lm="grupo">
-                  ${GRUPOS.map((g) => `<option value="${escapeHtml(g.nome)}" ${ui.modelo.grupo === g.nome ? 'selected' : ''}>${escapeHtml(g.nome)}</option>`).join('')}
+                <label class="field-label" for="lm-tipo">Tipo</label>
+                <select id="lm-tipo" data-lm="tipo">
+                  <option value="entrada" ${ui.modelo.tipo === 'entrada' ? 'selected' : ''}>Entrada</option>
+                  <option value="saida" ${ui.modelo.tipo === 'saida' ? 'selected' : ''}>Saída</option>
                 </select>
               </div>
               <div class="field">
-                <label class="field-label" for="lm-forma">Forma</label>
-                <select id="lm-forma" data-lm="forma_pagamento">
-                  <option value="pix_dinheiro" ${ui.modelo.forma_pagamento === 'pix_dinheiro' ? 'selected' : ''}>Pix e dinheiro</option>
-                  <option value="cartao" ${ui.modelo.forma_pagamento === 'cartao' ? 'selected' : ''}>Cartão</option>
+                <label class="field-label" for="lm-data">Data</label>
+                <input id="lm-data" type="date" data-lm="data" value="${escapeHtml(ui.modelo.data)}">
+              </div>
+              <div class="field">
+                <label class="field-label" for="lm-status">Status</label>
+                <select id="lm-status" data-lm="status">
+                  <option value="realizado" ${ui.modelo.status === 'realizado' ? 'selected' : ''}>Realizado</option>
+                  <option value="previsto" ${ui.modelo.status === 'previsto' ? 'selected' : ''}>Previsto</option>
                 </select>
               </div>
-              ${ui.modelo.forma_pagamento === 'cartao' ? `
+              ${modSaida ? `
                 <div class="field">
-                  <label class="field-label" for="lm-cartao">Cartão</label>
-                  <select id="lm-cartao" data-lm="cartao_id">${cardSelectOptions(ui.modelo.cartao_id)}</select>
+                  <label class="field-label" for="lm-grupo">Grupo</label>
+                  <select id="lm-grupo" data-lm="grupo">
+                    ${GRUPOS.map((g) => `<option value="${escapeHtml(g.nome)}" ${ui.modelo.grupo === g.nome ? 'selected' : ''}>${escapeHtml(g.nome)}</option>`).join('')}
+                  </select>
                 </div>
+                <div class="field">
+                  <label class="field-label" for="lm-forma">Forma</label>
+                  <select id="lm-forma" data-lm="forma_pagamento">
+                    <option value="pix_dinheiro" ${ui.modelo.forma_pagamento === 'pix_dinheiro' ? 'selected' : ''}>Pix e dinheiro</option>
+                    <option value="cartao" ${ui.modelo.forma_pagamento === 'cartao' ? 'selected' : ''}>Cartão</option>
+                  </select>
+                </div>
+                ${ui.modelo.forma_pagamento === 'cartao' ? `
+                  <div class="field">
+                    <label class="field-label" for="lm-cartao">Cartão</label>
+                    <select id="lm-cartao" data-lm="cartao_id">${cardSelectOptions(ui.modelo.cartao_id)}</select>
+                  </div>
+                ` : ''}
               ` : ''}
-            ` : ''}
-            <div class="field">
-              <label class="field-label" for="lm-cat">${modSaida ? 'Categoria' : 'Subcategoria'}</label>
-              <select id="lm-cat" data-lm="categoria">${catSelectOptions(modCats, ui.modelo.categoria)}</select>
-            </div>
-            <div class="field">
-              <label class="field-label" for="lm-valor">Valor padrão (R$)</label>
-              <input id="lm-valor" type="text" inputmode="decimal" data-lm="valor" value="${escapeHtml(ui.modelo.valor)}" placeholder="Opcional">
+              <div class="field">
+                <label class="field-label" for="lm-cat">${modSaida ? 'Categoria' : 'Subcategoria'}</label>
+                <select id="lm-cat" data-lm="categoria">${catSelectOptions(modCats, ui.modelo.categoria)}</select>
+              </div>
+              <div class="field">
+                <label class="field-label" for="lm-valor">Valor padrão (R$)</label>
+                <input id="lm-valor" type="text" inputmode="decimal" class="num" data-lm="valor" value="${escapeHtml(ui.modelo.valor)}" placeholder="Opcional">
+              </div>
             </div>
           </div>
         ` : ''}
       </section>
     `;
 
-    const rowsHtml = isDesktop
-      ? `
-        <section class="card scroll-x">
-          <table class="lote-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Descrição</th>
-                <th>Valor (R$)</th>
-                <th>Data</th>
-                <th>Tipo</th>
-                <th>Grupo / Forma</th>
-                <th>Categoria</th>
-                <th>Status</th>
-                <th>Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${ui.linhas.map((l, idx) => {
-                const err = ui.erros.get(idx);
-                const isSaida = l.tipo === 'saida';
-                const cats = categoriasPara(l.tipo, l.grupo);
-                const ov = (k) => (l.overrides?.has(k) ? 'lote-override' : '');
-                return `
-                  <tr class="${err ? 'lote-row-err' : ''}">
-                    <td class="num">
-                      ${idx + 1}
-                      ${l.overrides?.size ? `<div class="badge" style="margin-top:4px;" title="Campos editados manualmente">${l.overrides.size}m</div>` : ''}
-                    </td>
-                    <td>
-                      <input type="text" data-lr="${idx}" data-lf="descricao" value="${escapeHtml(l.descricao)}" placeholder="Ex.: Cliente ${idx + 1}">
-                      ${err ? `<div class="val-warn" style="font-size:12px;margin-top:4px;">${escapeHtml(err)}</div>` : ''}
-                    </td>
-                    <td style="min-width:118px;">
-                      <input type="text" inputmode="decimal" class="num ${ov('valor')}" data-lr="${idx}" data-lf="valor" value="${escapeHtml(l.valor)}" placeholder="0,00">
-                    </td>
-                    <td><input type="date" class="${ov('data')}" data-lr="${idx}" data-lf="data" value="${escapeHtml(l.data)}"></td>
-                    <td>
-                      <select class="${ov('tipo')}" data-lr="${idx}" data-lf="tipo">
+    const gridCls = todasEntradas ? 'lgrid ent' : 'lgrid';
+    const rowsPanel = `
+      <section class="panel">
+        <div class="scroll-x">
+          <div class="lote-grid-wrap ${todasEntradas ? 'ent' : ''}">
+            <div class="${gridCls} lhead">
+              <span>#</span>
+              <span>Descrição</span>
+              <span>Valor (R$)</span>
+              <span>Data</span>
+              <span>${todasEntradas ? 'Subcategoria' : 'Categoria / Tipo'}</span>
+              ${todasEntradas ? '' : '<span>Grupo / Forma</span>'}
+              <span>Status</span>
+              <span style="text-align:right;">Ações</span>
+            </div>
+
+            ${ui.linhas.map((l, idx) => {
+              const err = ui.erros.get(idx);
+              const isSaida = l.tipo === 'saida';
+              const cats = categoriasPara(l.tipo, l.grupo);
+              return `
+                <div class="lrow ${gridCls} ${err ? 'err' : ''}">
+                  <span class="ln c-n num">${idx + 1}</span>
+                  <div class="c-desc col" style="gap:4px;">
+                    <input type="text" class="${err && !String(l.descricao || '').trim() ? 'need' : ''}" aria-label="Descrição da linha ${idx + 1}" data-lr="${idx}" data-lf="descricao" value="${escapeHtml(l.descricao)}" placeholder="${isSaida ? `Descrição ${idx + 1}` : `Ex.: Cliente ${idx + 1}`}">
+                    ${err ? `<span class="val-warn small">${escapeHtml(err)}</span>` : ''}
+                  </div>
+                  <input type="text" inputmode="decimal" aria-label="Valor da linha ${idx + 1}" class="num ${campoCls(l, 'valor')} ${err && !String(l.valor || '').trim() ? 'need' : ''}" data-lr="${idx}" data-lf="valor" value="${escapeHtml(l.valor)}" placeholder="0,00">
+                  <input type="date" aria-label="Data da linha ${idx + 1}" class="${campoCls(l, 'data')}" data-lr="${idx}" data-lf="data" value="${escapeHtml(l.data)}">
+                  <div class="col" style="gap:4px;">
+                    <select aria-label="Categoria da linha ${idx + 1}" class="${campoCls(l, 'categoria')}" data-lr="${idx}" data-lf="categoria">
+                      ${catSelectOptions(cats, l.categoria)}
+                    </select>
+                    ${!todasEntradas ? `
+                      <select aria-label="Tipo da linha ${idx + 1}" class="${campoCls(l, 'tipo')}" data-lr="${idx}" data-lf="tipo">
                         <option value="entrada" ${l.tipo === 'entrada' ? 'selected' : ''}>Entrada</option>
                         <option value="saida" ${l.tipo === 'saida' ? 'selected' : ''}>Saída</option>
                       </select>
-                    </td>
-                    <td>
+                    ` : ''}
+                  </div>
+                  ${todasEntradas ? '' : `
+                    <div class="col" style="gap:4px;">
                       ${isSaida ? `
-                        <div style="display:flex;flex-direction:column;gap:4px;">
-                          <select class="${ov('grupo')}" data-lr="${idx}" data-lf="grupo">
-                            ${GRUPOS.map((g) => `<option value="${escapeHtml(g.nome)}" ${l.grupo === g.nome ? 'selected' : ''}>${escapeHtml(g.nome)}</option>`).join('')}
-                          </select>
-                          <select class="${ov('forma_pagamento')}" data-lr="${idx}" data-lf="forma_pagamento">
-                            <option value="pix_dinheiro" ${l.forma_pagamento === 'pix_dinheiro' ? 'selected' : ''}>Pix/dinheiro</option>
-                            <option value="cartao" ${l.forma_pagamento === 'cartao' ? 'selected' : ''}>Cartão</option>
-                          </select>
-                          ${l.forma_pagamento === 'cartao' ? `
-                            <select class="${ov('cartao_id')}" data-lr="${idx}" data-lf="cartao_id">${cardSelectOptions(l.cartao_id)}</select>
-                          ` : ''}
-                        </div>
-                      ` : '<span class="muted">Entrada</span>'}
-                    </td>
-                    <td>
-                      <select class="${ov('categoria')}" data-lr="${idx}" data-lf="categoria">${catSelectOptions(cats, l.categoria)}</select>
-                    </td>
-                    <td>
-                      <select class="${ov('status')}" data-lr="${idx}" data-lf="status">
-                        <option value="realizado" ${l.status === 'realizado' ? 'selected' : ''}>Realizado</option>
-                        <option value="previsto" ${l.status === 'previsto' ? 'selected' : ''}>Previsto</option>
-                      </select>
-                    </td>
-                    <td>
-                      <div style="display:flex;gap:4px;">
-                        <button type="button" class="btn btn-sm" data-lote-dup="${idx}" title="Duplicar linha">⧉</button>
-                        <button type="button" class="btn btn-sm btn-danger" data-lote-del="${idx}" ${ui.linhas.length <= 1 ? 'disabled' : ''} title="Remover linha">✕</button>
-                      </div>
-                    </td>
-                  </tr>
-                `;
-              }).join('')}
-            </tbody>
-          </table>
-        </section>
-      `
-      : `
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          ${ui.linhas.map((l, idx) => {
-            const err = ui.erros.get(idx);
-            const isSaida = l.tipo === 'saida';
-            const cats = categoriasPara(l.tipo, l.grupo);
-            const ov = (k) => (l.overrides?.has(k) ? 'lote-override' : '');
-            return `
-              <section class="card ${err ? 'lote-row-err' : ''}">
-                <div class="card-header" style="margin-bottom:${l.collapsed ? '0' : '10px'};">
-                  <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-                    <strong class="num">#${idx + 1}</strong>
-                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(l.descricao || l.categoria || 'Novo')}</span>
-                    ${l.valor ? `<span class="badge num">R$ ${escapeHtml(l.valor)}</span>` : ''}
-                    ${l.overrides?.size ? `<span class="badge">${l.overrides.size} manual</span>` : ''}
-                  </div>
-                  <div style="display:flex;gap:6px;">
-                    <button type="button" class="btn btn-sm" data-lote-col="${idx}">${l.collapsed ? 'Abrir' : 'Recolher'}</button>
-                    <button type="button" class="btn btn-sm" data-lote-dup="${idx}" aria-label="Duplicar">⧉</button>
-                    <button type="button" class="btn btn-sm btn-danger" data-lote-del="${idx}" ${ui.linhas.length <= 1 ? 'disabled' : ''} aria-label="Remover">✕</button>
-                  </div>
-                </div>
-                ${err ? `<div class="val-warn" style="font-size:13px;margin-bottom:8px;">${escapeHtml(err)}</div>` : ''}
-                ${l.collapsed ? '' : `
-                  <div style="display:flex;flex-direction:column;gap:8px;">
-                    <input type="text" data-lr="${idx}" data-lf="descricao" value="${escapeHtml(l.descricao)}" placeholder="Descrição (ex.: Cliente ${idx + 1})">
-                    <div class="grid-2" style="gap:8px;">
-                      <input type="text" inputmode="decimal" class="num ${ov('valor')}" data-lr="${idx}" data-lf="valor" value="${escapeHtml(l.valor)}" placeholder="Valor (R$)">
-                      <input type="date" class="${ov('data')}" data-lr="${idx}" data-lf="data" value="${escapeHtml(l.data)}">
-                    </div>
-                    <div class="grid-2" style="gap:8px;">
-                      <select class="${ov('tipo')}" data-lr="${idx}" data-lf="tipo">
-                        <option value="entrada" ${l.tipo === 'entrada' ? 'selected' : ''}>Entrada</option>
-                        <option value="saida" ${l.tipo === 'saida' ? 'selected' : ''}>Saída</option>
-                      </select>
-                      <select class="${ov('status')}" data-lr="${idx}" data-lf="status">
-                        <option value="realizado" ${l.status === 'realizado' ? 'selected' : ''}>Realizado</option>
-                        <option value="previsto" ${l.status === 'previsto' ? 'selected' : ''}>Previsto</option>
-                      </select>
-                    </div>
-                    ${isSaida ? `
-                      <div class="grid-2" style="gap:8px;">
-                        <select class="${ov('grupo')}" data-lr="${idx}" data-lf="grupo">
+                        <select aria-label="Grupo da linha ${idx + 1}" class="${campoCls(l, 'grupo')}" data-lr="${idx}" data-lf="grupo">
                           ${GRUPOS.map((g) => `<option value="${escapeHtml(g.nome)}" ${l.grupo === g.nome ? 'selected' : ''}>${escapeHtml(g.nome)}</option>`).join('')}
                         </select>
-                        <select class="${ov('forma_pagamento')}" data-lr="${idx}" data-lf="forma_pagamento">
-                          <option value="pix_dinheiro" ${l.forma_pagamento === 'pix_dinheiro' ? 'selected' : ''}>Pix/dinheiro</option>
+                        <select aria-label="Forma de pagamento da linha ${idx + 1}" class="${campoCls(l, 'forma_pagamento')}" data-lr="${idx}" data-lf="forma_pagamento">
+                          <option value="pix_dinheiro" ${l.forma_pagamento === 'pix_dinheiro' ? 'selected' : ''}>Pix e dinheiro</option>
                           <option value="cartao" ${l.forma_pagamento === 'cartao' ? 'selected' : ''}>Cartão</option>
                         </select>
-                      </div>
-                      ${l.forma_pagamento === 'cartao' ? `
-                        <select class="${ov('cartao_id')}" data-lr="${idx}" data-lf="cartao_id">${cardSelectOptions(l.cartao_id)}</select>
-                      ` : ''}
-                    ` : ''}
-                    <select class="${ov('categoria')}" data-lr="${idx}" data-lf="categoria">${catSelectOptions(cats, l.categoria)}</select>
+                        ${l.forma_pagamento === 'cartao' ? `
+                          <select aria-label="Cartão da linha ${idx + 1}" class="${campoCls(l, 'cartao_id')}" data-lr="${idx}" data-lf="cartao_id">${cardSelectOptions(l.cartao_id)}</select>
+                        ` : ''}
+                      ` : `<span class="small mut" style="padding:0 6px;">Entrada (Pix)</span>`}
+                    </div>
+                  `}
+                  <select aria-label="Status da linha ${idx + 1}" class="${campoCls(l, 'status')}" data-lr="${idx}" data-lf="status">
+                    <option value="realizado" ${l.status === 'realizado' ? 'selected' : ''}>Realizado</option>
+                    <option value="previsto" ${l.status === 'previsto' ? 'selected' : ''}>Previsto</option>
+                  </select>
+                  <div class="c-act row" style="gap:4px;justify-content:flex-end;">
+                    <button type="button" class="btn btn-sm btn-icon btn-ghost" data-dup="${idx}" aria-label="Duplicar linha ${idx + 1}" data-tooltip="Duplicar linha">${icon('copy', 15)}</button>
+                    <button type="button" class="btn btn-sm btn-icon btn-ghost btn-danger" data-rem="${idx}" aria-label="Remover linha ${idx + 1}" ${ui.linhas.length <= 1 ? 'disabled' : ''}>${icon('trash', 15)}</button>
                   </div>
-                `}
-              </section>
-            `;
-          }).join('')}
+                </div>
+              `;
+            }).join('')}
+          </div>
         </div>
-      `;
+      </section>
+    `;
 
     root.innerHTML = `
-      ${templateCard}
-      ${rowsHtml}
+      ${templatePanel}
+      ${rowsPanel}
       <div class="lote-footer">
-        <strong id="lote-footer-summary" class="num"></strong>
-        <button type="button" class="btn btn-primary" id="lote-save-all" ${ui.salvando ? 'disabled' : ''}>
-          ${ui.salvando ? 'Salvando...' : 'Salvar todos'}
-        </button>
+        <div class="col" style="gap:2px;">
+          <strong class="num" id="lote-footer-summary"></strong>
+          <span class="small mut">Campos em verde seguem a linha-modelo; marca roxa à esquerda indica edição manual. Rascunho salvo neste aparelho.</span>
+        </div>
+        <div class="row wrap">
+          <button type="button" class="btn" id="lote-add-row-foot" ${ui.linhas.length >= LOTE_MAX_LINHAS ? 'disabled' : ''}>${icon('plus', 15)}Linha</button>
+          <button type="button" class="btn btn-primary" id="lote-save-all" ${ui.salvando ? 'disabled' : ''}>
+            ${ui.salvando ? 'Salvando...' : 'Salvar todos'}
+          </button>
+        </div>
       </div>
     `;
 
     updateFooterOnly();
-    bindStep2();
-  }
 
-  function bindStep2() {
     document.getElementById('lote-toggle-pre')?.addEventListener('change', (e) => {
       ui.preencher = e.target.checked;
-      draw();
-    });
-    const novaLinhaComDefaults = () => {
-      if (ui.preencher) return criarLinhaVazia(ui.modelo);
-      const grupoPadrao = GRUPOS[4].nome;
-      return criarLinhaVazia({
-        tipo: 'saida',
-        grupo: grupoPadrao,
-        categoria: catsPorGrupo(grupoPadrao)[0] || '',
-        cartao_id: cartoesAtivos[0]?.id || '',
-      });
-    };
-
-    document.getElementById('lote-add-row')?.addEventListener('click', () => {
-      if (ui.linhas.length >= LOTE_MAX_LINHAS) return;
-      ui.linhas.push(novaLinhaComDefaults());
-      draw();
-    });
-    document.getElementById('lote-back')?.addEventListener('click', () => {
-      if (hasDirtyData() && !window.confirm('Você tem dados preenchidos que ainda não foram salvos. Descartar?')) {
-        return;
+      if (ui.preencher) {
+        ui.linhas = aplicarModeloLote(ui.linhas, ui.modelo, ui.campos);
       }
-      ctx.state.loteUI = null;
-      navigate('dashboard');
+      persistDraft();
+      draw();
     });
-    root.querySelectorAll('[data-lote-campo]').forEach((b) =>
-      b.addEventListener('click', () => {
-        const k = b.dataset.loteCampo;
+
+    root.querySelectorAll('[data-lote-campo]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.loteCampo;
         if (ui.campos.has(k)) ui.campos.delete(k);
         else ui.campos.add(k);
-        if (ui.preencher) ui.linhas = aplicarModeloLote(ui.linhas, ui.modelo, ui.campos);
+        if (ui.preencher) {
+          ui.linhas = aplicarModeloLote(ui.linhas, ui.modelo, ui.campos);
+        }
+        persistDraft();
         draw();
       })
     );
+
     root.querySelectorAll('[data-lm]').forEach((el) => {
-      const ev = el.tagName === 'INPUT' && el.type === 'text' ? 'input' : 'change';
+      const ev = el.tagName === 'SELECT' || el.type === 'date' ? 'change' : 'input';
       el.addEventListener(ev, () => {
-        const k = el.dataset.lm;
-        ui.modelo[k] = el.value;
-        if (k === 'tipo' || k === 'grupo') {
-          const cats = categoriasPara(ui.modelo.tipo, ui.modelo.grupo);
-          ui.modelo.categoria = cats[0] || '';
-        }
-        if (k === 'forma_pagamento' && el.value === 'cartao' && !ui.modelo.cartao_id) {
-          ui.modelo.cartao_id = cartoesAtivos[0]?.id || '';
+        const field = el.dataset.lm;
+        ui.modelo[field] = el.value;
+        if (field === 'tipo' || field === 'grupo') {
+          const nextCats = categoriasPara(ui.modelo.tipo, ui.modelo.grupo);
+          if (!nextCats.includes(ui.modelo.categoria)) ui.modelo.categoria = nextCats[0] || '';
         }
         if (ui.preencher) {
           ui.linhas = aplicarModeloLote(ui.linhas, ui.modelo, ui.campos);
         }
-        if (ev === 'change') {
-          draw();
-        } else {
-          if (k === 'valor' && ui.preencher && ui.campos.has('valor')) {
-            root.querySelectorAll('input[data-lf="valor"]').forEach((inp) => {
-              const idx = Number(inp.dataset.lr);
-              if (!ui.linhas[idx]?.overrides?.has('valor')) {
-                inp.value = ui.modelo.valor;
-              }
-            });
-          }
+        persistDraft();
+        if (field === 'valor') {
+          root.querySelectorAll('[data-lf="valor"]').forEach((inp) => {
+            const rIdx = Number(inp.dataset.lr);
+            const linha = ui.linhas[rIdx];
+            if (linha && !linha.overrides?.has('valor')) {
+              inp.value = linha.valor;
+            }
+          });
           updateFooterOnly();
+        } else {
+          draw();
         }
       });
     });
 
     root.querySelectorAll('[data-lr]').forEach((el) => {
       const idx = Number(el.dataset.lr);
-      const campo = el.dataset.lf;
-      const isText = el.tagName === 'INPUT' && el.type === 'text';
-      el.addEventListener(isText ? 'input' : 'change', () => {
-        const camposAtivos = ui.preencher ? ui.campos : new Set();
-        ui.linhas[idx] = editarCampoLinha(ui.linhas[idx], campo, el.value, camposAtivos);
-        if (campo === 'tipo' || campo === 'grupo') {
-          const cats = categoriasPara(ui.linhas[idx].tipo, ui.linhas[idx].grupo);
-          ui.linhas[idx].categoria = cats[0] || '';
-          draw();
-          return;
-        }
-        if (campo === 'forma_pagamento') {
-          if (el.value === 'cartao' && !ui.linhas[idx].cartao_id) {
-            ui.linhas[idx].cartao_id = cartoesAtivos[0]?.id || '';
+      const field = el.dataset.lf;
+      const ev = el.tagName === 'SELECT' || el.type === 'date' ? 'change' : 'input';
+      el.addEventListener(ev, () => {
+        ui.linhas[idx] = editarCampoLinha(ui.linhas[idx], field, el.value, ui.preencher ? ui.campos : new Set());
+        if (field === 'tipo' || field === 'grupo') {
+          const nextCats = categoriasPara(ui.linhas[idx].tipo, ui.linhas[idx].grupo);
+          if (!nextCats.includes(ui.linhas[idx].categoria)) {
+            ui.linhas[idx].categoria = nextCats[0] || '';
           }
-          draw();
-          return;
         }
         ui.erros.delete(idx);
-        updateFooterOnly();
-      });
-
-      if (isText) {
-        el.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' && idx === ui.linhas.length - 1 && ui.linhas.length < LOTE_MAX_LINHAS) {
-            e.preventDefault();
-            ui.linhas.push(criarLinhaVazia(ui.preencher ? ui.modelo : {}));
-            draw();
+        persistDraft();
+        if (field === 'descricao' || field === 'valor') {
+          if (ui.preencher && ui.campos.has(field)) {
+            el.classList.remove('rep');
+            el.classList.add('own');
           }
-        });
-      }
+          updateFooterOnly();
+        } else {
+          draw();
+        }
+      });
     });
 
-    root.querySelectorAll('[data-lote-col]').forEach((b) =>
-      b.addEventListener('click', () => {
-        const i = Number(b.dataset.loteCol);
-        ui.linhas[i].collapsed = !ui.linhas[i].collapsed;
+    const addRow = () => {
+      if (ui.linhas.length >= LOTE_MAX_LINHAS) return;
+      const base = criarLinhaVazia(ui.preencher ? ui.modelo : { tipo: ui.modelo.tipo, data: todayISO(), status: 'realizado' });
+      ui.linhas.push(base);
+      ui.qtd = ui.linhas.length;
+      persistDraft();
+      draw();
+    };
+    document.getElementById('lote-add-row')?.addEventListener('click', addRow);
+    document.getElementById('lote-add-row-foot')?.addEventListener('click', addRow);
+
+    document.getElementById('lote-reset')?.addEventListener('click', () => {
+      if (hasDirtyData()) {
+        ui.confirmReset = true;
         draw();
-      })
-    );
-    root.querySelectorAll('[data-lote-dup]').forEach((b) =>
-      b.addEventListener('click', () => {
+        return;
+      }
+      resetLote();
+    });
+    document.getElementById('lote-reset-confirm')?.addEventListener('click', resetLote);
+    document.getElementById('lote-reset-cancel')?.addEventListener('click', () => {
+      ui.confirmReset = false;
+      draw();
+    });
+
+    root.querySelectorAll('[data-dup]').forEach((btn) =>
+      btn.addEventListener('click', () => {
         if (ui.linhas.length >= LOTE_MAX_LINHAS) return;
-        const i = Number(b.dataset.loteDup);
-        const clone = { ...ui.linhas[i], overrides: new Set(ui.linhas[i].overrides || []) };
-        ui.linhas.splice(i + 1, 0, clone);
+        const idx = Number(btn.dataset.dup);
+        const orig = ui.linhas[idx];
+        const copy = { ...orig, overrides: new Set(orig.overrides || []) };
+        ui.linhas.splice(idx + 1, 0, copy);
+        ui.qtd = ui.linhas.length;
+        persistDraft();
         draw();
       })
     );
-    root.querySelectorAll('[data-lote-del]').forEach((b) =>
-      b.addEventListener('click', () => {
+
+    root.querySelectorAll('[data-rem]').forEach((btn) =>
+      btn.addEventListener('click', () => {
         if (ui.linhas.length <= 1) return;
-        ui.linhas.splice(Number(b.dataset.loteDel), 1);
+        const idx = Number(btn.dataset.rem);
+        ui.linhas.splice(idx, 1);
+        ui.qtd = ui.linhas.length;
         ui.erros = new Map();
+        persistDraft();
         draw();
       })
     );
@@ -495,12 +543,13 @@ export async function renderLoteView(root, ctx) {
       try {
         const salvos = await data.saveLancamentosBatch(ui.linhas);
         ctx.state.loteUI = null;
-        showToast(`${salvos.length} lançamentos salvos de uma vez!`);
+        clearLoteDraft({ mode });
+        showToast(`${salvos.length} lançamento(s) salvo(s) na planilha!`);
         navigate('lancamentos');
       } catch (err) {
         ui.salvando = false;
-        if (err.name === 'AuthExpiredError') onAuthExpired(err);
-        else showToast(err.message);
+        if (err?.name === 'AuthExpiredError') onAuthExpired();
+        showToast(err.message || 'Erro ao salvar lançamentos.');
         draw();
       }
     });

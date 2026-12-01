@@ -8,20 +8,26 @@ export function calcularSomaCategorias({ categoriasSelecionadas = [], gastosPorC
   const selected = new Set(categoriasSelecionadas);
   let pix = 0;
   let cartao = 0;
+  const detalhes = [];
   for (const c of gastosPorCategoria) {
     if (!selected.has(c.nome)) continue;
-    pix += Number(c.pix) || 0;
-    cartao += Number(c.cartao) || 0;
+    const cPix = Number(c.pix) || 0;
+    const cCard = Number(c.cartao) || 0;
+    pix += cPix;
+    cartao += cCard;
+    detalhes.push({ nome: c.nome, grupo: c.grupo, pix: roundMoney(cPix), cartao: roundMoney(cCard), total: roundMoney(cPix + cCard) });
   }
   pix = roundMoney(pix);
   cartao = roundMoney(cartao);
   const total = roundMoney(pix + cartao);
+  detalhes.sort((a, b) => b.total - a.total);
   return {
     total,
     pix,
     cartao,
     pctPix: total > 0 ? roundMoney((pix / total) * 100) : 0,
     pctCartao: total > 0 ? roundMoney((cartao / total) * 100) : 0,
+    detalhes,
   };
 }
 
@@ -65,20 +71,53 @@ export function calcularDadosGraficosMes({
     }
 
     const catNome = item.categoria || 'Sem categoria';
-    const prev = catMap.get(catNome) || { nome: catNome, grupo: item.grupo || '', pix: 0, cartao: 0, total: 0 };
+    const prev = catMap.get(catNome) || { nome: catNome, grupo: item.grupo || '', pix: 0, cartao: 0, total: 0, itens: [] };
     if (item.forma_pagamento === 'cartao') prev.cartao += val;
     else prev.pix += val;
     prev.total += val;
+    prev.itens.push({
+      id: item.id || '',
+      data: item.data || `${mes}-01`,
+      descricao: item.descricao || catNome,
+      valor: roundMoney(val),
+      forma_pagamento: item.forma_pagamento || 'pix_dinheiro',
+      status: item.status || 'realizado',
+    });
     catMap.set(catNome, prev);
   }
 
   entradas = roundMoney(entradas);
-  const fluxoPorGrupo = GRUPOS.map((g) => ({
-    nome: g.nome,
-    cor: g.cor,
-    valor: roundMoney(grupoTotais.get(g.nome) || 0),
-    pct: 0,
-  }));
+
+  const gastosPorCategoria = [...catMap.values()]
+    .map((c) => ({
+      ...c,
+      pix: roundMoney(c.pix),
+      cartao: roundMoney(c.cartao),
+      total: roundMoney(c.total),
+      itens: c.itens.slice().sort((a, b) => b.valor - a.valor),
+    }))
+    .sort((a, b) => b.total - a.total);
+
+  const fluxoPorGrupo = GRUPOS.map((g) => {
+    const valor = roundMoney(grupoTotais.get(g.nome) || 0);
+    const catsDoGrupo = gastosPorCategoria
+      .filter((c) => c.grupo === g.nome)
+      .map((c) => ({
+        nome: c.nome,
+        valor: c.total,
+        pix: c.pix,
+        cartao: c.cartao,
+        pctGrupo: valor > 0 ? roundMoney((c.total / valor) * 100) : 0,
+      }));
+    return {
+      id: g.nome,
+      nome: g.nome,
+      cor: g.cor,
+      valor,
+      pct: 0,
+      categorias: catsDoGrupo,
+    };
+  });
   const saidas = roundMoney(fluxoPorGrupo.reduce((acc, g) => acc + g.valor, 0));
   for (const g of fluxoPorGrupo) {
     g.pct = saidas > 0 ? roundMoney((g.valor / saidas) * 100) : 0;
@@ -101,10 +140,14 @@ export function calcularDadosGraficosMes({
   const linhasMetaReal = GRUPOS.map((g) => {
     const valor = roundMoney(grupoTotais.get(g.nome) || 0);
     const metaPct = Number(pcts[g.nome] ?? g.porcentagemInicial);
+    const metaValor = roundMoney((entradas * metaPct) / 100);
     const realPct = entradas > 0 ? roundMoney((valor / entradas) * 100) : 0;
     return {
       nome: g.nome,
       cor: g.cor,
+      valor,
+      metaValor,
+      diferenca: roundMoney(valor - metaValor),
       metaPct,
       realPct,
       acima: realPct > metaPct,
@@ -128,7 +171,17 @@ export function calcularDadosGraficosMes({
     return aportadoHistByCat.get(catNome) || 0;
   };
 
-  const reservaTotal = roundMoney(valorCategoriaHoje(RESERVA_NOME));
+  const mapItemInvest = (catNome) => {
+    const valor = roundMoney(valorCategoriaHoje(catNome));
+    const aportado = roundMoney(aportadoHistByCat.get(catNome) || 0);
+    const temSnapshot = latestInv.has(catNome);
+    const rendimento = temSnapshot ? roundMoney(valor - aportado) : 0;
+    const rendimentoPct = temSnapshot && aportado > 0 ? roundMoney((rendimento / aportado) * 100) : null;
+    return { nome: catNome, valor, aportado, rendimento, rendimentoPct, temSnapshot };
+  };
+
+  const reservaItem = mapItemInvest(RESERVA_NOME);
+  const reservaTotal = reservaItem.valor;
   const reservaInfo = avaliarReservaEmergencia(reservaTotal, {
     minimo: config?.reserva_minimo ?? RESERVA_PADRAO.minimo,
     ideal: config?.reserva_ideal ?? RESERVA_PADRAO.ideal,
@@ -136,13 +189,13 @@ export function calcularDadosGraficosMes({
 
   const catsLibSemRes = categorias
     .filter((c) => c.tipo === 'saida' && c.grupo === 'Liberdade financeira' && c.ativa !== false && !c.obrigatoria && c.categoria !== RESERVA_NOME)
-    .map((c) => ({ nome: c.categoria, valor: roundMoney(valorCategoriaHoje(c.categoria)) }))
+    .map((c) => mapItemInvest(c.categoria))
     .sort((a, b) => b.valor - a.valor);
   const libTotal = roundMoney(catsLibSemRes.reduce((acc, i) => acc + i.valor, 0));
 
   const catsMetas = categorias
     .filter((c) => c.tipo === 'saida' && c.grupo === 'Metas' && c.ativa !== false)
-    .map((c) => ({ nome: c.categoria, valor: roundMoney(valorCategoriaHoje(c.categoria)) }))
+    .map((c) => mapItemInvest(c.categoria))
     .sort((a, b) => b.valor - a.valor);
   const metasTotal = roundMoney(catsMetas.reduce((acc, i) => acc + i.valor, 0));
 
@@ -152,17 +205,17 @@ export function calcularDadosGraficosMes({
       id: 'res',
       nome: RESERVA_NOME,
       curto: 'Reserva',
-      cor: '#C98A1B',
+      cor: 'var(--s-amber)',
       total: reservaTotal,
       pct: totalInvestido > 0 ? roundMoney((reservaTotal / totalInvestido) * 100) : 0,
-      itens: [{ nome: RESERVA_NOME, valor: reservaTotal }],
+      itens: [reservaItem],
       reservaInfo,
     },
     {
       id: 'lib',
       nome: 'Liberdade financeira',
       curto: 'Liberdade',
-      cor: '#14A090',
+      cor: 'var(--s-teal)',
       total: libTotal,
       pct: totalInvestido > 0 ? roundMoney((libTotal / totalInvestido) * 100) : 0,
       itens: catsLibSemRes,
@@ -171,21 +224,12 @@ export function calcularDadosGraficosMes({
       id: 'met',
       nome: 'Metas',
       curto: 'Metas',
-      cor: '#8B5CF6',
+      cor: 'var(--s-violet)',
       total: metasTotal,
       pct: totalInvestido > 0 ? roundMoney((metasTotal / totalInvestido) * 100) : 0,
       itens: catsMetas,
     },
   ];
-
-  const gastosPorCategoria = [...catMap.values()]
-    .map((c) => ({
-      ...c,
-      pix: roundMoney(c.pix),
-      cartao: roundMoney(c.cartao),
-      total: roundMoney(c.total),
-    }))
-    .sort((a, b) => b.total - a.total);
 
   const custosFixosItens = gastosPorCategoria.filter((c) => c.grupo === 'Custo fixo');
   const custosFixosTotal = roundMoney(custosFixosItens.reduce((acc, c) => acc + c.total, 0));
@@ -194,7 +238,11 @@ export function calcularDadosGraficosMes({
     itens: custosFixosItens.map((c) => ({
       nome: c.nome,
       valor: c.total,
+      pix: c.pix,
+      cartao: c.cartao,
       pct: custosFixosTotal > 0 ? roundMoney((c.total / custosFixosTotal) * 100) : 0,
+      pctRenda: entradas > 0 ? roundMoney((c.total / entradas) * 100) : 0,
+      itens: c.itens,
     })),
   };
 
@@ -217,7 +265,16 @@ export function calcularDadosGraficosMes({
     metaVsReal: {
       escalaMax,
       linhas: linhasMetaReal,
-      total: { nome: 'Total', cor: 'var(--text)', metaPct: 100, realPct: totalRealPct, acima: totalRealPct > 100 },
+      total: {
+        nome: 'Total',
+        cor: 'var(--ink)',
+        valor: saidas,
+        metaValor: entradas,
+        diferenca: roundMoney(saidas - entradas),
+        metaPct: 100,
+        realPct: totalRealPct,
+        acima: totalRealPct > 100,
+      },
     },
     alocacaoInvestimentos: {
       total: totalInvestido,

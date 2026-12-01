@@ -217,6 +217,7 @@ export async function renderLiberdadeView(root, ctx) {
           <button type="button" class="btn btn-sm" id="btn-gerenciar-cats-lib">Gerenciar categorias</button>
         </div>
         ${tipInlineMobile('tipos')}
+        ${tipInlineMobile('valor_hoje')}
 
         <div class="scroll-x">
           <div style="min-width:640px;">
@@ -228,7 +229,6 @@ export async function renderLiberdadeView(root, ctx) {
               <span class="col-right">Rendimento</span>
               <span></span>
             </div>
-            ${tipInlineMobile('valor_hoje')}
             ${res.categorias.map((c) => {
               const isEdit = ui.editCatValor === c.categoria;
               const rendCls = c.rendimentoValor >= 0 ? 'val-accent' : 'val-warn';

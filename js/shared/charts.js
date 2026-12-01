@@ -6,7 +6,7 @@ export function formatPctBR(v) {
 
 export function buildConicGradient(parts = []) {
   const nonZero = parts.filter((p) => (Number(p.pct) || 0) > 0);
-  if (nonZero.length === 0) return 'var(--surface2)';
+  if (nonZero.length === 0) return 'var(--sunken)';
   let acc = 0;
   const stops = [];
   for (const p of nonZero) {
@@ -19,12 +19,68 @@ export function buildConicGradient(parts = []) {
   return `conic-gradient(${stops.join(', ')})`;
 }
 
-export function renderDonut({ parts = [], centerLabel = '', centerValue = '', ariaLabel = '' }) {
+export function renderDonut({
+  parts = [],
+  centerLabel = '',
+  centerValue = '',
+  centerSub = '',
+  ariaLabel = '',
+  donutId = '',
+  selectedKey = null,
+}) {
+  const r = 76;
+  const C = 2 * Math.PI * r;
+  const nonZero = parts.filter((p) => (Number(p.pct) || 0) > 0);
+  const gap = nonZero.length > 1 ? 2.4 : 0;
+  const hasActiveSelected = selectedKey !== null
+    && nonZero.some((p) => String(p.id ?? p.nome ?? '') === String(selectedKey));
+
+  let offset = 0;
+  const slices = nonZero.map((p) => {
+    const key = p.id ?? p.nome ?? '';
+    const rawLen = (Math.min(100, Math.max(0, Number(p.pct) || 0)) / 100) * C;
+    const segLen = Math.max(1, rawLen - gap);
+    const dashOffset = -offset;
+    offset += rawLen;
+
+    const isSelected = hasActiveSelected && String(selectedKey) === String(key);
+    const isDimmed = hasActiveSelected && String(selectedKey) !== String(key);
+    const cls = `donut-slice${isSelected ? ' selected' : isDimmed ? ' dimmed' : ''}`;
+    const sliceAria = `${p.nome}: ${formatPctBR(p.pct)}`;
+
+    return `
+      <circle
+        class="${cls}"
+        cx="100"
+        cy="100"
+        r="${r}"
+        fill="none"
+        stroke="${escapeHtml(p.cor)}"
+        stroke-width="26"
+        stroke-dasharray="${segLen.toFixed(2)} ${(C - segLen).toFixed(2)}"
+        stroke-dashoffset="${dashOffset.toFixed(2)}"
+        data-donut-id="${escapeHtml(donutId)}"
+        data-donut-slice="${escapeHtml(String(key))}"
+        role="button"
+        tabindex="0"
+        aria-pressed="${isSelected}"
+        aria-label="${escapeHtml(sliceAria)}"
+      />
+    `;
+  }).join('');
+
   return `
-    <div class="donut" role="img" aria-label="${escapeHtml(ariaLabel)}" style="background:${buildConicGradient(parts)};">
-      <div class="donut-hole">
-        <span class="muted" style="font-size:12px;">${escapeHtml(centerLabel)}</span>
-        <strong class="num" style="font-size:20px;">${escapeHtml(centerValue)}</strong>
+    <div class="donut">
+      <svg class="donut-svg" viewBox="0 0 200 200" role="group" aria-label="${escapeHtml(ariaLabel)}">
+        <circle cx="100" cy="100" r="${r}" fill="none" stroke="var(--sunken)" stroke-width="26" />
+        <g transform="rotate(-90 100 100)">
+          ${slices}
+        </g>
+      </svg>
+      <div class="donut-hole" style="pointer-events:none;">
+        <span class="muted" style="font-size:11.5px;max-width:108px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(centerLabel)}</span>
+        <strong class="num" style="font-size:18px;line-height:1.15;">${escapeHtml(centerValue)}</strong>
+        ${centerSub ? `<span class="small mut num">${escapeHtml(centerSub)}</span>` : ''}
       </div>
     </div>
   `;

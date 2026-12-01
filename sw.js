@@ -1,4 +1,4 @@
-const CACHE_NAME = 'financas-app-v10';
+const CACHE_NAME = 'financas-app-v11';
 
 const PRECACHE_ASSETS = [
   './',
@@ -16,10 +16,12 @@ const PRECACHE_ASSETS = [
   './js/core/schema.js',
   './js/core/migrations.js',
   './js/core/auth.js',
+  './js/core/reconnect.js',
   './js/core/data-service.js',
   './js/core/adapters/local-adapter.js',
   './js/core/adapters/sheets-adapter.js',
   './js/shared/format.js',
+  './js/shared/icons.js',
   './js/shared/tooltip.js',
   './js/shared/nav.js',
   './js/shared/pwa-install.js',
@@ -32,6 +34,7 @@ const PRECACHE_ASSETS = [
   './js/features/dashboard/dashboard-view.js',
   './js/features/lancamentos/lancamentos-domain.js',
   './js/features/lancamentos/lote-domain.js',
+  './js/features/lancamentos/lote-storage.js',
   './js/features/lancamentos/lancamentos-view.js',
   './js/features/lancamentos/novo-view.js',
   './js/features/lancamentos/lote-view.js',
@@ -47,6 +50,7 @@ const PRECACHE_ASSETS = [
   './js/features/patrimonio/conquistas-domain.js',
   './js/features/patrimonio/patrimonio-view.js',
   './js/features/config/config-view.js',
+  './js/features/design/design-view.js',
 ];
 
 self.addEventListener('install', (event) => {

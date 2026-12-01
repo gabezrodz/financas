@@ -99,13 +99,13 @@ export async function renderDashboardView(root, ctx) {
     </div>
 
     ${modo === 'anual' ? `
-      <section class="card">
-        <div class="card-header">
-          <h2 class="card-title">Consolidado anual — ${anoAtual}</h2>
-          <span class="muted">Azul: entradas · Laranja: saídas (inclui projeção de recorrentes)</span>
+      <section class="panel">
+        <div class="hrow">
+          <h2>Consolidado anual — ${anoAtual}</h2>
+          <span class="note">Verde: entradas · Neutro: saídas (inclui projeção de recorrentes)</span>
         </div>
         ${renderAnualChart(anual)}
-        <div class="scroll-x" style="margin-top:16px;">
+        <div class="scroll-x" style="margin-top:8px;">
           <div style="min-width:420px;">
             <div class="table-head table-anual-head">
               <span>Mês</span>
@@ -128,61 +128,61 @@ export async function renderDashboardView(root, ctx) {
       </section>
     ` : `
       ${orcamentoAlertas.length > 0 ? `
-        <div class="card" style="border-color:color-mix(in srgb, var(--warn) 45%, var(--line));display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-          <div>
+        <div class="alert late">
+          <span class="at">
             <strong class="val-warn">Alerta de orçamento</strong>
-            <div class="muted">${orcamentoAlertas.map((a) => `${escapeHtml(a.nome)} (${a.percentual.toFixed(0)}%)`).join(' · ')}</div>
-          </div>
+            <div class="note">${orcamentoAlertas.map((a) => `${escapeHtml(a.nome)} (${a.percentual.toFixed(0)}%)`).join(' · ')}</div>
+          </span>
           <button type="button" class="btn btn-sm" data-go="orcamento" data-tooltip="Abrir tela de tetos mensais">Ver tetos</button>
         </div>
       ` : ''}
 
-      <section class="grid-kpi">
-        <div class="card">
-          <div class="kpi-label">
+      <section class="band">
+        <div>
+          <span class="k">
             Entradas ${resumo.entradasPrevistas > 0 ? '(c/ prev.)' : ''}
             <button type="button" class="info-hint" aria-label="Sobre entradas" data-tooltip="Soma das entradas realizadas e previstas do mês. Serve de base para os alvos % dos grupos.">?</button>
-          </div>
-          <div class="kpi-val val-in">${formatBRLShort(resumo.entradasBase)}</div>
-          <div class="muted num">Realizado: ${formatBRLShort(resumo.entradasRealizadas)}</div>
+          </span>
+          <b class="val-in">${formatBRLShort(resumo.entradasBase)}</b>
+          <span class="note num">Realizado: ${formatBRLShort(resumo.entradasRealizadas)}</span>
         </div>
-        <div class="card">
-          <div class="kpi-label">
+        <div>
+          <span class="k">
             Saídas realizadas
             <button type="button" class="info-hint" aria-label="Sobre saídas" data-tooltip="Saídas já efetivadas no mês e valor adicional ainda previsto.">?</button>
-          </div>
-          <div class="kpi-val val-out">${formatBRLShort(resumo.saidasRealizadas)}</div>
-          <div class="muted num">${resumo.saidasPrevistas > 0 ? `+ ${formatBRLShort(resumo.saidasPrevistas)} previstos` : 'Sem saídas previstas'}</div>
+          </span>
+          <b>${formatBRLShort(resumo.saidasRealizadas)}</b>
+          <span class="note num">${resumo.saidasPrevistas > 0 ? `+ ${formatBRLShort(resumo.saidasPrevistas)} previstos` : 'Sem saídas previstas'}</span>
         </div>
-        <div class="card">
-          <div class="kpi-label">
+        <div>
+          <span class="k">
             Saldo do mês
             <button type="button" class="info-hint" aria-label="Sobre saldo do mês" data-tooltip="Entradas do mês menos todas as saídas (já descontando os lançamentos previstos).">?</button>
-          </div>
-          <div class="kpi-val ${resumo.saldoProjetado >= 0 ? 'val-accent' : 'val-warn'}">${formatBRLShort(resumo.saldoProjetado)}</div>
-          <div class="muted">${resumo.saidasPrevistas > 0 ? 'Já descontando os previstos' : `Realizado: ${formatBRLShort(resumo.saldoRealizado)}`}</div>
+          </span>
+          <b class="${resumo.saldoProjetado >= 0 ? 'val-accent' : 'val-warn'}">${formatBRLShort(resumo.saldoProjetado)}</b>
+          <span class="note">${resumo.saidasPrevistas > 0 ? 'Já descontando os previstos' : `Realizado: ${formatBRLShort(resumo.saldoRealizado)}`}</span>
         </div>
-        <div class="card">
-          <div class="kpi-label">
+        <div>
+          <span class="k">
             Realizado × previsto
             <button type="button" class="info-hint" aria-label="Sobre realizado versus previsto" data-tooltip="Quanto das saídas totais previstas para o mês já foi efetivado.">?</button>
-          </div>
-          <div class="num" style="font-weight:700;font-size:16px;">${formatBRLShort(resumo.saidasRealizadas)} <span class="muted" style="font-weight:400;">de ${formatBRLShort(resumo.saidasTotal)}</span></div>
-          <div class="bar-track" style="margin-top:10px;height:8px;">
+          </span>
+          <span class="num" style="font-weight:700;font-size:17px;">${formatBRLShort(resumo.saidasRealizadas)} <span class="muted" style="font-weight:400;">de ${formatBRLShort(resumo.saidasTotal)}</span></span>
+          <div class="bar-track" style="margin-top:8px;height:8px;">
             <div class="bar-fill" style="width:${pctRealizado.toFixed(1)}%;background:var(--accent);"></div>
           </div>
         </div>
       </section>
 
-      <div class="grid-2">
-        <section class="card">
-          <div class="card-header">
-            <h2 class="card-title">Gastos por grupo × alvo</h2>
+      <div class="split w32">
+        <section class="panel">
+          <div class="hrow">
+            <h2>Gastos por grupo × alvo</h2>
             <button type="button" class="btn btn-sm" data-go="graficos">Ver todos os gráficos</button>
           </div>
-          <div class="chart-legend">
-            <span><i class="swl" style="background:var(--muted);"></i>Realizado</span>
-            <span><i class="swl bar-prev" style="--c:var(--muted);"></i>Previsto</span>
+          <div class="chart-legend" style="margin:0;">
+            <span><i class="swl" style="background:var(--ink-2);"></i>Realizado</span>
+            <span><i class="swl prev" style="--c:var(--ink-2);"></i>Previsto</span>
             <span><i class="legend-mark"></i>Alvo do grupo</span>
             <span class="muted">· Clique para ver previstos</span>
           </div>
@@ -216,12 +216,12 @@ export async function renderDashboardView(root, ctx) {
                         ${CHEVRON_SVG}
                       </span>
                     </span>
-                    <span class="bar-track bar-flex">
-                      ${wReal > 0 ? `<span class="bar-seg" style="width:${wReal.toFixed(1)}%;background:${g.cor};"></span>` : ''}
-                      ${wPrev > 0 ? `<span class="bar-seg bar-prev" style="width:${wPrev.toFixed(1)}%;--c:${g.cor};"></span>` : ''}
-                      ${g.alvo > 0 ? `<span class="bar-target" style="left:${wAlvo.toFixed(1)}%;"></span>` : ''}
+                    <span class="bar">
+                      ${wReal > 0 ? `<span style="width:${wReal.toFixed(1)}%;background:${g.cor};"></span>` : ''}
+                      ${wPrev > 0 ? `<span class="prev" style="width:${wPrev.toFixed(1)}%;--c:${g.cor};"></span>` : ''}
+                      ${g.alvo > 0 ? `<span class="mark" style="left:${wAlvo.toFixed(1)}%;"></span>` : ''}
                     </span>
-                    ${avisoTxt ? `<span class="val-warn" style="font-size:13px;font-weight:600;">${escapeHtml(avisoTxt)}</span>` : ''}
+                    ${avisoTxt ? `<span class="val-warn small" style="font-weight:600;">${escapeHtml(avisoTxt)}</span>` : ''}
                   </button>
                   ${isOpen ? renderPrevList(g.itensPrevistos, formaNome, 'Nenhum gasto previsto neste grupo.') : ''}
                 </div>
@@ -230,15 +230,15 @@ export async function renderDashboardView(root, ctx) {
           </div>
         </section>
 
-        <div style="display:flex;flex-direction:column;gap:16px;">
-          <section class="card">
-            <div class="card-header">
-              <h2 class="card-title">Por forma de pagamento</h2>
-              <span class="muted" data-tooltip="Compras no cartão são contabilizadas sempre pela data da compra, não da fatura">Data da compra</span>
+        <div class="stk">
+          <section class="panel">
+            <div class="hrow">
+              <h2>Por forma de pagamento</h2>
+              <span class="note" data-tooltip="Compras no cartão são contabilizadas sempre pela data da compra, não da fatura">Data da compra</span>
             </div>
-            <div class="chart-legend">
-              <span><i class="swl" style="background:var(--muted);"></i>Realizado</span>
-              <span><i class="swl bar-prev" style="--c:var(--muted);"></i>Previsto</span>
+            <div class="chart-legend" style="margin:0;">
+              <span><i class="swl" style="background:var(--ink-2);"></i>Realizado</span>
+              <span><i class="swl prev" style="--c:var(--ink-2);"></i>Previsto</span>
             </div>
             <div class="list">
               ${resumo.porFormaPagamento.map((f, i) => {
@@ -260,9 +260,9 @@ export async function renderDashboardView(root, ctx) {
                           ${CHEVRON_SVG}
                         </span>
                       </span>
-                      <span class="bar-track bar-flex" style="height:8px;">
-                        ${wReal > 0 ? `<span class="bar-seg" style="width:${wReal.toFixed(1)}%;background:${escapeHtml(f.cor)};"></span>` : ''}
-                        ${wPrev > 0 ? `<span class="bar-seg bar-prev" style="width:${wPrev.toFixed(1)}%;--c:${escapeHtml(f.cor)};"></span>` : ''}
+                      <span class="bar" style="height:8px;">
+                        ${wReal > 0 ? `<span style="width:${wReal.toFixed(1)}%;background:${escapeHtml(f.cor)};"></span>` : ''}
+                        ${wPrev > 0 ? `<span class="prev" style="width:${wPrev.toFixed(1)}%;--c:${escapeHtml(f.cor)};"></span>` : ''}
                       </span>
                     </button>
                     ${isOpen ? renderPrevList(f.itensPrevistos, (x) => x.grupo || x.categoria, 'Nenhum gasto previsto aqui.') : ''}
@@ -272,9 +272,9 @@ export async function renderDashboardView(root, ctx) {
             </div>
           </section>
 
-          <section class="card">
-            <div class="card-header">
-              <h2 class="card-title">Compromissos de ${escapeHtml(proxMesLabel)}</h2>
+          <section class="panel">
+            <div class="hrow">
+              <h2>Compromissos de ${escapeHtml(proxMesLabel)}</h2>
               <button type="button" class="btn btn-sm" data-go="recorrentes" data-tooltip="Gerenciar contas fixas permanentes e parcelamentos">Ver todos</button>
             </div>
             ${resumo.proximasRecorrentes.length === 0 ? `

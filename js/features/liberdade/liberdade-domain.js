@@ -5,7 +5,7 @@ import {
 } from '../../core/schema.js';
 import { roundMoney, filterLancamentos } from '../lancamentos/lancamentos-domain.js';
 
-const INV_PALETTE = ['#14A090', '#3B6FE0', '#8B5CF6', '#D9922B', '#E0559A', '#7C8A99', '#0F7B3F', '#C8102E'];
+const INV_PALETTE = ['var(--s-amber)', 'var(--s-blue)', 'var(--s-teal)', 'var(--s-violet)', 'var(--s-green)', 'var(--s-magenta)'];
 
 function formatReaisInteiro(val) {
   return `R$ ${Math.round(Math.abs(Number(val) || 0)).toLocaleString('pt-BR')}`;
