@@ -1,7 +1,7 @@
-import { GRUPOS } from '../domain/schema.js';
-import { avaliarOrcamentoMes } from '../domain/orcamento.js';
-import { filterLancamentos } from '../domain/lancamentos.js';
-import { escapeHtml, formatBRL, formatDataBR, formatMesLabel } from './format.js';
+import { GRUPOS } from '../../core/schema.js';
+import { avaliarOrcamentoMes } from './orcamento-domain.js';
+import { filterLancamentos } from '../lancamentos/lancamentos-domain.js';
+import { escapeHtml, formatBRL, formatDataBR, formatMesLabel } from '../../shared/format.js';
 
 export async function renderOrcamentoView(root, ctx) {
   const { data, mes, navigate, render, showToast, onAuthExpired } = ctx;

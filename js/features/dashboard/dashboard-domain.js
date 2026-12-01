@@ -1,6 +1,6 @@
-import { GRUPOS, getDefaultPorcentagens } from './schema.js';
-import { roundMoney, filterLancamentos } from './lancamentos.js';
-import { projetarRecorrentesNoMes } from './recorrentes.js';
+import { GRUPOS, getDefaultPorcentagens } from '../../core/schema.js';
+import { roundMoney, filterLancamentos } from '../lancamentos/lancamentos-domain.js';
+import { projetarRecorrentesNoMes } from '../recorrentes/recorrentes-domain.js';
 
 function proximoMes(mes) {
   const [ano, m] = mes.split('-').map(Number);

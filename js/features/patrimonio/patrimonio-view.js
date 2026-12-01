@@ -2,8 +2,8 @@ import {
   FRASE_CONFIRMACAO_EXCLUSAO_CONTA,
   calcularPatrimonio,
   calcularProgressoMetas,
-} from '../domain/patrimonio.js';
-import { escapeHtml, formatBRL, formatBRLInput, formatBRLShort, formatDataCompletaBR, todayISO } from './format.js';
+} from './patrimonio-domain.js';
+import { escapeHtml, formatBRL, formatBRLInput, formatBRLShort, formatDataCompletaBR, todayISO } from '../../shared/format.js';
 
 const TIPO_CONTA_LABELS = {
   conta_corrente: 'Conta corrente',

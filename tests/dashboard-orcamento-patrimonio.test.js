@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calcularResumoMes, calcularVisaoAnual } from '../js/domain/dashboard.js';
-import { avaliarOrcamentoMes } from '../js/domain/orcamento.js';
-import { calcularPatrimonio, calcularProgressoMetas } from '../js/domain/patrimonio.js';
-import { getDefaultPorcentagens } from '../js/domain/schema.js';
+import { calcularResumoMes, calcularVisaoAnual } from '../js/features/dashboard/dashboard-domain.js';
+import { avaliarOrcamentoMes } from '../js/features/orcamento/orcamento-domain.js';
+import { calcularPatrimonio, calcularProgressoMetas } from '../js/features/patrimonio/patrimonio-domain.js';
+import { getDefaultPorcentagens } from '../js/core/schema.js';
 
 test('alvos por grupo usam entradas realizadas + previstas e não contam em dobro após apuração', () => {
   const pcts = getDefaultPorcentagens();

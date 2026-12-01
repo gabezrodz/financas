@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SHEET_NAMES } from '../js/domain/schema.js';
-import { AuthExpiredError, createGoogleAuth } from '../js/data/auth.js';
+import { SHEET_NAMES } from '../js/core/schema.js';
+import { AuthExpiredError, createGoogleAuth } from '../js/core/auth.js';
 import {
   rowToObject,
   objectToRow,
   createGoogleSheetsAdapter,
-} from '../js/data/sheets-adapter.js';
+} from '../js/core/adapters/sheets-adapter.js';
 
 function createMemoryStorage() {
   const map = new Map();

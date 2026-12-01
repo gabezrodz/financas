@@ -1,6 +1,6 @@
-import { GRUPOS } from '../domain/schema.js';
-import { confirmarPrevisto, filterLancamentos, getCategoriasParaFiltro, roundMoney } from '../domain/lancamentos.js';
-import { escapeHtml, formatBRL, formatBRLInput, formatDataBR } from './format.js';
+import { GRUPOS } from '../../core/schema.js';
+import { confirmarPrevisto, filterLancamentos, getCategoriasParaFiltro, roundMoney } from './lancamentos-domain.js';
+import { escapeHtml, formatBRL, formatBRLInput, formatDataBR } from '../../shared/format.js';
 
 export async function renderLancamentosView(root, ctx) {
   const { data, mes, navigate, render, showToast, onAuthExpired } = ctx;

@@ -1,5 +1,5 @@
-import { MODALIDADES_RECORRENTE, TIPOS, FORMAS_PAGAMENTO, GRUPO_NOMES } from './schema.js';
-import { parseValorBRL, roundMoney, mesDeData, createLancamento } from './lancamentos.js';
+import { MODALIDADES_RECORRENTE, TIPOS, FORMAS_PAGAMENTO, GRUPO_NOMES } from '../../core/schema.js';
+import { parseValorBRL, roundMoney, mesDeData, createLancamento } from '../lancamentos/lancamentos-domain.js';
 
 function parseMes(mes) {
   if (typeof mes !== 'string' || !/^\d{4}-\d{2}$/.test(mes)) {

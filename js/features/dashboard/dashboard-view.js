@@ -1,6 +1,6 @@
-import { calcularResumoMes, calcularVisaoAnual } from '../domain/dashboard.js';
-import { avaliarOrcamentoMes } from '../domain/orcamento.js';
-import { escapeHtml, formatBRL, formatBRLShort, formatDataBR, formatMesLabel, shiftMes } from './format.js';
+import { calcularResumoMes, calcularVisaoAnual } from './dashboard-domain.js';
+import { avaliarOrcamentoMes } from '../orcamento/orcamento-domain.js';
+import { escapeHtml, formatBRL, formatBRLShort, formatDataBR, formatMesLabel, shiftMes } from '../../shared/format.js';
 
 function renderAnualChart(meses) {
   const maxVal = Math.max(1, ...meses.flatMap((m) => [m.entradas, m.saidas]));

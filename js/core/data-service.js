@@ -1,8 +1,8 @@
-import { ESCOPOS_ORCAMENTO, getDefaultPorcentagens, validatePorcentagens } from '../domain/schema.js';
-import { createLancamento, dispensarLancamento, filterLancamentos, parseValorBRL } from '../domain/lancamentos.js';
-import { createRecorrente, gerarPrevistosDoMes, aplicarEdicaoRecorrenteEmPrevistos } from '../domain/recorrentes.js';
-import { calcularPatrimonio, validarEncerramentoConta } from '../domain/patrimonio.js';
-import { createEmptyState } from './local-adapter.js';
+import { ESCOPOS_ORCAMENTO, getDefaultPorcentagens, validatePorcentagens } from './schema.js';
+import { createLancamento, dispensarLancamento, filterLancamentos, parseValorBRL } from '../features/lancamentos/lancamentos-domain.js';
+import { createRecorrente, gerarPrevistosDoMes, aplicarEdicaoRecorrenteEmPrevistos } from '../features/recorrentes/recorrentes-domain.js';
+import { calcularPatrimonio, validarEncerramentoConta } from '../features/patrimonio/patrimonio-domain.js';
+import { createEmptyState } from './adapters/local-adapter.js';
 
 function makeId(prefix = 'id') {
   if (globalThis.crypto?.randomUUID) return `${prefix}-${globalThis.crypto.randomUUID().slice(0, 8)}`;

@@ -1,7 +1,7 @@
-import { GRUPOS } from '../domain/schema.js';
-import { parseValorBRL } from '../domain/lancamentos.js';
-import { calcularResumoMes } from '../domain/dashboard.js';
-import { escapeHtml, formatBRL, formatBRLInput, formatBRLShort, todayISO } from './format.js';
+import { GRUPOS } from '../../core/schema.js';
+import { parseValorBRL } from './lancamentos-domain.js';
+import { calcularResumoMes } from '../dashboard/dashboard-domain.js';
+import { escapeHtml, formatBRL, formatBRLInput, formatBRLShort, todayISO } from '../../shared/format.js';
 
 export async function renderNovoLancamentoView(root, ctx) {
   const { data, mes, params, navigate, showToast, onAuthExpired } = ctx;

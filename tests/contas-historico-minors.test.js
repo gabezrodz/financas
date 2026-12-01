@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseValorBRL } from '../js/domain/lancamentos.js';
-import { aplicarEdicaoRecorrenteEmPrevistos } from '../js/domain/recorrentes.js';
+import { parseValorBRL } from '../js/features/lancamentos/lancamentos-domain.js';
+import { aplicarEdicaoRecorrenteEmPrevistos } from '../js/features/recorrentes/recorrentes-domain.js';
 import {
   FRASE_CONFIRMACAO_EXCLUSAO_CONTA,
   validarEncerramentoConta,
   calcularPatrimonio,
-} from '../js/domain/patrimonio.js';
-import { createDataService } from '../js/data/data.js';
-import { createLocalAdapter } from '../js/data/local-adapter.js';
+} from '../js/features/patrimonio/patrimonio-domain.js';
+import { createDataService } from '../js/core/data-service.js';
+import { createLocalAdapter } from '../js/core/adapters/local-adapter.js';
 
 function createMemoryStorage() {
   const map = new Map();

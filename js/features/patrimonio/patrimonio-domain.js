@@ -1,4 +1,4 @@
-import { roundMoney } from './lancamentos.js';
+import { roundMoney } from '../lancamentos/lancamentos-domain.js';
 
 export const FRASE_CONFIRMACAO_EXCLUSAO_CONTA = 'confirmo a exclusão com valores';
 

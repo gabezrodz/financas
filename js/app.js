@@ -1,11 +1,11 @@
 import { APP_CONFIG } from './config.js';
-import { createDataService } from './data/data.js';
-import { createLocalAdapter } from './data/local-adapter.js';
-import { createGoogleAuth, AuthExpiredError } from './data/auth.js';
-import { createGoogleSheetsAdapter } from './data/sheets-adapter.js';
-import { renderNavigation } from './ui/nav.js';
-import { initTooltips } from './ui/tooltip.js';
-import { currentMesISO, escapeHtml, shiftMes } from './ui/format.js';
+import { createDataService } from './core/data-service.js';
+import { createLocalAdapter } from './core/adapters/local-adapter.js';
+import { createGoogleAuth, AuthExpiredError } from './core/auth.js';
+import { createGoogleSheetsAdapter } from './core/adapters/sheets-adapter.js';
+import { renderNavigation } from './shared/nav.js';
+import { initTooltips } from './shared/tooltip.js';
+import { currentMesISO, escapeHtml, shiftMes } from './shared/format.js';
 
 const THEME_KEY = 'financas_app_theme_v1';
 const MODE_KEY = 'financas_app_mode_v1';
@@ -148,13 +148,13 @@ function renderStatusBanner() {
 
 async function loadViewRenderer(route) {
   const map = {
-    dashboard: () => import('./ui/dashboard-view.js').then((m) => m.renderDashboardView),
-    novo: () => import('./ui/novo-lancamento-view.js').then((m) => m.renderNovoLancamentoView),
-    lancamentos: () => import('./ui/lancamentos-view.js').then((m) => m.renderLancamentosView),
-    recorrentes: () => import('./ui/recorrentes-view.js').then((m) => m.renderRecorrentesView),
-    orcamento: () => import('./ui/orcamento-view.js').then((m) => m.renderOrcamentoView),
-    patrimonio: () => import('./ui/patrimonio-view.js').then((m) => m.renderPatrimonioView),
-    config: () => import('./ui/config-view.js').then((m) => m.renderConfigView),
+    dashboard: () => import('./features/dashboard/dashboard-view.js').then((m) => m.renderDashboardView),
+    novo: () => import('./features/lancamentos/novo-view.js').then((m) => m.renderNovoLancamentoView),
+    lancamentos: () => import('./features/lancamentos/lancamentos-view.js').then((m) => m.renderLancamentosView),
+    recorrentes: () => import('./features/recorrentes/recorrentes-view.js').then((m) => m.renderRecorrentesView),
+    orcamento: () => import('./features/orcamento/orcamento-view.js').then((m) => m.renderOrcamentoView),
+    patrimonio: () => import('./features/patrimonio/patrimonio-view.js').then((m) => m.renderPatrimonioView),
+    config: () => import('./features/config/config-view.js').then((m) => m.renderConfigView),
   };
   return map[route]();
 }

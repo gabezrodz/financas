@@ -1,5 +1,5 @@
-import { GRUPOS, CORES_CARTOES_SUGERIDAS, validatePorcentagens } from '../domain/schema.js';
-import { escapeHtml } from './format.js';
+import { GRUPOS, CORES_CARTOES_SUGERIDAS, validatePorcentagens } from '../../core/schema.js';
+import { escapeHtml } from '../../shared/format.js';
 
 export const PORCENTAGENS_HEADER_TOOLTIP =
   'Essas margens iniciais são as recomendadas pelos estudiosos de finanças pessoais, mas você deve ajustar cada percentual de acordo com a sua realidade.';

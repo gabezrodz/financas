@@ -1,7 +1,7 @@
-import { GRUPOS } from '../domain/schema.js';
-import { roundMoney } from '../domain/lancamentos.js';
-import { calcularParcelaNoMes, projetarRecorrentesNoMes } from '../domain/recorrentes.js';
-import { escapeHtml, formatBRL, formatMesLabel, shiftMes } from './format.js';
+import { GRUPOS } from '../../core/schema.js';
+import { roundMoney } from '../lancamentos/lancamentos-domain.js';
+import { calcularParcelaNoMes, projetarRecorrentesNoMes } from './recorrentes-domain.js';
+import { escapeHtml, formatBRL, formatMesLabel, shiftMes } from '../../shared/format.js';
 
 export async function renderRecorrentesView(root, ctx) {
   const { data, mes, navigate, render, showToast, onAuthExpired } = ctx;

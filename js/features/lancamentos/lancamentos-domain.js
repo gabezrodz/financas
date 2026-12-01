@@ -1,4 +1,4 @@
-import { TIPOS, FORMAS_PAGAMENTO, STATUS_LANCAMENTO, GRUPO_NOMES } from './schema.js';
+import { TIPOS, FORMAS_PAGAMENTO, STATUS_LANCAMENTO, GRUPO_NOMES } from '../../core/schema.js';
 
 export function roundMoney(valor) {
   return Math.round((Number(valor) + Number.EPSILON) * 100) / 100;

@@ -7,7 +7,7 @@ import {
   gerarPrevistosDoMes,
   projetarRecorrentesNoMes,
   aplicarEdicaoRecorrenteEmPrevistos,
-} from '../js/domain/recorrentes.js';
+} from '../js/features/recorrentes/recorrentes-domain.js';
 
 test('dataNoMes ajusta dia 31 para último dia válido em fevereiro e abril', () => {
   assert.equal(dataNoMes('2026-02', 31), '2026-02-28');

@@ -1,4 +1,4 @@
-import { SUBCATEGORIAS_ENTRADA_INICIAIS, getDefaultPorcentagens } from '../domain/schema.js';
+import { SUBCATEGORIAS_ENTRADA_INICIAIS, getDefaultPorcentagens } from '../schema.js';
 
 export function createEmptyState() {
   return {

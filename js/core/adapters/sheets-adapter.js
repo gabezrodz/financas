@@ -1,8 +1,8 @@
-import { SHEET_SCHEMAS, SHEET_NAMES } from '../domain/schema.js';
-import { parseValorBRL } from '../domain/lancamentos.js';
-import { APP_CONFIG } from '../config.js';
+import { SHEET_SCHEMAS, SHEET_NAMES } from '../schema.js';
+import { parseValorBRL } from '../../features/lancamentos/lancamentos-domain.js';
+import { APP_CONFIG } from '../../config.js';
 import { createEmptyState } from './local-adapter.js';
-import { AuthExpiredError } from './auth.js';
+import { AuthExpiredError } from '../auth.js';
 
 export class GoogleApiError extends Error {
   constructor(message, { status = 0, details = '' } = {}) {

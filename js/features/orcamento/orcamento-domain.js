@@ -1,4 +1,4 @@
-import { roundMoney, filterLancamentos } from './lancamentos.js';
+import { roundMoney, filterLancamentos } from '../lancamentos/lancamentos-domain.js';
 
 export function avaliarOrcamentoMes(mes, { lancamentos = [], tetos = [] } = {}) {
   const saidas = filterLancamentos(lancamentos, { mes, tipo: 'saida' });

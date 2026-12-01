@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDataService } from '../js/data/data.js';
-import { createLocalAdapter } from '../js/data/local-adapter.js';
+import { createDataService } from '../js/core/data-service.js';
+import { createLocalAdapter } from '../js/core/adapters/local-adapter.js';
 
 function createMemoryStorage() {
   const map = new Map();
