@@ -1,5 +1,6 @@
 import { ESCOPOS_ORCAMENTO, getDefaultPorcentagens, validatePorcentagens } from './schema.js';
-import { createLancamento, dispensarLancamento, filterLancamentos, parseValorBRL } from '../features/lancamentos/lancamentos-domain.js';
+import { createLancamento, confirmarPrevisto, dispensarLancamento, filterLancamentos, parseValorBRL } from '../features/lancamentos/lancamentos-domain.js';
+import { buildAvisoKey } from '../features/dashboard/avisos-domain.js';
 import { createRecorrente, gerarPrevistosDoMes, aplicarEdicaoRecorrenteEmPrevistos } from '../features/recorrentes/recorrentes-domain.js';
 import { calcularPatrimonio, validarEncerramentoConta } from '../features/patrimonio/patrimonio-domain.js';
 import { createEmptyState } from './adapters/local-adapter.js';
@@ -509,6 +510,56 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
       await commitSheet('Metas', nextMetas);
       await commitSheet('Config', toConfigRows(nextCfg));
       return evento;
+    },
+
+    async dispensarAviso({ tipo, ref_id, data }) {
+      const s = await ensureLoaded();
+      const chave = buildAvisoKey(ref_id, data);
+      const next = s.Avisos.slice();
+      const now = new Date().toISOString();
+      const idx = next.findIndex((a) => a.tipo === tipo && a.chave === chave);
+      if (idx >= 0) {
+        next[idx] = { ...next[idx], dispensado_em: now };
+      } else {
+        next.push({ id: makeId('av'), tipo, ref_id, chave, dispensado_em: now });
+      }
+      await commitSheet('Avisos', next);
+      return next[idx >= 0 ? idx : next.length - 1];
+    },
+
+    async remarcarLancamento(id, novaData) {
+      const s = await ensureLoaded();
+      const idx = s.Lancamentos.findIndex((l) => l.id === id);
+      if (idx < 0) throw new Error('Lançamento não encontrado.');
+      const dataLimpa = String(novaData || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dataLimpa)) throw new Error('Data inválida (use AAAA-MM-DD).');
+      const next = s.Lancamentos.slice();
+      next[idx] = { ...next[idx], data: dataLimpa, status: 'previsto' };
+      await commitSheet('Lancamentos', next);
+      return next[idx];
+    },
+
+    async confirmarPrevistoInline(id, valorReal, hojeISO = new Date().toISOString().slice(0, 10)) {
+      const s = await ensureLoaded();
+      const idx = s.Lancamentos.findIndex((l) => l.id === id);
+      if (idx < 0) throw new Error('Lançamento não encontrado.');
+      const alvo = s.Lancamentos[idx];
+      const confirmado = confirmarPrevisto(alvo, valorReal);
+      const nextLancs = s.Lancamentos.slice();
+      nextLancs[idx] = confirmado;
+      await commitSheet('Lancamentos', nextLancs);
+
+      const hoje = String(hojeISO).slice(0, 10);
+      if (alvo.data === hoje) {
+        const chave = buildAvisoKey(alvo.id, hoje);
+        const nextAvisos = s.Avisos.slice();
+        const avIdx = nextAvisos.findIndex((a) => a.tipo === 'confirmado_hoje' && a.chave === chave);
+        if (avIdx < 0) {
+          nextAvisos.push({ id: makeId('av'), tipo: 'confirmado_hoje', ref_id: alvo.id, chave, dispensado_em: '' });
+          await commitSheet('Avisos', nextAvisos);
+        }
+      }
+      return confirmado;
     },
   };
 }
