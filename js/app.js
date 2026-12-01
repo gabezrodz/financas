@@ -19,7 +19,7 @@ import {
 
 const THEME_KEY = 'financas_app_theme_v1';
 const MODE_KEY = 'financas_app_mode_v1';
-const VALID_ROUTES = new Set(['dashboard', 'graficos', 'novo', 'lote', 'lancamentos', 'recorrentes', 'orcamento', 'liberdade', 'patrimonio', 'config', 'design']);
+const VALID_ROUTES = new Set(['dashboard', 'graficos', 'novo', 'lote', 'lancamentos', 'recorrentes', 'orcamento', 'liberdade', 'patrimonio', 'config', 'ajuda', 'design']);
 
 const state = {
   route: 'dashboard',
@@ -52,6 +52,7 @@ function resetViewUIState() {
   state.lancFiltros = null;
   state.libUI = null;
   state.grafUI = null;
+  state.ajudaUI = null;
   state.dashExpandido = null;
   state.avisoInline = null;
   state.avisosVerTodos = false;
@@ -292,6 +293,7 @@ async function loadViewRenderer(route) {
     liberdade: () => import('./features/liberdade/liberdade-view.js').then((m) => m.renderLiberdadeView),
     patrimonio: () => import('./features/patrimonio/patrimonio-view.js').then((m) => m.renderPatrimonioView),
     config: () => import('./features/config/config-view.js').then((m) => m.renderConfigView),
+    ajuda: () => import('./features/ajuda/ajuda-view.js').then((m) => m.renderAjudaView),
     design: () => import('./features/design/design-view.js').then((m) => m.renderDesignView),
   };
   return map[route]();

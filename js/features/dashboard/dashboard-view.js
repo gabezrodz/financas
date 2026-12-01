@@ -91,6 +91,7 @@ export async function renderDashboardView(root, ctx) {
         <button type="button" class="chip" data-go="recorrentes">Recorrentes</button>
         <button type="button" class="chip" data-go="orcamento">Orçamento</button>
         <button type="button" class="chip" data-go="patrimonio">Patrimônio</button>
+        <button type="button" class="chip" data-go="ajuda">Ajuda</button>
       </div>
       <div class="seg" style="max-width:260px;margin-left:auto;">
         <button type="button" class="seg-btn ${modo === 'mensal' ? 'active' : ''}" data-modo="mensal" data-tooltip="Resumo detalhado do mês selecionado">Mensal</button>

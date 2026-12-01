@@ -367,6 +367,7 @@ export async function renderConfigView(root, ctx) {
           ${data.getMode() === 'local' ? `<button type="button" class="btn btn-sm" id="btn-reset-demo">${icon('reset', 15)}Restaurar exemplo</button>` : ''}
           ${data.getMode() === 'local' ? `<button type="button" class="btn btn-sm btn-danger" id="btn-exit-test">${icon('logout', 15)}Sair do modo de teste</button>` : ''}
           <button type="button" class="btn btn-sm" id="btn-export-json">${icon('download', 15)}Exportar backup JSON</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="btn-open-ajuda">${icon('info', 15)}Ajuda e primeiros passos</button>
         </div>
         <form id="form-marcos-patrimonio" style="padding-top:14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;">
           <label class="field-label" for="input-marcos-pat">Marcos automáticos de patrimônio (valores separados por vírgula)</label>
@@ -718,6 +719,9 @@ export async function renderConfigView(root, ctx) {
 
     document.getElementById('btn-install-app')?.addEventListener('click', () => {
       ctx.onInstallApp?.();
+    });
+    document.getElementById('btn-open-ajuda')?.addEventListener('click', () => {
+      navigate('ajuda');
     });
 
     document.getElementById('form-marcos-patrimonio')?.addEventListener('submit', async (e) => {

@@ -1,6 +1,6 @@
 import { escapeHtml, formatMesLabel } from './format.js';
 import { attachSheetDragDismiss } from './modal.js';
-import { icon } from './icons.js';
+import { icon, GOOGLE_LOGO_SVG } from './icons.js';
 
 export const ROUTES = [
   { id: 'dashboard', label: 'Dashboard', short: 'Início', icon: 'home', tip: 'Resumo do mês, avisos, alvos por grupo, cartões e visão anual' },
@@ -11,6 +11,7 @@ export const ROUTES = [
   { id: 'liberdade', label: 'Liberdade financeira', short: 'Liberdade', icon: 'trend', tip: 'Meta de liberdade, reserva de emergência, investimentos e metas' },
   { id: 'patrimonio', label: 'Patrimônio', short: 'Patrimônio', icon: 'wallet', tip: 'Contas bancárias, saldos manuais, conquistas e histórico auditado' },
   { id: 'config', label: 'Configurações', short: 'Ajustes', icon: 'gear', tip: 'Cartões, porcentagens-alvo, categorias, reserva e instalação' },
+  { id: 'ajuda', label: 'Ajuda', short: 'Ajuda', icon: 'info', tip: 'Passo a passo para começar no app, guia das telas e dúvidas frequentes' },
 ];
 
 export const MONTH_SCOPED_ROUTES = new Set(['dashboard', 'graficos', 'lancamentos', 'orcamento']);
@@ -51,7 +52,7 @@ export function renderNavigation({ route, mes, theme, authState, dataMode, onNav
       </button>
       ${authState.configured ? `
         <button type="button" class="icon-btn" id="sb-auth-btn" data-tooltip="${authState.signedIn ? 'Desconectar da conta Google atual' : 'Conectar ou reconectar para sincronizar com sua planilha no Google Sheets'}">
-          ${icon(authState.signedIn ? 'logout' : 'shield', 16)}
+          ${authState.signedIn ? icon('logout', 16) : GOOGLE_LOGO_SVG.replace('width="20" height="20"', 'width="16" height="16"')}
           <span>${authState.signedIn ? 'Google conectado (Sair)' : dataMode === 'sheets' ? 'Reconectar Google' : 'Entrar com Google'}</span>
         </button>
       ` : `
