@@ -46,3 +46,28 @@ test('Config: porcentagens por grupo permitem digitação direta além de − e 
   assert.match(cfgSrc, /syncPctUI/, 'Digitar porcentagem deve atualizar soma/barra/alerta sem perder o foco');
   assert.match(css, /\.pct-input-wrap\s*\{/);
 });
+
+test('Config: excluir categoria remove tag não obrigatória e protege Reserva de emergência', async () => {
+  const { createDataService } = await import('../js/core/data-service.js');
+  const { createLocalAdapter } = await import('../js/core/adapters/local-adapter.js');
+  const { RESERVA_NOME } = await import('../js/core/schema.js');
+
+  const data = createDataService(createLocalAdapter({ seedDemo: false }));
+  await data.saveCategoria({ tipo: 'saida', grupo: 'Liberdade financeira', categoria: 'Teste', tipo_investimento: 'outros', ativa: true });
+  let cats = await data.listCategorias();
+  assert.ok(cats.some((c) => c.categoria === 'Teste'));
+
+  const ok = await data.deleteCategoria({ tipo: 'saida', grupo: 'Liberdade financeira', categoria: 'Teste' });
+  assert.equal(ok, true);
+  cats = await data.listCategorias();
+  assert.equal(cats.some((c) => c.categoria === 'Teste'), false);
+
+  await assert.rejects(
+    () => data.deleteCategoria({ tipo: 'saida', grupo: 'Liberdade financeira', categoria: RESERVA_NOME }),
+    /obrigatória/i
+  );
+
+  const cfgSrc = fs.readFileSync(path.join(ROOT, 'js/features/config/config-view.js'), 'utf8');
+  assert.match(cfgSrc, /data-ask-del-cat/);
+  assert.match(cfgSrc, /data-confirm-del-cat/);
+});

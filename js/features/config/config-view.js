@@ -237,24 +237,40 @@ export async function renderConfigView(root, ctx) {
       && localState.editCat.grupo === c.grupo
       && localState.editCat.categoria === c.categoria;
 
-    const renderCatEditor = (c) => `
-      <form data-save-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}" class="editor">
-        <div class="row wrap">
-          <input type="text" name="novoNome" value="${escapeHtml(c.categoria)}" required style="flex:1 1 160px;">
-          <button type="submit" class="btn btn-primary btn-sm">Renomear</button>
-          <button type="button" class="btn btn-sm" data-toggle-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}">
-            ${c.ativa ? 'Desativar' : 'Reativar'}
-          </button>
-          <button type="button" class="btn btn-sm btn-ghost" data-cancel-cat>Fechar</button>
-        </div>
-      </form>
-    `;
+    const renderCatEditor = (c) => {
+      const confirmingDel = Boolean(localState.confirmDelCat);
+      return `
+        <form data-save-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}" class="editor">
+          <div class="row wrap">
+            <input type="text" name="novoNome" value="${escapeHtml(c.categoria)}" required style="flex:1 1 160px;">
+            <button type="submit" class="btn btn-primary btn-sm">Renomear</button>
+            <button type="button" class="btn btn-sm" data-toggle-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}">
+              ${c.ativa ? 'Desativar' : 'Reativar'}
+            </button>
+            <button type="button" class="btn btn-sm btn-danger" data-ask-del-cat>
+              ${icon('trash', 14)}Excluir
+            </button>
+            <button type="button" class="btn btn-sm btn-ghost" data-cancel-cat>Fechar</button>
+          </div>
+          ${confirmingDel ? `
+            <div class="alert late" role="alert">
+              <span class="ai">${icon('alert', 18)}</span>
+              <span class="at"><strong>Excluir "${escapeHtml(c.categoria)}"?</strong> Ela sai da lista de categorias, mas lançamentos antigos continuam no histórico.</span>
+              <span class="aa">
+                <button type="button" class="btn btn-sm btn-danger-solid" data-confirm-del-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}">Confirmar exclusão</button>
+                <button type="button" class="btn btn-sm" data-cancel-del-cat>Cancelar</button>
+              </span>
+            </div>
+          ` : ''}
+        </form>
+      `;
+    };
 
     const secCategorias = `
       <section class="panel" id="sec-categorias">
         <div>
           <h2>Categorias de saída</h2>
-          <p class="note">Clique em qualquer categoria para renomear ou desativar. O histórico antigo nunca é perdido.</p>
+          <p class="note">Clique em qualquer categoria para renomear, desativar ou excluir. O histórico antigo nunca é perdido.</p>
         </div>
 
         <div class="grows">
@@ -750,12 +766,34 @@ export async function renderConfigView(root, ctx) {
           && localState.editCat.grupo === key.grupo
           && localState.editCat.categoria === key.categoria;
         localState.editCat = same ? null : key;
+        localState.confirmDelCat = false;
         localState.addCatGrupo = null;
         draw();
       })
     );
     root.querySelectorAll('[data-cancel-cat]').forEach((b) =>
-      b.addEventListener('click', () => { localState.editCat = null; draw(); })
+      b.addEventListener('click', () => { localState.editCat = null; localState.confirmDelCat = false; draw(); })
+    );
+    root.querySelectorAll('[data-ask-del-cat]').forEach((b) =>
+      b.addEventListener('click', () => { localState.confirmDelCat = true; draw(); })
+    );
+    root.querySelectorAll('[data-cancel-del-cat]').forEach((b) =>
+      b.addEventListener('click', () => { localState.confirmDelCat = false; draw(); })
+    );
+    root.querySelectorAll('[data-confirm-del-cat]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const key = { tipo: b.dataset.tipo, grupo: b.dataset.grupo, categoria: b.dataset.categoria };
+        try {
+          await data.deleteCategoria(key);
+          localState.editCat = null;
+          localState.confirmDelCat = false;
+          showToast(`"${key.categoria}" excluída.`);
+          render();
+        } catch (err) {
+          if (err.name === 'AuthExpiredError') onAuthExpired(err);
+          else showToast(err.message);
+        }
+      })
     );
     root.querySelectorAll('[data-save-cat]').forEach((f) =>
       f.addEventListener('submit', async (e) => {

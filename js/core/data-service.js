@@ -411,6 +411,25 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
       return next;
     },
 
+    async deleteCategoria({ tipo, grupo = '', categoria }) {
+      const s = await ensureLoaded();
+      const grupoFinal = tipo === 'saida' ? grupo : '';
+      const nome = String(categoria || '').trim();
+      const idx = s.Categorias.findIndex(
+        (c) => c.tipo === tipo && c.grupo === grupoFinal && c.categoria === nome
+      );
+      if (idx < 0) return false;
+      const alvo = s.Categorias[idx];
+      if (alvo.obrigatoria || alvo.categoria === RESERVA_NOME) {
+        throw new Error(`A categoria "${alvo.categoria}" é obrigatória e não pode ser excluída.`);
+      }
+      const next = s.Categorias
+        .filter((_, i) => i !== idx)
+        .map((c, i) => ({ ...c, ordem: i + 1 }));
+      await commitSheet('Categorias', next);
+      return true;
+    },
+
     async listCartoes() {
       const s = await ensureLoaded();
       return structuredClone(s.Cartoes);
