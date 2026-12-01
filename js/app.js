@@ -4,6 +4,7 @@ import { createLocalAdapter } from './core/adapters/local-adapter.js';
 import { createGoogleAuth, AuthExpiredError } from './core/auth.js';
 import { createGoogleSheetsAdapter } from './core/adapters/sheets-adapter.js';
 import { reconnectGoogleSession } from './core/reconnect.js';
+import { apiActivity } from './core/api-activity.js';
 import { clearLoteDraft } from './features/lancamentos/lote-storage.js';
 import { renderNavigation } from './shared/nav.js';
 import { initTooltips } from './shared/tooltip.js';
@@ -455,9 +456,59 @@ window.addEventListener('online', () => {
   data.refresh().then(() => render()).catch(() => {});
 });
 
+function initApiActivityIndicator() {
+  const bar = document.getElementById('api-progress');
+  const pill = document.getElementById('api-sync-pill');
+  if (!bar && !pill) return;
+
+  let barShowTimer = null;
+  let pillShowTimer = null;
+  let hideTimer = null;
+  let barVisibleAt = 0;
+
+  apiActivity.subscribe(({ busy }) => {
+    if (busy) {
+      clearTimeout(hideTimer);
+      if (bar && !bar.classList.contains('active') && !barShowTimer) {
+        barShowTimer = setTimeout(() => {
+          barShowTimer = null;
+          barVisibleAt = Date.now();
+          bar.classList.add('active');
+        }, 80);
+      }
+      if (pill && pill.hidden && !pillShowTimer) {
+        pillShowTimer = setTimeout(() => {
+          pillShowTimer = null;
+          pill.hidden = false;
+          pill.classList.add('active');
+        }, 220);
+      }
+      return;
+    }
+
+    clearTimeout(barShowTimer);
+    clearTimeout(pillShowTimer);
+    barShowTimer = null;
+    pillShowTimer = null;
+
+    const elapsed = barVisibleAt ? Date.now() - barVisibleAt : 999;
+    const waitMs = Math.max(0, 240 - elapsed);
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+      bar?.classList.remove('active');
+      barVisibleAt = 0;
+      if (pill) {
+        pill.classList.remove('active');
+        pill.hidden = true;
+      }
+    }, waitMs);
+  });
+}
+
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
+initApiActivityIndicator();
 initTooltips();
 render();

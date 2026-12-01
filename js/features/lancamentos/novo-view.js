@@ -2,6 +2,7 @@ import { GRUPOS } from '../../core/schema.js';
 import { parseValorBRL } from './lancamentos-domain.js';
 import { calcularResumoMes } from '../dashboard/dashboard-domain.js';
 import { icon } from '../../shared/icons.js';
+import { runWithBusy } from '../../core/api-activity.js';
 import { escapeHtml, formatBRL, formatBRLInput, formatBRLShort, todayISO } from '../../shared/format.js';
 
 export async function renderNovoLancamentoView(root, ctx) {
@@ -366,46 +367,82 @@ export async function renderNovoLancamentoView(root, ctx) {
 
     document.getElementById('form-lancamento')?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      try {
-        const valor = parseValorBRL(form.valor);
-        if (form.repetir && !editItem) {
-          const dia = Number(form.data.slice(8, 10)) || 1;
-          const recPayload = {
-            id: form.createdRecId || undefined,
-            descricao: form.descricao || form.categoria || 'Recorrente',
+      const submitBtn = e.currentTarget.querySelector('button[type="submit"]');
+      await runWithBusy(submitBtn, async () => {
+        try {
+          const valor = parseValorBRL(form.valor);
+          if (form.repetir && !editItem) {
+            const dia = Number(form.data.slice(8, 10)) || 1;
+            const recPayload = {
+              id: form.createdRecId || undefined,
+              descricao: form.descricao || form.categoria || 'Recorrente',
+              tipo: form.tipo,
+              valor_estimado: valor,
+              valor_variavel: form.modalidade === 'permanente' ? form.valor_variavel : false,
+              forma_pagamento: form.tipo === 'saida' ? form.forma_pagamento : '',
+              cartao_id: form.tipo === 'saida' && form.forma_pagamento === 'cartao' ? form.cartao_id : '',
+              grupo: form.tipo === 'saida' ? form.grupo : '',
+              categoria: form.categoria,
+              dia_vencimento: dia,
+              modalidade: form.modalidade,
+              total_parcelas: form.modalidade === 'temporaria' ? Number(form.total_parcelas) : null,
+              parcela_inicial: 1,
+              data_inicio: form.data,
+              ativa: true,
+            };
+            const rec = form.createdRecId
+              ? { ...recPayload, id: form.createdRecId }
+              : await data.saveRecorrente(recPayload);
+            form.createdRecId = rec.id;
+
+            await data.saveLancamento({
+              data: form.data,
+              tipo: form.tipo,
+              valor,
+              descricao: rec.descricao,
+              forma_pagamento: rec.forma_pagamento,
+              cartao_id: rec.cartao_id,
+              grupo: rec.grupo,
+              categoria: rec.categoria,
+              status: form.status,
+              recorrencia_id: rec.id,
+              parcela: rec.modalidade === 'temporaria' ? `1/${rec.total_parcelas}` : '',
+              conta_id: form.conta_id,
+            });
+            ctx.state.draftNovo = {
+              ...form,
+              id: '',
+              valor: '',
+              descricao: '',
+              createdRecId: '',
+            };
+            showToast('Recorrente criada e lançamento do mês salvo!');
+            await render();
+            document.getElementById('nl-valor')?.focus();
+            return;
+          }
+
+          await data.saveLancamento({
+            id: form.id || undefined,
+            data: form.data,
             tipo: form.tipo,
-            valor_estimado: valor,
-            valor_variavel: form.modalidade === 'permanente' ? form.valor_variavel : false,
+            valor,
+            descricao: form.descricao || form.categoria || 'Sem descrição',
             forma_pagamento: form.tipo === 'saida' ? form.forma_pagamento : '',
             cartao_id: form.tipo === 'saida' && form.forma_pagamento === 'cartao' ? form.cartao_id : '',
             grupo: form.tipo === 'saida' ? form.grupo : '',
             categoria: form.categoria,
-            dia_vencimento: dia,
-            modalidade: form.modalidade,
-            total_parcelas: form.modalidade === 'temporaria' ? Number(form.total_parcelas) : null,
-            parcela_inicial: 1,
-            data_inicio: form.data,
-            ativa: true,
-          };
-          const rec = form.createdRecId
-            ? { ...recPayload, id: form.createdRecId }
-            : await data.saveRecorrente(recPayload);
-          form.createdRecId = rec.id;
-
-          await data.saveLancamento({
-            data: form.data,
-            tipo: form.tipo,
-            valor,
-            descricao: rec.descricao,
-            forma_pagamento: rec.forma_pagamento,
-            cartao_id: rec.cartao_id,
-            grupo: rec.grupo,
-            categoria: rec.categoria,
             status: form.status,
-            recorrencia_id: rec.id,
-            parcela: rec.modalidade === 'temporaria' ? `1/${rec.total_parcelas}` : '',
+            recorrencia_id: form.recorrencia_id || '',
+            parcela: form.parcela || '',
             conta_id: form.conta_id,
           });
+          if (editItem) {
+            ctx.state.draftNovo = null;
+            showToast('Lançamento atualizado!');
+            navigate('lancamentos');
+            return;
+          }
           ctx.state.draftNovo = {
             ...form,
             id: '',
@@ -413,50 +450,17 @@ export async function renderNovoLancamentoView(root, ctx) {
             descricao: '',
             createdRecId: '',
           };
-          showToast('Recorrente criada e lançamento do mês salvo!');
+          showToast('Lançamento salvo!');
           await render();
           document.getElementById('nl-valor')?.focus();
-          return;
+        } catch (err) {
+          if (err.name === 'AuthExpiredError') {
+            onAuthExpired(err);
+          } else {
+            showToast(err.message || 'Erro ao salvar.');
+          }
         }
-
-        await data.saveLancamento({
-          id: form.id || undefined,
-          data: form.data,
-          tipo: form.tipo,
-          valor,
-          descricao: form.descricao || form.categoria || 'Sem descrição',
-          forma_pagamento: form.tipo === 'saida' ? form.forma_pagamento : '',
-          cartao_id: form.tipo === 'saida' && form.forma_pagamento === 'cartao' ? form.cartao_id : '',
-          grupo: form.tipo === 'saida' ? form.grupo : '',
-          categoria: form.categoria,
-          status: form.status,
-          recorrencia_id: form.recorrencia_id || '',
-          parcela: form.parcela || '',
-          conta_id: form.conta_id,
-        });
-        if (editItem) {
-          ctx.state.draftNovo = null;
-          showToast('Lançamento atualizado!');
-          navigate('lancamentos');
-          return;
-        }
-        ctx.state.draftNovo = {
-          ...form,
-          id: '',
-          valor: '',
-          descricao: '',
-          createdRecId: '',
-        };
-        showToast('Lançamento salvo!');
-        await render();
-        document.getElementById('nl-valor')?.focus();
-      } catch (err) {
-        if (err.name === 'AuthExpiredError') {
-          onAuthExpired(err);
-        } else {
-          showToast(err.message || 'Erro ao salvar.');
-        }
-      }
+      });
     });
   }
 

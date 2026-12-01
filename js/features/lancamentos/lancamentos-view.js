@@ -3,6 +3,7 @@ import { confirmarPrevisto, filterLancamentos, getCategoriasParaFiltro, roundMon
 import { renderLoteView } from './lote-view.js';
 import { loadLoteDraft } from './lote-storage.js';
 import { icon } from '../../shared/icons.js';
+import { runWithBusy } from '../../core/api-activity.js';
 import { escapeHtml, formatBRL, formatBRLInput, formatDataBR } from '../../shared/format.js';
 
 export async function renderLancamentosView(root, ctx) {
@@ -264,34 +265,39 @@ export async function renderLancamentosView(root, ctx) {
         const alvo = snap.Lancamentos.find((l) => l.id === id);
         if (!alvo) return;
         const valorReal = formEl.elements.valorReal.value;
-        try {
-          const atualizado = confirmarPrevisto(alvo, valorReal);
-          await data.saveLancamento(atualizado);
-          confirmId = null;
-          showToast('Lançamento efetivado!');
-          render();
-        } catch (err) {
-          if (err.name === 'AuthExpiredError') onAuthExpired(err);
-          else showToast(err.message);
-        }
+        const submitBtn = formEl.querySelector('button[type="submit"]');
+        await runWithBusy(submitBtn, async () => {
+          try {
+            const atualizado = confirmarPrevisto(alvo, valorReal);
+            await data.saveLancamento(atualizado);
+            confirmId = null;
+            showToast('Lançamento efetivado!');
+            render();
+          } catch (err) {
+            if (err.name === 'AuthExpiredError') onAuthExpired(err);
+            else showToast(err.message);
+          }
+        }, { container: formEl.closest('.row-item') });
       })
     );
     root.querySelectorAll('[data-del]').forEach((b) =>
-      b.addEventListener('click', async () => {
+      b.addEventListener('click', () => {
         const id = b.dataset.del;
         const alvo = snap.Lancamentos.find((l) => l.id === id);
         const msg = alvo?.recorrencia_id && alvo?.status === 'previsto'
           ? 'Remover este previsto apenas deste mês? (Não será recriado automaticamente neste mês.)'
           : 'Excluir este lançamento?';
         if (!window.confirm(msg)) return;
-        try {
-          await data.deleteLancamento(id);
-          showToast(alvo?.recorrencia_id && alvo?.status === 'previsto' ? 'Previsto dispensado neste mês.' : 'Lançamento excluído.');
-          render();
-        } catch (err) {
-          if (err.name === 'AuthExpiredError') onAuthExpired(err);
-          else showToast(err.message);
-        }
+        runWithBusy(b, async () => {
+          try {
+            await data.deleteLancamento(id);
+            showToast(alvo?.recorrencia_id && alvo?.status === 'previsto' ? 'Previsto dispensado neste mês.' : 'Lançamento excluído.');
+            render();
+          } catch (err) {
+            if (err.name === 'AuthExpiredError') onAuthExpired(err);
+            else showToast(err.message);
+          }
+        }, { container: b.closest('.row-item') });
       })
     );
   }

@@ -2,6 +2,7 @@ import { GRUPOS } from '../../core/schema.js';
 import { roundMoney } from '../lancamentos/lancamentos-domain.js';
 import { calcularParcelaNoMes, projetarRecorrentesNoMes } from './recorrentes-domain.js';
 import { icon } from '../../shared/icons.js';
+import { runWithBusy } from '../../core/api-activity.js';
 import { currentMesISO, escapeHtml, formatBRL, formatMesLabel, shiftMes } from '../../shared/format.js';
 
 function nomeConfirmacaoBate(digitado, esperado) {
@@ -231,46 +232,51 @@ export async function renderRecorrentesView(root, ctx) {
         e.preventDefault();
         const rec = snap.Recorrentes.find((r) => r.id === formEl.dataset.saveRec);
         if (!rec) return;
-        try {
-          await data.saveRecorrente({
-            ...rec,
-            descricao: formEl.elements.descricao.value.trim(),
-            valor_estimado: formEl.elements.valor_estimado.value,
-            dia_vencimento: Number(formEl.elements.dia_vencimento.value) || rec.dia_vencimento,
-          }, { mesCorte: mes });
-          editRecId = null;
-          showToast('Recorrente atualizada (histórico realizado preservado).');
-          render();
-        } catch (err) {
-          if (err.name === 'AuthExpiredError') onAuthExpired(err);
-          else showToast(err.message);
-        }
+        const submitBtn = formEl.querySelector('button[type="submit"]');
+        await runWithBusy(submitBtn, async () => {
+          try {
+            await data.saveRecorrente({
+              ...rec,
+              descricao: formEl.elements.descricao.value.trim(),
+              valor_estimado: formEl.elements.valor_estimado.value,
+              dia_vencimento: Number(formEl.elements.dia_vencimento.value) || rec.dia_vencimento,
+            }, { mesCorte: mes });
+            editRecId = null;
+            showToast('Recorrente atualizada (histórico realizado preservado).');
+            render();
+          } catch (err) {
+            if (err.name === 'AuthExpiredError') onAuthExpired(err);
+            else showToast(err.message);
+          }
+        }, { container: formEl.closest('.row-item') });
       })
     );
 
     root.querySelectorAll('[data-toggle-rec]').forEach((b) =>
-      b.addEventListener('click', async () => {
+      b.addEventListener('click', () => {
         const rec = snap.Recorrentes.find((r) => r.id === b.dataset.toggleRec);
         if (!rec) return;
-        try {
-          const desativando = rec.ativa !== false;
-          const mesHoje = currentMesISO();
-          const mesCorte = mes < mesHoje ? mes : mesHoje;
-          await data.saveRecorrente(
-            { ...rec, ativa: !desativando },
-            desativando ? { mesCorte } : {}
-          );
-          deleteRecId = null;
-          showToast(
-            desativando
-              ? 'Recorrente desativada e lançamentos previstos futuros removidos.'
-              : 'Recorrente reativada.'
-          );
-          render();
-        } catch (err) {
-          if (err.name === 'AuthExpiredError') onAuthExpired(err);
-          else showToast(err.message);
-        }
+        runWithBusy(b, async () => {
+          try {
+            const desativando = rec.ativa !== false;
+            const mesHoje = currentMesISO();
+            const mesCorte = mes < mesHoje ? mes : mesHoje;
+            await data.saveRecorrente(
+              { ...rec, ativa: !desativando },
+              desativando ? { mesCorte } : {}
+            );
+            deleteRecId = null;
+            showToast(
+              desativando
+                ? 'Recorrente desativada e lançamentos previstos futuros removidos.'
+                : 'Recorrente reativada.'
+            );
+            render();
+          } catch (err) {
+            if (err.name === 'AuthExpiredError') onAuthExpired(err);
+            else showToast(err.message);
+          }
+        }, { container: b.closest('.row-item') });
       })
     );
 
@@ -295,19 +301,21 @@ export async function renderRecorrentesView(root, ctx) {
       });
     });
     root.querySelectorAll('[data-confirm-del-rec]').forEach((btn) =>
-      btn.addEventListener('click', async () => {
+      btn.addEventListener('click', () => {
         const rec = snap.Recorrentes.find((r) => r.id === btn.dataset.confirmDelRec);
         const inp = root.querySelector('[data-del-rec-input]');
         if (!rec || !nomeConfirmacaoBate(inp?.value, rec.descricao)) return;
-        try {
-          await data.deleteRecorrente(rec.id);
-          deleteRecId = null;
-          showToast(`Recorrente "${rec.descricao}" excluída (histórico realizado mantido).`);
-          render();
-        } catch (err) {
-          if (err.name === 'AuthExpiredError') onAuthExpired(err);
-          else showToast(err.message);
-        }
+        runWithBusy(btn, async () => {
+          try {
+            await data.deleteRecorrente(rec.id);
+            deleteRecId = null;
+            showToast(`Recorrente "${rec.descricao}" excluída (histórico realizado mantido).`);
+            render();
+          } catch (err) {
+            if (err.name === 'AuthExpiredError') onAuthExpired(err);
+            else showToast(err.message);
+          }
+        }, { container: btn.closest('.row-item') });
       })
     );
   }

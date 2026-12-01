@@ -1,4 +1,5 @@
 import { escapeHtml, formatBRL, formatBRLInput, formatDataBR, formatMesLabel } from '../../shared/format.js';
+import { runWithBusy } from '../../core/api-activity.js';
 
 const ICON_CLOCK = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
 const ICON_ALERT = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>`;
@@ -162,26 +163,42 @@ export function renderAvisosPanel(container, {
   container.querySelectorAll('[data-av-submit-confirm]').forEach((form) =>
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      uiState.avisoInline = null;
-      await onConfirmar?.(form.dataset.avSubmitConfirm, form.elements.valor.value);
+      const btn = form.querySelector('button[type="submit"]');
+      const card = form.closest('.aviso-item');
+      await runWithBusy(btn, async () => {
+        uiState.avisoInline = null;
+        await onConfirmar?.(form.dataset.avSubmitConfirm, form.elements.valor.value);
+      }, { container: card });
     })
   );
   container.querySelectorAll('[data-av-submit-remarcar]').forEach((form) =>
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      uiState.avisoInline = null;
-      await onRemarcar?.(form.dataset.avSubmitRemarcar, form.elements.data.value);
+      const btn = form.querySelector('button[type="submit"]');
+      const card = form.closest('.aviso-item');
+      await runWithBusy(btn, async () => {
+        uiState.avisoInline = null;
+        await onRemarcar?.(form.dataset.avSubmitRemarcar, form.elements.data.value);
+      }, { container: card });
     })
   );
   container.querySelectorAll('[data-av-del]').forEach((btn) =>
-    btn.addEventListener('click', () => onExcluir?.(btn.dataset.avDel))
+    btn.addEventListener('click', () =>
+      runWithBusy(btn, () => onExcluir?.(btn.dataset.avDel), { container: btn.closest('.aviso-item') })
+    )
   );
   container.querySelectorAll('[data-av-disp]').forEach((btn) =>
     btn.addEventListener('click', () =>
-      onDispensar?.({ tipo: btn.dataset.avDisp, ref_id: btn.dataset.avRef, data: btn.dataset.avData })
+      runWithBusy(
+        btn,
+        () => onDispensar?.({ tipo: btn.dataset.avDisp, ref_id: btn.dataset.avRef, data: btn.dataset.avData }),
+        { container: btn.closest('.aviso-item') }
+      )
     )
   );
   container.querySelectorAll('[data-av-fechar]').forEach((btn) =>
-    btn.addEventListener('click', () => onFecharConquista?.(btn.dataset.avFechar))
+    btn.addEventListener('click', () =>
+      runWithBusy(btn, () => onFecharConquista?.(btn.dataset.avFechar), { container: btn.closest('.aviso-item') })
+    )
   );
 }

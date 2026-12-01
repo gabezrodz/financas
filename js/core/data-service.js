@@ -20,6 +20,7 @@ import { calcularPatrimonio, validarEncerramentoConta } from '../features/patrim
 import { avaliarConquistas } from '../features/patrimonio/conquistas-domain.js';
 import { calcularResumoLiberdade } from '../features/liberdade/liberdade-domain.js';
 import { createEmptyState } from './adapters/local-adapter.js';
+import { apiActivity } from './api-activity.js';
 
 function makeId(prefix = 'id') {
   if (globalThis.crypto?.randomUUID) return `${prefix}-${globalThis.crypto.randomUUID().slice(0, 8)}`;
@@ -105,7 +106,7 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
     if (loadPromise && !forceReload) return loadPromise;
 
     const gen = ++loadGeneration;
-    const currentPromise = (async () => {
+    const currentPromise = apiActivity.track(async () => {
       try {
         const loaded = await adapter.loadAll();
         if (gen !== loadGeneration) return state || { ...createEmptyState(), ...loaded };
@@ -132,7 +133,7 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
         }
         throw err;
       }
-    })();
+    });
 
     loadPromise = currentPromise;
     try {
@@ -144,16 +145,18 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
 
   // Persiste antes de commitar no estado em memória para evitar dirty state em falha de rede/401
   async function commitSheet(sheetName, nextRows) {
-    if (adapter.saveSheet) {
-      await adapter.saveSheet(sheetName, nextRows);
-    } else {
-      await adapter.saveAll({ ...state, [sheetName]: nextRows });
-    }
-    state[sheetName] = nextRows;
-    offlineReadOnly = false;
-    authRequired = false;
-    lastSyncAt = new Date().toISOString();
-    writeCache(state);
+    await apiActivity.track(async () => {
+      if (adapter.saveSheet) {
+        await adapter.saveSheet(sheetName, nextRows);
+      } else {
+        await adapter.saveAll({ ...state, [sheetName]: nextRows });
+      }
+      state[sheetName] = nextRows;
+      offlineReadOnly = false;
+      authRequired = false;
+      lastSyncAt = new Date().toISOString();
+      writeCache(state);
+    });
   }
 
   async function syncConquistas() {

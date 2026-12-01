@@ -20,6 +20,13 @@
   <link rel="stylesheet" href="./css/app.css">
 </head>
 <body>
+  <div id="api-progress" class="api-progress" aria-hidden="true">
+    <span class="api-progress-bar"></span>
+  </div>
+  <div id="api-sync-pill" class="api-sync-pill" role="status" aria-live="polite" hidden>
+    <span class="api-spinner" aria-hidden="true"></span>
+    <span>Sincronizando…</span>
+  </div>
   <div id="app" class="app-shell">
     <aside id="sidebar" class="sidebar" aria-label="Navegação principal"></aside>
     <div class="main-col">

@@ -130,3 +130,63 @@ test('Hallmark polish: contraste dark em .btn-danger-solid, ícones SVG consiste
   assert.match(css, /\.nav-item\s*\{[^}]*white-space:\s*nowrap/, 'Itens da sidebar nunca devem quebrar em duas linhas');
   assert.match(css, /\.nav-item\s*\{[^}]*text-align:\s*left/, 'Itens da sidebar devem alinhar à esquerda');
 });
+
+test('API activity: rastreador conta chamadas concorrentes, runWithBusy bloqueia duplo clique e UI exibe barra + spinner', async () => {
+  const { createApiActivityTracker, runWithBusy } = await import('../js/core/api-activity.js');
+  const tracker = createApiActivityTracker();
+  const events = [];
+  tracker.subscribe((ev) => events.push(ev));
+
+  let releaseFirst;
+  const p1 = tracker.track(() => new Promise((r) => { releaseFirst = r; }));
+  const p2 = tracker.track(async () => 'ok2');
+  assert.equal(tracker.isBusy(), true);
+  assert.equal(tracker.getCount(), 2);
+
+  await p2;
+  assert.equal(tracker.getCount(), 1);
+  assert.equal(tracker.isBusy(), true);
+
+  releaseFirst('ok1');
+  assert.equal(await p1, 'ok1');
+  assert.equal(tracker.getCount(), 0);
+  assert.equal(tracker.isBusy(), false);
+  assert.equal(events.at(-1).busy, false);
+
+  // Mesmo quando falha, decrementa corretamente
+  await assert.rejects(() => tracker.track(async () => { throw new Error('boom'); }), /boom/);
+  assert.equal(tracker.getCount(), 0);
+
+  // runWithBusy ativa estado visual e impede duplo clique
+  const classes = new Set();
+  const attrs = new Map();
+  const fakeBtn = {
+    dataset: {},
+    disabled: false,
+    isConnected: true,
+    classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) },
+    setAttribute: (k, v) => attrs.set(k, v),
+    removeAttribute: (k) => attrs.delete(k),
+  };
+  let calls = 0;
+  let releaseWork;
+  const firstRun = runWithBusy(fakeBtn, () => new Promise((r) => { calls += 1; releaseWork = r; }));
+  const dupRun = runWithBusy(fakeBtn, async () => { calls += 1; });
+  assert.equal(calls, 1, 'Segundo clique enquanto ocupado deve ser ignorado');
+  assert.equal(fakeBtn.disabled, true);
+  assert.equal(classes.has('is-busy'), true);
+  assert.equal(attrs.get('aria-busy'), 'true');
+  releaseWork('done');
+  await Promise.all([firstRun, dupRun]);
+  assert.equal(fakeBtn.disabled, false);
+  assert.equal(classes.has('is-busy'), false);
+
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'css/app.css'), 'utf8');
+  const avisosSrc = fs.readFileSync(path.join(ROOT, 'js/features/dashboard/avisos-panel.js'), 'utf8');
+  assert.match(html, /id="api-progress"/);
+  assert.match(html, /id="api-sync-pill"/);
+  assert.match(css, /@keyframes\s+apiProgressSlide/);
+  assert.match(css, /\.btn\.is-busy::before/);
+  assert.match(avisosSrc, /runWithBusy/);
+});

@@ -4,6 +4,7 @@ import { parseValorBRL } from '../../features/lancamentos/lancamentos-domain.js'
 import { APP_CONFIG } from '../../config.js';
 import { createEmptyState } from './local-adapter.js';
 import { AuthExpiredError } from '../auth.js';
+import { apiActivity } from '../api-activity.js';
 
 export class GoogleApiError extends Error {
   constructor(message, { status = 0, details = '' } = {}) {
@@ -201,25 +202,27 @@ export function createGoogleSheetsAdapter({
   let ensurePromise = null;
 
   async function apiFetch(url, options = {}, retried = false) {
-    const token = retried ? await auth.refreshSilently() : await auth.ensureToken();
-    const res = await fetchImpl(url, {
-      ...options,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        ...(options.headers || {}),
-      },
+    return apiActivity.track(async () => {
+      const token = retried ? await auth.refreshSilently() : await auth.ensureToken();
+      const res = await fetchImpl(url, {
+        ...options,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          ...(options.headers || {}),
+        },
+      });
+      if (res.status === 401) {
+        if (!retried) return apiFetch(url, options, true);
+        throw new AuthExpiredError();
+      }
+      if (!res.ok) {
+        const raw = res.text ? await res.text() : `HTTP ${res.status}`;
+        const { message, details } = parseGoogleErrorText(raw, res.status);
+        throw new GoogleApiError(message, { status: res.status, details });
+      }
+      return res.json();
     });
-    if (res.status === 401) {
-      if (!retried) return apiFetch(url, options, true);
-      throw new AuthExpiredError();
-    }
-    if (!res.ok) {
-      const raw = res.text ? await res.text() : `HTTP ${res.status}`;
-      const { message, details } = parseGoogleErrorText(raw, res.status);
-      throw new GoogleApiError(message, { status: res.status, details });
-    }
-    return res.json();
   }
 
   async function applyAlertFormatting(id, sheetsMeta = []) {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'financas-app-v27';
+const CACHE_NAME = 'financas-app-v28';
 
 const PRECACHE_ASSETS = [
   './',
@@ -17,6 +17,7 @@ const PRECACHE_ASSETS = [
   './js/core/migrations.js',
   './js/core/auth.js',
   './js/core/reconnect.js',
+  './js/core/api-activity.js',
   './js/core/data-service.js',
   './js/core/adapters/local-adapter.js',
   './js/core/adapters/sheets-adapter.js',
