@@ -111,8 +111,14 @@ export async function renderLoteView(root, ctx) {
 
     const catSelectOptions = (cats, current) => {
       const list = cats.includes(current) || !current ? cats : [current, ...cats];
-      if (list.length === 0) return `<option value="">Sem categorias</option>`;
-      return list.map((c) => `<option value="${escapeHtml(c)}" ${c === current ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
+      const placeholder = !current ? `<option value="" selected>Selecione...</option>` : '';
+      if (list.length === 0) return placeholder || `<option value="">Sem categorias</option>`;
+      return placeholder + list.map((c) => `<option value="${escapeHtml(c)}" ${c === current ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
+    };
+
+    const cardSelectOptions = (current) => {
+      const placeholder = !current ? `<option value="" selected>Selecione...</option>` : '';
+      return placeholder + cartoesAtivos.map((c) => `<option value="${escapeHtml(c.id)}" ${c.id === current ? 'selected' : ''}>${escapeHtml(c.nome)}</option>`).join('');
     };
 
     const templateCard = `
@@ -172,9 +178,7 @@ export async function renderLoteView(root, ctx) {
               ${ui.modelo.forma_pagamento === 'cartao' ? `
                 <div class="field">
                   <label class="field-label" for="lm-cartao">Cartão</label>
-                  <select id="lm-cartao" data-lm="cartao_id">
-                    ${cartoesAtivos.map((c) => `<option value="${escapeHtml(c.id)}" ${ui.modelo.cartao_id === c.id ? 'selected' : ''}>${escapeHtml(c.nome)}</option>`).join('')}
-                  </select>
+                  <select id="lm-cartao" data-lm="cartao_id">${cardSelectOptions(ui.modelo.cartao_id)}</select>
                 </div>
               ` : ''}
             ` : ''}
@@ -245,9 +249,7 @@ export async function renderLoteView(root, ctx) {
                             <option value="cartao" ${l.forma_pagamento === 'cartao' ? 'selected' : ''}>Cartão</option>
                           </select>
                           ${l.forma_pagamento === 'cartao' ? `
-                            <select class="${ov('cartao_id')}" data-lr="${idx}" data-lf="cartao_id">
-                              ${cartoesAtivos.map((c) => `<option value="${escapeHtml(c.id)}" ${l.cartao_id === c.id ? 'selected' : ''}>${escapeHtml(c.nome)}</option>`).join('')}
-                            </select>
+                            <select class="${ov('cartao_id')}" data-lr="${idx}" data-lf="cartao_id">${cardSelectOptions(l.cartao_id)}</select>
                           ` : ''}
                         </div>
                       ` : '<span class="muted">Entrada</span>'}
@@ -325,9 +327,7 @@ export async function renderLoteView(root, ctx) {
                         </select>
                       </div>
                       ${l.forma_pagamento === 'cartao' ? `
-                        <select class="${ov('cartao_id')}" data-lr="${idx}" data-lf="cartao_id">
-                          ${cartoesAtivos.map((c) => `<option value="${escapeHtml(c.id)}" ${l.cartao_id === c.id ? 'selected' : ''}>${escapeHtml(c.nome)}</option>`).join('')}
-                        </select>
+                        <select class="${ov('cartao_id')}" data-lr="${idx}" data-lf="cartao_id">${cardSelectOptions(l.cartao_id)}</select>
                       ` : ''}
                     ` : ''}
                     <select class="${ov('categoria')}" data-lr="${idx}" data-lf="categoria">${catSelectOptions(cats, l.categoria)}</select>
@@ -359,9 +359,20 @@ export async function renderLoteView(root, ctx) {
       ui.preencher = e.target.checked;
       draw();
     });
+    const novaLinhaComDefaults = () => {
+      if (ui.preencher) return criarLinhaVazia(ui.modelo);
+      const grupoPadrao = GRUPOS[4].nome;
+      return criarLinhaVazia({
+        tipo: 'saida',
+        grupo: grupoPadrao,
+        categoria: catsPorGrupo(grupoPadrao)[0] || '',
+        cartao_id: cartoesAtivos[0]?.id || '',
+      });
+    };
+
     document.getElementById('lote-add-row')?.addEventListener('click', () => {
       if (ui.linhas.length >= LOTE_MAX_LINHAS) return;
-      ui.linhas.push(criarLinhaVazia(ui.preencher ? ui.modelo : {}));
+      ui.linhas.push(novaLinhaComDefaults());
       draw();
     });
     document.getElementById('lote-back')?.addEventListener('click', () => {
@@ -389,11 +400,25 @@ export async function renderLoteView(root, ctx) {
           const cats = categoriasPara(ui.modelo.tipo, ui.modelo.grupo);
           ui.modelo.categoria = cats[0] || '';
         }
+        if (k === 'forma_pagamento' && el.value === 'cartao' && !ui.modelo.cartao_id) {
+          ui.modelo.cartao_id = cartoesAtivos[0]?.id || '';
+        }
         if (ui.preencher) {
           ui.linhas = aplicarModeloLote(ui.linhas, ui.modelo, ui.campos);
         }
-        if (ev === 'change') draw();
-        else updateFooterOnly();
+        if (ev === 'change') {
+          draw();
+        } else {
+          if (k === 'valor' && ui.preencher && ui.campos.has('valor')) {
+            root.querySelectorAll('input[data-lf="valor"]').forEach((inp) => {
+              const idx = Number(inp.dataset.lr);
+              if (!ui.linhas[idx]?.overrides?.has('valor')) {
+                inp.value = ui.modelo.valor;
+              }
+            });
+          }
+          updateFooterOnly();
+        }
       });
     });
 
@@ -411,6 +436,9 @@ export async function renderLoteView(root, ctx) {
           return;
         }
         if (campo === 'forma_pagamento') {
+          if (el.value === 'cartao' && !ui.linhas[idx].cartao_id) {
+            ui.linhas[idx].cartao_id = cartoesAtivos[0]?.id || '';
+          }
           draw();
           return;
         }

@@ -14,7 +14,7 @@ export const ROUTES = [
 
 export const MOBILE_BOTTOM_IDS = ['dashboard', 'lancamentos', 'liberdade', 'config'];
 
-export function renderNavigation({ route, mes, theme, authState, onNavigate, onChangeMes, onToggleTheme, onAuthAction }) {
+export function renderNavigation({ route, mes, theme, authState, dataMode, onNavigate, onChangeMes, onToggleTheme, onAuthAction }) {
   const sidebar = document.getElementById('sidebar');
   const topbar = document.getElementById('topbar');
   const bottomNav = document.getElementById('bottom-nav');
@@ -44,8 +44,8 @@ export function renderNavigation({ route, mes, theme, authState, onNavigate, onC
         ${theme === 'dark' ? '☀ Tema claro' : '☾ Tema escuro'}
       </button>
       ${authState.configured ? `
-        <button type="button" class="icon-btn" id="sb-auth-btn" data-tooltip="${authState.signedIn ? 'Desconectar da conta Google atual' : 'Conectar à sua planilha privada no Google Sheets'}">
-          ${authState.signedIn ? '✓ Google conectado (Sair)' : 'Entrar com Google'}
+        <button type="button" class="icon-btn" id="sb-auth-btn" data-tooltip="${authState.signedIn ? 'Desconectar da conta Google atual' : 'Conectar ou reconectar para sincronizar com sua planilha no Google Sheets'}">
+          ${authState.signedIn ? '✓ Google conectado (Sair)' : dataMode === 'sheets' ? 'Reconectar Google' : 'Entrar com Google'}
         </button>
       ` : `
         <div class="muted" style="font-size:13px;padding:4px 6px;">Modo local (demo)</div>

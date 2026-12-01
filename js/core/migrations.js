@@ -41,6 +41,7 @@ export function migrarEstadoV1ParaV2(inputState = {}) {
         : '';
     return {
       ...c,
+      ativa: isReserva ? true : c.ativa !== false,
       tipo_investimento: tipoInv,
       obrigatoria: isReserva ? true : Boolean(c.obrigatoria),
     };
@@ -70,6 +71,7 @@ export function migrarEstadoV1ParaV2(inputState = {}) {
     if (isReserva) hasMetaReserva = true;
     return {
       ...m,
+      ativa: isReserva ? true : m.ativa !== false,
       categoria: isReserva ? RESERVA_NOME : String(m.categoria || ''),
       obrigatoria: isReserva ? true : Boolean(m.obrigatoria),
     };

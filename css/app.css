@@ -840,9 +840,7 @@ textarea {
 }
 
 .lote-sticky-model {
-  position: sticky;
-  top: calc(64px + env(safe-area-inset-top, 0px));
-  z-index: 15;
+  position: relative;
 }
 
 .lote-table {

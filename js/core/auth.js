@@ -37,6 +37,7 @@ export function createGoogleAuth({
   }
 
   function clearToken() {
+    const hadSession = accessToken !== null || expiresAt !== 0;
     accessToken = null;
     expiresAt = 0;
     try {
@@ -44,7 +45,7 @@ export function createGoogleAuth({
     } catch {
       // ignora
     }
-    notify();
+    if (hadSession) notify();
   }
 
   function getState() {

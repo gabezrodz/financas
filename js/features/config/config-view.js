@@ -76,10 +76,10 @@ export async function renderConfigView(root, ctx) {
                   </div>
                 </div>
                 ${isEdit ? `
-                  <form data-save-card="${escapeHtml(c.id)}" style="display:grid;grid-template-columns:1fr auto auto auto;gap:8px;align-items:center;background:var(--surface2);padding:10px;border-radius:var(--radius-sm);">
-                    <input type="text" name="nome" value="${escapeHtml(c.nome)}" placeholder="Nome" required>
-                    <input type="color" name="cor" value="${escapeHtml(c.cor)}" aria-label="Cor do cartão" style="width:48px;padding:4px;">
-                    <input type="number" inputmode="numeric" min="1" max="31" name="dia_fechamento" value="${escapeHtml(c.dia_fechamento)}" placeholder="Dia" style="width:76px;">
+                  <form data-save-card="${escapeHtml(c.id)}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--surface2);padding:10px;border-radius:var(--radius-sm);">
+                    <input type="text" name="nome" value="${escapeHtml(c.nome)}" placeholder="Nome" required style="flex:1 1 130px;min-width:0;">
+                    <input type="color" name="cor" value="${escapeHtml(c.cor)}" aria-label="Cor do cartão" style="width:48px;padding:4px;flex:0 0 48px;">
+                    <input type="number" inputmode="numeric" min="1" max="31" name="dia_fechamento" value="${escapeHtml(c.dia_fechamento)}" placeholder="Dia" style="width:76px;flex:0 0 76px;">
                     <button type="submit" class="btn btn-primary btn-sm">Salvar</button>
                   </form>
                 ` : ''}
@@ -182,8 +182,8 @@ export async function renderConfigView(root, ctx) {
             </div>
           </div>
           ${isEdit ? `
-            <form data-save-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}" style="display:flex;gap:8px;background:var(--surface2);padding:10px;border-radius:var(--radius-sm);">
-              <input type="text" name="novoNome" value="${escapeHtml(c.categoria)}" required>
+            <form data-save-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}" style="display:flex;flex-wrap:wrap;gap:8px;background:var(--surface2);padding:10px;border-radius:var(--radius-sm);">
+              <input type="text" name="novoNome" value="${escapeHtml(c.categoria)}" required style="flex:1 1 140px;min-width:0;">
               <button type="submit" class="btn btn-primary btn-sm">Salvar</button>
               <button type="button" class="btn btn-sm" data-cancel-cat>Cancelar</button>
             </form>

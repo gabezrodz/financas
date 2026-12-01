@@ -95,7 +95,7 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
   }
 
   async function ensureLoaded(forceReload = false) {
-    if (state && !forceReload && !offlineReadOnly) return state;
+    if (state && !forceReload) return state;
     if (loadPromise && !forceReload) return loadPromise;
 
     loadPromise = (async () => {

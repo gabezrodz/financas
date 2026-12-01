@@ -377,7 +377,15 @@ export async function renderLiberdadeView(root, ctx) {
     bind();
   }
 
+  let cleanupDocListeners = null;
+
+  function clearDocListeners() {
+    cleanupDocListeners?.();
+    cleanupDocListeners = null;
+  }
+
   function bind() {
+    clearDocListeners();
     root.querySelectorAll('[data-lib-tip]').forEach((b) =>
       b.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -386,21 +394,33 @@ export async function renderLiberdadeView(root, ctx) {
       })
     );
 
-    const onDocClick = (e) => {
-      if (ui.openTip && !e.target.closest?.('.lib-tip-wrap')) {
-        ui.openTip = null;
-        draw();
-      }
-    };
-    const onKey = (e) => {
-      if (e.key === 'Escape' && ui.openTip) {
-        ui.openTip = null;
-        draw();
-      }
-    };
     if (ui.openTip) {
-      document.addEventListener('click', onDocClick, { once: true });
-      document.addEventListener('keydown', onKey, { once: true });
+      const onDocClick = (e) => {
+        if (!root.isConnected || !root.querySelector('.lib-tip-wrap')) {
+          clearDocListeners();
+          return;
+        }
+        if (ui.openTip && !e.target.closest?.('.lib-tip-wrap')) {
+          ui.openTip = null;
+          draw();
+        }
+      };
+      const onKey = (e) => {
+        if (!root.isConnected || !root.querySelector('.lib-tip-wrap')) {
+          clearDocListeners();
+          return;
+        }
+        if (e.key === 'Escape' && ui.openTip) {
+          ui.openTip = null;
+          draw();
+        }
+      };
+      document.addEventListener('click', onDocClick);
+      document.addEventListener('keydown', onKey);
+      cleanupDocListeners = () => {
+        document.removeEventListener('click', onDocClick);
+        document.removeEventListener('keydown', onKey);
+      };
     }
 
     document.getElementById('btn-novo-aporte')?.addEventListener('click', () => {

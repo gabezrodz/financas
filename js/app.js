@@ -43,6 +43,18 @@ async function handleInstallApp() {
 
 pwaInstaller.onChange(() => renderStatusBanner());
 
+function resetViewUIState() {
+  state.configUI = null;
+  state.draftNovo = null;
+  state.loteUI = null;
+  state.lancFiltros = null;
+  state.libUI = null;
+  state.grafUI = null;
+  state.dashExpandido = null;
+  state.avisoInline = null;
+  state.avisosVerTodos = false;
+}
+
 function selectAdapter() {
   const configured = auth.getState().configured;
   const savedMode = localStorage.getItem(MODE_KEY);
@@ -52,13 +64,13 @@ function selectAdapter() {
     localStorage.setItem(MODE_KEY, 'sheets');
     if (data?.getMode() !== 'sheets') {
       data = createDataService(createGoogleSheetsAdapter({ auth }));
-      state.configUI = null;
+      resetViewUIState();
     }
     if (auth.getState().signedIn) state.authBanner = null;
   } else {
     if (data?.getMode() !== 'local') {
       data = createDataService(localAdapter);
-      state.configUI = null;
+      resetViewUIState();
     }
   }
 }
@@ -66,12 +78,16 @@ function selectAdapter() {
 selectAdapter();
 auth.onStateChange((st) => {
   if (st.signedIn) {
+    const wasSheets = localStorage.getItem(MODE_KEY) === 'sheets';
     // Descarta dados do modo de teste ao conectar conta Google (F1)
-    if (localStorage.getItem(MODE_KEY) !== 'sheets') {
+    if (!wasSheets) {
       discardTestModeStorage({ localAdapter, storage: localStorage });
     }
     localStorage.setItem(MODE_KEY, 'sheets');
     state.authBanner = null;
+    selectAdapter();
+    data.refresh().catch(() => {}).finally(() => render());
+    return;
   }
   selectAdapter();
   render();
@@ -117,12 +133,13 @@ async function handleReconnect() {
 }
 
 async function handleAuthAction() {
-  if (auth.getState().signedIn || localStorage.getItem(MODE_KEY) === 'sheets') {
+  if (auth.getState().signedIn) {
     localStorage.removeItem(MODE_KEY);
     // Limpa ID de planilha e caches ao trocar explicitamente de conta Google (Minor #4)
     localStorage.removeItem('financas_spreadsheet_id');
     localStorage.removeItem('financas_app_cache_v1');
     localStorage.removeItem('financas_app_cache_sheets_v1');
+    resetViewUIState();
     auth.signOut();
     showToast('Desconectado do Google.');
     return;
@@ -140,7 +157,7 @@ function handleStartTestMode() {
 function handleExitTestMode() {
   discardTestModeStorage({ localAdapter, storage: localStorage });
   localStorage.removeItem(MODE_KEY);
-  state.configUI = null;
+  resetViewUIState();
   showToast('Você saiu do modo de teste.');
   render();
 }
@@ -269,15 +286,7 @@ export async function render() {
   });
 
   try {
-    try {
-      await data.gerarPrevistos(state.mes);
-    } catch (genErr) {
-      if (genErr instanceof AuthExpiredError || genErr?.name === 'AuthExpiredError') {
-        state.authBanner = RECONNECT_SYNC_MESSAGE;
-      } else {
-        throw genErr;
-      }
-    }
+    await data.gerarPrevistos(state.mes);
 
     const renderer = await loadViewRenderer(state.route);
     await renderer(root, {

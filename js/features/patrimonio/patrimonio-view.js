@@ -284,9 +284,9 @@ export async function renderPatrimonioView(root, ctx) {
                   </div>
                 </div>
                 ${saldoContaId === c.id ? `
-                  <form data-form-saldo="${escapeHtml(c.id)}" style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;background:var(--surface2);padding:10px;border-radius:var(--radius-sm);">
-                    <input type="text" inputmode="decimal" name="saldo" value="${escapeHtml(formatBRLInput(c.saldoAtual))}" placeholder="Saldo atual" required>
-                    <input type="date" name="data" value="${todayISO()}" required>
+                  <form data-form-saldo="${escapeHtml(c.id)}" style="display:flex;flex-wrap:wrap;gap:8px;background:var(--surface2);padding:10px;border-radius:var(--radius-sm);">
+                    <input type="text" inputmode="decimal" name="saldo" value="${escapeHtml(formatBRLInput(c.saldoAtual))}" placeholder="Saldo atual" required style="flex:1 1 130px;min-width:0;">
+                    <input type="date" name="data" value="${todayISO()}" required style="flex:1 1 140px;min-width:0;">
                     <button type="submit" class="btn btn-primary btn-sm">Salvar</button>
                   </form>
                 ` : ''}
