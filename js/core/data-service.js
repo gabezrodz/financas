@@ -454,6 +454,15 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
       return record;
     },
 
+    async deleteCartao(id) {
+      const s = await ensureLoaded();
+      const idx = s.Cartoes.findIndex((c) => c.id === id);
+      if (idx < 0) return false;
+      const next = s.Cartoes.filter((_, i) => i !== idx);
+      await commitSheet('Cartoes', next);
+      return true;
+    },
+
     async listMetas() {
       const s = await ensureLoaded();
       return structuredClone(s.Metas);

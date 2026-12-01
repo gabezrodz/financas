@@ -69,5 +69,26 @@ test('Config: excluir categoria remove tag não obrigatória e protege Reserva d
 
   const cfgSrc = fs.readFileSync(path.join(ROOT, 'js/features/config/config-view.js'), 'utf8');
   assert.match(cfgSrc, /data-ask-del-cat/);
+  assert.match(cfgSrc, /data-del-cat-input/);
   assert.match(cfgSrc, /data-confirm-del-cat/);
+  assert.match(cfgSrc, /data-ask-del-card/);
+  assert.match(cfgSrc, /data-del-card-input/);
+  assert.match(cfgSrc, /data-confirm-del-card/);
+
+  // Também exclui subcategoria de entrada e cartão
+  const okEnt = await data.deleteCategoria({ tipo: 'entrada', grupo: '', categoria: 'Bonificações' });
+  assert.equal(okEnt, true);
+  assert.equal((await data.listCategorias()).some((c) => c.tipo === 'entrada' && c.categoria === 'Bonificações'), false);
+
+  const card = await data.saveCartao({ nome: 'Inter', cor: '#EC7000', ativo: true });
+  assert.equal((await data.listCartoes()).some((c) => c.id === card.id), true);
+  const okCard = await data.deleteCartao(card.id);
+  assert.equal(okCard, true);
+  assert.equal((await data.listCartoes()).some((c) => c.id === card.id), false);
+
+  const { nomeConfirmacaoBate } = await import('../js/features/config/config-view.js');
+  assert.equal(nomeConfirmacaoBate('Inter', 'Inter'), true);
+  assert.equal(nomeConfirmacaoBate('  inter ', 'Inter'), true);
+  assert.equal(nomeConfirmacaoBate('Int', 'Inter'), false);
+  assert.equal(nomeConfirmacaoBate('', 'Inter'), false);
 });

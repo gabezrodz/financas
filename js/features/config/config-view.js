@@ -12,6 +12,12 @@ import { escapeHtml } from '../../shared/format.js';
 export const PORCENTAGENS_HEADER_TOOLTIP =
   'Essas margens iniciais são as recomendadas pelos estudiosos de finanças pessoais, mas você deve ajustar cada percentual de acordo com a sua realidade.';
 
+export function nomeConfirmacaoBate(digitado, esperado) {
+  const alvo = String(esperado || '').trim().toLowerCase();
+  if (!alvo) return false;
+  return String(digitado || '').trim().toLowerCase() === alvo;
+}
+
 export const GRUPO_TOOLTIPS = Object.freeze({
   'Custo fixo':
     'Aqui você deve ajustar de acordo com a sua realidade. Idealmente, valores entre 30% e 35% são ótimos, entre 40% e 50% são OK, de 50% a 70% já são alerta e acima de 70% é crítico.',
@@ -122,8 +128,25 @@ export async function renderConfigView(root, ctx) {
                     </div>
                     <div class="row wrap">
                       <button type="submit" class="btn btn-primary btn-sm">Salvar cartão</button>
-                      <button type="button" class="btn btn-sm" data-edit-card="${escapeHtml(c.id)}">Cancelar</button>
+                      <button type="button" class="btn btn-sm btn-danger" data-ask-del-card="${escapeHtml(c.id)}">${icon('trash', 14)}Excluir</button>
+                      <button type="button" class="btn btn-sm btn-ghost" data-edit-card="${escapeHtml(c.id)}">Cancelar</button>
                     </div>
+                    ${localState.confirmDelCardId === c.id ? `
+                      <div class="alert late" role="alert" style="flex-direction:column;align-items:stretch;">
+                        <div class="row" style="align-items:flex-start;">
+                          <span class="ai">${icon('alert', 18)}</span>
+                          <span class="at">
+                            <strong>Excluir cartão "${escapeHtml(c.nome)}"?</strong><br>
+                            <span class="small">Ele sai da lista de cartões, mas lançamentos antigos continuam no histórico. Digite <strong>${escapeHtml(c.nome)}</strong> abaixo para confirmar:</span>
+                          </span>
+                        </div>
+                        <div class="row wrap">
+                          <input type="text" data-del-card-input data-expected="${escapeHtml(c.nome)}" placeholder="Digite ${escapeHtml(c.nome)}" autocomplete="off" style="flex:1 1 160px;">
+                          <button type="button" class="btn btn-sm btn-danger-solid" data-confirm-del-card="${escapeHtml(c.id)}" data-expected="${escapeHtml(c.nome)}" disabled>Confirmar exclusão</button>
+                          <button type="button" class="btn btn-sm" data-cancel-del-card>Cancelar</button>
+                        </div>
+                      </div>
+                    ` : ''}
                   </form>
                 ` : ''}
               </div>
@@ -253,13 +276,19 @@ export async function renderConfigView(root, ctx) {
             <button type="button" class="btn btn-sm btn-ghost" data-cancel-cat>Fechar</button>
           </div>
           ${confirmingDel ? `
-            <div class="alert late" role="alert">
-              <span class="ai">${icon('alert', 18)}</span>
-              <span class="at"><strong>Excluir "${escapeHtml(c.categoria)}"?</strong> Ela sai da lista de categorias, mas lançamentos antigos continuam no histórico.</span>
-              <span class="aa">
-                <button type="button" class="btn btn-sm btn-danger-solid" data-confirm-del-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}">Confirmar exclusão</button>
+            <div class="alert late" role="alert" style="flex-direction:column;align-items:stretch;">
+              <div class="row" style="align-items:flex-start;">
+                <span class="ai">${icon('alert', 18)}</span>
+                <span class="at">
+                  <strong>Excluir "${escapeHtml(c.categoria)}"?</strong><br>
+                  <span class="small">Ela sai da lista, mas lançamentos antigos continuam no histórico. Digite <strong>${escapeHtml(c.categoria)}</strong> abaixo para confirmar:</span>
+                </span>
+              </div>
+              <div class="row wrap">
+                <input type="text" data-del-cat-input data-expected="${escapeHtml(c.categoria)}" placeholder="Digite ${escapeHtml(c.categoria)}" autocomplete="off" style="flex:1 1 160px;">
+                <button type="button" class="btn btn-sm btn-danger-solid" data-confirm-del-cat data-tipo="${escapeHtml(c.tipo)}" data-grupo="${escapeHtml(c.grupo)}" data-categoria="${escapeHtml(c.categoria)}" disabled>Confirmar exclusão</button>
                 <button type="button" class="btn btn-sm" data-cancel-del-cat>Cancelar</button>
-              </span>
+              </div>
             </div>
           ` : ''}
         </form>
@@ -364,7 +393,7 @@ export async function renderConfigView(root, ctx) {
         <div class="hrow">
           <div>
             <h2>Subcategorias de entrada</h2>
-            <p class="note">Clique numa tag para renomear ou desativar, ou use as setas para reordenar.</p>
+            <p class="note">Clique numa tag para renomear, desativar ou excluir, ou use as setas para reordenar.</p>
           </div>
         </div>
         <div class="list">
@@ -512,12 +541,54 @@ export async function renderConfigView(root, ctx) {
         if (localState.editCardId === id) {
           localState.editCardId = null;
           localState.editCardCor = null;
+          localState.confirmDelCardId = null;
         } else {
           const card = cartoes.find((c) => c.id === id);
           localState.editCardId = id;
           localState.editCardCor = card?.cor || '#EC7000';
+          localState.confirmDelCardId = null;
         }
         draw();
+      })
+    );
+
+    root.querySelectorAll('[data-ask-del-card]').forEach((b) =>
+      b.addEventListener('click', () => {
+        localState.confirmDelCardId = b.dataset.askDelCard;
+        draw();
+        root.querySelector('[data-del-card-input]')?.focus();
+      })
+    );
+    root.querySelectorAll('[data-cancel-del-card]').forEach((b) =>
+      b.addEventListener('click', () => {
+        localState.confirmDelCardId = null;
+        draw();
+      })
+    );
+    root.querySelectorAll('[data-del-card-input]').forEach((inp) =>
+      inp.addEventListener('input', () => {
+        const btn = root.querySelector('[data-confirm-del-card]');
+        if (btn) btn.disabled = !nomeConfirmacaoBate(inp.value, inp.dataset.expected);
+      })
+    );
+    root.querySelectorAll('[data-confirm-del-card]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const inp = root.querySelector('[data-del-card-input]');
+        if (!nomeConfirmacaoBate(inp?.value, b.dataset.expected)) {
+          showToast(`Digite "${b.dataset.expected}" para confirmar a exclusão.`);
+          return;
+        }
+        try {
+          await data.deleteCartao(b.dataset.confirmDelCard);
+          localState.editCardId = null;
+          localState.editCardCor = null;
+          localState.confirmDelCardId = null;
+          showToast(`Cartão "${b.dataset.expected}" excluído.`);
+          render();
+        } catch (err) {
+          if (err.name === 'AuthExpiredError') onAuthExpired(err);
+          else showToast(err.message);
+        }
       })
     );
 
@@ -775,14 +846,29 @@ export async function renderConfigView(root, ctx) {
       b.addEventListener('click', () => { localState.editCat = null; localState.confirmDelCat = false; draw(); })
     );
     root.querySelectorAll('[data-ask-del-cat]').forEach((b) =>
-      b.addEventListener('click', () => { localState.confirmDelCat = true; draw(); })
+      b.addEventListener('click', () => {
+        localState.confirmDelCat = true;
+        draw();
+        root.querySelector('[data-del-cat-input]')?.focus();
+      })
     );
     root.querySelectorAll('[data-cancel-del-cat]').forEach((b) =>
       b.addEventListener('click', () => { localState.confirmDelCat = false; draw(); })
     );
+    root.querySelectorAll('[data-del-cat-input]').forEach((inp) =>
+      inp.addEventListener('input', () => {
+        const btn = root.querySelector('[data-confirm-del-cat]');
+        if (btn) btn.disabled = !nomeConfirmacaoBate(inp.value, inp.dataset.expected);
+      })
+    );
     root.querySelectorAll('[data-confirm-del-cat]').forEach((b) =>
       b.addEventListener('click', async () => {
         const key = { tipo: b.dataset.tipo, grupo: b.dataset.grupo, categoria: b.dataset.categoria };
+        const inp = root.querySelector('[data-del-cat-input]');
+        if (!nomeConfirmacaoBate(inp?.value, key.categoria)) {
+          showToast(`Digite "${key.categoria}" para confirmar a exclusão.`);
+          return;
+        }
         try {
           await data.deleteCategoria(key);
           localState.editCat = null;
