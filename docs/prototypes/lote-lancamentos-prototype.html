@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Protótipo F6 — Vários Lançamentos (Desktop & Mobile)</title>
+<style>
+  :root { --bg:#F4F5F2; --surface:#fff; --surface2:#ECEEEA; --line:#DFE2DD; --text:#15181A; --muted:#575E66; --accent:#0F6B5F; --in:#1D4ED8; --out:#B03F0C; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; background: var(--bg); color: var(--text); padding: 16px 16px 96px; }
+  .wrap { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .wrap.mobile-preview { max-width: 390px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .btn { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font: inherit; font-weight: 600; cursor: pointer; }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-sm { min-height: 36px; padding: 0 10px; font-size: 13px; }
+  input, select { font: inherit; font-size: 16px; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); width: 100%; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-size: 13px; }
+  .chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .override { border-color: #D9922B; box-shadow: inset 0 0 0 1px #D9922B; }
+  .badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: #FFF4E5; color: #B03F0C; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; min-width: 820px; }
+  th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); text-transform: uppercase; }
+  .scroll-x { overflow-x: auto; }
+  .mcard { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 10px; background: var(--surface); }
+  .sticky-foot { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; z-index: 20; }
+</style>
+</head>
+<body>
+<div id="root" class="wrap"></div>
+<script>
+const S = {
+  preview: 'desktop',
+  etapa: 1,
+  qtd: 5,
+  preencher: true,
+  campos: new Set(['tipo', 'data', 'categoria', 'status']),
+  modelo: { tipo: 'entrada', data: '2026-12-01', categoria: 'Clientes', forma_pagamento: 'pix_dinheiro', cartao_id: '', grupo: 'Lazer', status: 'realizado', valor: '' },
+  linhas: [],
+};
+const CAMPOS = [
+  ['tipo', 'Tipo'], ['data', 'Data'], ['categoria', 'Categoria'], ['forma_pagamento', 'Forma'],
+  ['cartao_id', 'Cartão'], ['grupo', 'Grupo'], ['status', 'Status'], ['valor', 'Valor'],
+];
+function buildLinhas(n) {
+  return Array.from({ length: n }, () => ({
+    descricao: '', valor: S.campos.has('valor') ? S.modelo.valor : '',
+    tipo: S.modelo.tipo, data: S.modelo.data, categoria: S.modelo.categoria,
+    forma_pagamento: S.modelo.forma_pagamento, cartao_id: S.modelo.cartao_id,
+    grupo: S.modelo.grupo, status: S.modelo.status, overrides: new Set(), collapsed: false,
+  }));
+}
+function applyModelo() {
+  if (!S.preencher) return;
+  for (const l of S.linhas) {
+    for (const c of S.campos) {
+      if (!l.overrides.has(c)) l[c] = S.modelo[c];
+    }
+  }
+}
+function render() {
+  const root = document.getElementById('root');
+  root.className = 'wrap' + (S.preview === 'mobile' ? ' mobile-preview' : '');
+  const total = S.linhas.reduce((a, l) => a + (parseFloat(String(l.valor).replace(',', '.')) || 0), 0);
+
+  if (S.etapa === 1) {
+    root.innerHTML = `
+      <div class="bar">
+        <h2>Protótipo F6 — Vários lançamentos</h2>
+        <div class="chips">
+          <button class="chip ${S.preview === 'desktop' ? 'on' : ''}" onclick="S.preview='desktop';render()">Desktop</button>
+          <button class="chip ${S.preview === 'mobile' ? 'on' : ''}" onclick="S.preview='mobile';render()">Celular (390px)</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Etapa 1: Quantos lançamentos? (1 a 50)</h3>
+        <div style="display:flex;gap:10px;align-items:center;max-width:260px;margin:14px 0;">
+          <button class="btn" onclick="S.qtd=Math.max(1,S.qtd-1);render()">−</button>
+          <input type="number" min="1" max="50" value="${S.qtd}" onchange="S.qtd=Math.max(1,Math.min(50,+this.value||1));render()" style="text-align:center;">
+          <button class="btn" onclick="S.qtd=Math.min(50,S.qtd+1);render()">+</button>
+        </div>
+        <button class="btn btn-primary" onclick="S.linhas=buildLinhas(S.qtd);S.etapa=2;render()">Continuar (${S.qtd} linhas)</button>
+      </div>
+    `;
+    return;
+  }
+
+  root.innerHTML = `
+    <div class="bar">
+      <button class="btn btn-sm" onclick="S.etapa=1;render()">← Voltar</button>
+      <strong>Vários lançamentos (${S.linhas.length})</strong>
+      <div class="chips">
+        <button class="chip ${S.preview === 'desktop' ? 'on' : ''}" onclick="S.preview='desktop';render()">Desktop</button>
+        <button class="chip ${S.preview === 'mobile' ? 'on' : ''}" onclick="S.preview='mobile';render()">Celular</button>
+      </div>
+    </div>
+    <div class="card" style="${S.preview === 'mobile' ? 'position:sticky;top:8px;z-index:10;' : ''}">
+      <div class="bar">
+        <label><input type="checkbox" style="width:auto;min-height:auto;" ${S.preencher ? 'checked' : ''} onchange="S.preencher=this.checked;render()"> <strong>Pré-preencher linhas (linha-modelo)</strong></label>
+        <button class="btn btn-sm" onclick="if(S.linhas.length<50){S.linhas.push(buildLinhas(1)[0]);render();}">+ Linha</button>
+      </div>
+      ${S.preencher ? `
+        <div class="chips" style="margin:10px 0;">
+          ${CAMPOS.map(([k, l]) => `<button class="chip ${S.campos.has(k) ? 'on' : ''}" onclick="S.campos.has('${k}')?S.campos.delete('${k}'):S.campos.add('${k}');applyModelo();render()">${l}</button>`).join('')}
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;">
+          <select onchange="S.modelo.tipo=this.value;applyModelo();render()"><option value="entrada" ${S.modelo.tipo === 'entrada' ? 'selected' : ''}>Entrada</option><option value="saida" ${S.modelo.tipo === 'saida' ? 'selected' : ''}>Saída</option></select>
+          <input type="date" value="${S.modelo.data}" onchange="S.modelo.data=this.value;applyModelo();render()">
+          <input type="text" value="${S.modelo.categoria}" placeholder="Categoria" oninput="S.modelo.categoria=this.value;applyModelo();render()">
+          <select onchange="S.modelo.status=this.value;applyModelo();render()"><option value="realizado" ${S.modelo.status === 'realizado' ? 'selected' : ''}>Realizado</option><option value="previsto" ${S.modelo.status === 'previsto' ? 'selected' : ''}>Previsto</option></select>
+        </div>
+      ` : ''}
+    </div>
+
+    ${S.preview === 'desktop' ? `
+      <div class="card scroll-x">
+        <table>
+          <thead><tr><th>#</th><th>Descrição</th><th>Valor (R$)</th><th>Data</th><th>Tipo</th><th>Categoria</th><th>Status</th><th>Ações</th></tr></thead>
+          <tbody>
+            ${S.linhas.map((l, i) => `
+              <tr>
+                <td>${i + 1}</td>
+                <td><input value="${l.descricao}" placeholder="Ex.: Cliente ${i + 1}" oninput="S.linhas[${i}].descricao=this.value"></td>
+                <td><input class="${l.overrides.has('valor') ? 'override' : ''}" value="${l.valor}" placeholder="150,00" oninput="S.linhas[${i}].valor=this.value;if(S.campos.has('valor'))S.linhas[${i}].overrides.add('valor');renderFoot()" onkeydown="if(event.key==='Enter'&&${i}===S.linhas.length-1&&S.linhas.length<50){S.linhas.push(buildLinhas(1)[0]);render();}"></td>
+                <td><input type="date" class="${l.overrides.has('data') ? 'override' : ''}" value="${l.data}" onchange="S.linhas[${i}].data=this.value;if(S.campos.has('data'))S.linhas[${i}].overrides.add('data');render()"></td>
+                <td><select class="${l.overrides.has('tipo') ? 'override' : ''}" onchange="S.linhas[${i}].tipo=this.value;if(S.campos.has('tipo'))S.linhas[${i}].overrides.add('tipo');render()"><option value="entrada" ${l.tipo === 'entrada' ? 'selected' : ''}>Entrada</option><option value="saida" ${l.tipo === 'saida' ? 'selected' : ''}>Saída</option></select></td>
+                <td><input class="${l.overrides.has('categoria') ? 'override' : ''}" value="${l.categoria}" oninput="S.linhas[${i}].categoria=this.value;if(S.campos.has('categoria'))S.linhas[${i}].overrides.add('categoria');">${l.overrides.size ? `<span class="badge">${l.overrides.size} manual</span>` : ''}</td>
+                <td><select onchange="S.linhas[${i}].status=this.value;if(S.campos.has('status'))S.linhas[${i}].overrides.add('status');render()"><option value="realizado" ${l.status === 'realizado' ? 'selected' : ''}>Realizado</option><option value="previsto" ${l.status === 'previsto' ? 'selected' : ''}>Previsto</option></select></td>
+                <td><button class="btn btn-sm" onclick="S.linhas.splice(${i},1);render()">✕</button></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    ` : `
+      <div>
+        ${S.linhas.map((l, i) => `
+          <div class="mcard">
+            <div class="bar">
+              <strong>#${i + 1} ${l.descricao || 'Novo lançamento'}</strong>
+              <div>
+                <button class="btn btn-sm" onclick="S.linhas[${i}].collapsed=!S.linhas[${i}].collapsed;render()">${l.collapsed ? 'Abrir' : 'Recolher'}</button>
+                <button class="btn btn-sm" onclick="S.linhas.splice(${i},1);render()">✕</button>
+              </div>
+            </div>
+            ${l.collapsed ? '' : `
+              <div style="display:grid;gap:8px;margin-top:8px;">
+                <input value="${l.descricao}" placeholder="Descrição (ex.: Cliente ${i + 1})" oninput="S.linhas[${i}].descricao=this.value">
+                <input value="${l.valor}" inputmode="decimal" placeholder="Valor (R$)" oninput="S.linhas[${i}].valor=this.value;renderFoot()">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                  <input type="date" value="${l.data}" onchange="S.linhas[${i}].data=this.value;S.linhas[${i}].overrides.add('data');render()">
+                  <input value="${l.categoria}" oninput="S.linhas[${i}].categoria=this.value;S.linhas[${i}].overrides.add('categoria');">
+                </div>
+              </div>
+            `}
+          </div>
+        `).join('')}
+      </div>
+    `}
+    <div class="sticky-foot">
+      <strong id="foot-sum">${S.linhas.length} lançamentos · R$ ${total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
+      <button class="btn btn-primary" onclick="alert('No app, salva todas as ' + S.linhas.length + ' linhas em 1 única chamada à API do Sheets!')">Salvar todos</button>
+    </div>
+  `;
+}
+function renderFoot() {
+  const el = document.getElementById('foot-sum');
+  if (!el) return;
+  const total = S.linhas.reduce((a, l) => a + (parseFloat(String(l.valor).replace(',', '.')) || 0), 0);
+  el.textContent = `${S.linhas.length} lançamentos · R$ ${total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+}
+render();
+</script>
+</body>
+</html>
