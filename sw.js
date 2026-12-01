@@ -30,6 +30,7 @@ const PRECACHE_ASSETS = [
   './js/features/dashboard/avisos-panel.js',
   './js/features/dashboard/dashboard-view.js',
   './js/features/lancamentos/lancamentos-domain.js',
+  './js/features/lancamentos/lote-domain.js',
   './js/features/lancamentos/lancamentos-view.js',
   './js/features/lancamentos/novo-view.js',
   './js/features/recorrentes/recorrentes-domain.js',

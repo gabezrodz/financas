@@ -8,6 +8,7 @@ import {
   validatePorcentagens,
 } from './schema.js';
 import { createLancamento, confirmarPrevisto, dispensarLancamento, filterLancamentos, parseValorBRL } from '../features/lancamentos/lancamentos-domain.js';
+import { validarLote } from '../features/lancamentos/lote-domain.js';
 import { buildAvisoKey } from '../features/dashboard/avisos-domain.js';
 import { createRecorrente, gerarPrevistosDoMes, aplicarEdicaoRecorrenteEmPrevistos } from '../features/recorrentes/recorrentes-domain.js';
 import { calcularPatrimonio, validarEncerramentoConta } from '../features/patrimonio/patrimonio-domain.js';
@@ -208,6 +209,19 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
       else next.push(record);
       await commitSheet('Lancamentos', next);
       return record;
+    },
+
+    async saveLancamentosBatch(linhas) {
+      const s = await ensureLoaded();
+      const now = new Date().toISOString();
+      const check = validarLote(linhas, { makeId: () => makeId('l'), now });
+      if (!check.valido) {
+        const firstIdx = [...check.errosPorLinha.keys()][0];
+        throw new Error(`Corrija ${check.errosPorLinha.size} linha(s) com erro (ex.: linha ${firstIdx + 1}: ${check.errosPorLinha.get(firstIdx)}).`);
+      }
+      const next = [...s.Lancamentos, ...check.registros];
+      await commitSheet('Lancamentos', next);
+      return check.registros;
     },
 
     async deleteLancamento(id) {
