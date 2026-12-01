@@ -1,3 +1,5 @@
+import { attachSheetDragDismiss } from './modal.js';
+
 const DISMISS_KEY = 'financas_pwa_install_dismissed_v1';
 
 export function createPwaInstaller({ win = globalThis.window, storage = globalThis.localStorage } = {}) {
@@ -133,9 +135,10 @@ export function openInstallGuideModal(mode = 'ios-guide') {
 
   const backdrop = document.createElement('div');
   backdrop.id = 'pwa-guide-modal';
-  backdrop.className = 'modal-backdrop';
+  backdrop.className = 'modal-backdrop sheet-backdrop';
   backdrop.innerHTML = `
-    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="pwa-guide-title">
+    <div class="modal-panel sheet-panel" role="dialog" aria-modal="true" aria-labelledby="pwa-guide-title">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="card-header" style="margin-bottom:0;">
         <h2 id="pwa-guide-title" class="card-title">${isIos ? 'Instalar no iPhone (Safari)' : 'Instalar app no celular'}</h2>
         <button type="button" class="btn btn-sm" id="pwa-guide-close" aria-label="Fechar">Fechar</button>
@@ -145,6 +148,7 @@ export function openInstallGuideModal(mode = 'ios-guide') {
     </div>
   `;
   const close = () => backdrop.remove();
+  attachSheetDragDismiss(backdrop.querySelector('.sheet-panel'), close);
   backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
   backdrop.querySelector('#pwa-guide-close')?.addEventListener('click', close);
   backdrop.querySelector('#pwa-guide-ok')?.addEventListener('click', close);

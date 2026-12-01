@@ -1,4 +1,5 @@
 import { escapeHtml, formatMesLabel } from './format.js';
+import { attachSheetDragDismiss } from './modal.js';
 
 export const ROUTES = [
   { id: 'dashboard', label: 'Dashboard', short: 'Início', icon: '◔', tip: 'Resumo do mês, avisos, alvos por grupo, cartões e visão anual' },
@@ -106,6 +107,7 @@ export function renderNavigation({ route, mes, theme, authState, onNavigate, onC
       </div>
     `;
     const close = () => sheet.remove();
+    attachSheetDragDismiss(sheet.querySelector('.sheet-panel'), close);
     sheet.addEventListener('click', (e) => { if (e.target === sheet) close(); });
     sheet.querySelector('[data-close]')?.addEventListener('click', close);
     sheet.querySelectorAll('[data-pick]').forEach((b) =>

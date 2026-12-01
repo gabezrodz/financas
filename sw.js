@@ -1,4 +1,4 @@
-const CACHE_NAME = 'financas-app-v9';
+const CACHE_NAME = 'financas-app-v10';
 
 const PRECACHE_ASSETS = [
   './',
@@ -23,6 +23,7 @@ const PRECACHE_ASSETS = [
   './js/shared/tooltip.js',
   './js/shared/nav.js',
   './js/shared/pwa-install.js',
+  './js/shared/modal.js',
   './js/shared/charts.js',
   './js/features/welcome/welcome-view.js',
   './js/features/dashboard/dashboard-domain.js',
