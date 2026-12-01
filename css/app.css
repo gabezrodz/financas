@@ -599,6 +599,14 @@ textarea {
     background: var(--accent);
     filter: brightness(1.06);
   }
+  .btn-danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--warn) 10%, var(--surface));
+  }
+  .btn-danger-solid:hover:not(:disabled) {
+    background: var(--warn);
+    color: #FFFFFF;
+    filter: brightness(1.08);
+  }
 }
 
 .btn:disabled {
