@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
   Wizard interativo para configurar o Google Cloud (OAuth + Sheets/Drive APIs) e gravar o Client ID público em js/config.js.
@@ -11,7 +11,7 @@ $configPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'js\config.js'
 function Show-Stage([int]$num, [string]$title) {
   Clear-Host
   Write-Host "============================================================" -ForegroundColor Cyan
-  Write-Host "  Finanças Pessoais — Setup Google Cloud ($num/$totalStages)" -ForegroundColor Cyan
+  Write-Host "  Finanças Pessoais - Setup Google Cloud ($num/$totalStages)" -ForegroundColor Cyan
   Write-Host "  $title" -ForegroundColor White
   Write-Host "============================================================`n" -ForegroundColor Cyan
 }
@@ -53,8 +53,8 @@ Pause-Step
 
 # Stage 4: Criar OAuth Client ID (Aplicação Web)
 Show-Stage 4 'Criar credencial OAuth 2.0 (Aplicação Web)'
-$ghOrigin = Read-Host 'Qual a URL do seu GitHub Pages? (ex.: https://seu-usuario.github.io)'
-if ([string]::IsNullOrWhiteSpace($ghOrigin)) { $ghOrigin = 'https://seu-usuario.github.io' }
+$ghOrigin = Read-Host 'Qual a URL do seu GitHub Pages? (ex.: https://gabezrodz.github.io)'
+if ([string]::IsNullOrWhiteSpace($ghOrigin)) { $ghOrigin = 'https://gabezrodz.github.io' }
 try {
   $uri = [Uri]$ghOrigin.Trim()
   $ghOrigin = $uri.GetLeftPart([System.UriPartial]::Authority)
@@ -79,12 +79,13 @@ do {
 
 # Stage 5: Gravar em js/config.js
 Show-Stage 5 'Gravar googleClientId em js/config.js'
-$content = Get-Content -Path $configPath -Raw -Encoding UTF8
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$content = [System.IO.File]::ReadAllText($configPath, $utf8NoBom)
 $updated = [regex]::Replace($content, "googleClientId:\s*'[^']*'", "googleClientId: '$clientId'")
-Set-Content -Path $configPath -Value $updated -Encoding UTF8 -NoNewline
+[System.IO.File]::WriteAllText($configPath, $updated, $utf8NoBom)
 
 Write-Host "Client ID gravado com sucesso em: $configPath" -ForegroundColor Green
 Write-Host "`nPróximos passos:" -ForegroundColor Cyan
-Write-Host "1. Faça commit e push para o repositório no GitHub e ative o GitHub Pages (branch main, pasta /)."
+Write-Host "1. Faça commit e push de js/config.js para main no GitHub."
 Write-Host "2. Abra o app no navegador e clique em 'Entrar com Google'."
 Write-Host "3. No primeiro login, o app cria automaticamente a planilha privada 'Financas App - Backend' com as 9 abas."
