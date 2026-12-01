@@ -235,3 +235,35 @@ export function aplicarEdicaoRecorrenteEmPrevistos(recorrenteAtualizada, lancame
   }
   return atualizados;
 }
+
+export function removerPrevistosDaRecorrente(
+  recorrenciaId,
+  lancamentosExistentes = [],
+  { mesCorte = null, incluirDispensados = false } = {}
+) {
+  if (mesCorte) parseMes(mesCorte);
+  const next = [];
+  let removidos = 0;
+
+  for (const l of lancamentosExistentes || []) {
+    if (l.recorrencia_id !== recorrenciaId) {
+      next.push(l);
+      continue;
+    }
+    const isPrevisto = l.status === 'previsto';
+    const isDispensado = incluirDispensados && l.status === 'dispensado';
+    if (!isPrevisto && !isDispensado) {
+      // Nunca remove lançamentos já realizados
+      next.push(l);
+      continue;
+    }
+    const mesLanc = l.data?.slice(0, 7) || '';
+    if (mesCorte && mesLanc && mesLanc < mesCorte) {
+      next.push(l);
+      continue;
+    }
+    removidos += 1;
+  }
+
+  return { lancamentos: next, removidos };
+}

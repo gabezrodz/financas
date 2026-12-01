@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   dataNoMes,
   calcularParcelaNoMes,
@@ -7,7 +9,10 @@ import {
   gerarPrevistosDoMes,
   projetarRecorrentesNoMes,
   aplicarEdicaoRecorrenteEmPrevistos,
+  removerPrevistosDaRecorrente,
 } from '../js/features/recorrentes/recorrentes-domain.js';
+import { createDataService } from '../js/core/data-service.js';
+import { createLocalAdapter } from '../js/core/adapters/local-adapter.js';
 
 test('dataNoMes ajusta dia 31 para último dia válido em fevereiro e abril', () => {
   assert.equal(dataNoMes('2026-02', 31), '2026-02-28');
@@ -81,4 +86,90 @@ test('aplicarEdicaoRecorrenteEmPrevistos nunca altera lançamentos realizados', 
   ];
   const atualizados = aplicarEdicaoRecorrenteEmPrevistos(rec, lancs, '2026-12');
   assert.deepEqual(atualizados.map((l) => [l.id, l.valor]), [['l2', 210]]);
+});
+
+test('removerPrevistosDaRecorrente remove previstos futuros sem tocar nos realizados', () => {
+  const lancs = [
+    { id: 'l1', data: '2026-11-01', valor: 1400, status: 'realizado', recorrencia_id: 'r-ap' },
+    { id: 'l2', data: '2026-12-01', valor: 1400, status: 'previsto', recorrencia_id: 'r-ap' },
+    { id: 'l3', data: '2027-01-01', valor: 1400, status: 'previsto', recorrencia_id: 'r-ap' },
+    { id: 'l4', data: '2026-12-01', valor: 120, status: 'previsto', recorrencia_id: 'r-outra' },
+  ];
+
+  const res = removerPrevistosDaRecorrente('r-ap', lancs, { mesCorte: '2026-12' });
+  assert.equal(res.removidos, 2);
+  assert.deepEqual(res.lancamentos.map((l) => l.id), ['l1', 'l4']);
+});
+
+test('desativar recorrente limpa previstos de dezembro/futuros, preserva realizados e permite reativar', async () => {
+  const data = createDataService(createLocalAdapter({ seedDemo: false }));
+  const rec = await data.saveRecorrente({
+    descricao: 'AP',
+    tipo: 'saida',
+    valor_estimado: 1400,
+    valor_variavel: true,
+    forma_pagamento: 'pix_dinheiro',
+    grupo: 'Custo fixo',
+    categoria: 'Aluguel',
+    dia_vencimento: 1,
+    modalidade: 'permanente',
+    data_inicio: '2026-11-01',
+    ativa: true,
+  });
+
+  // Novembro realizado, Dezembro e Janeiro previstos
+  const [nov] = await data.gerarPrevistos('2026-11');
+  await data.saveLancamento({ ...nov, status: 'realizado' });
+  await data.gerarPrevistos('2026-12');
+  await data.gerarPrevistos('2027-01');
+
+  assert.equal((await data.listLancamentos('2026-12')).length, 1);
+  assert.equal((await data.listLancamentos('2027-01')).length, 1);
+
+  // Desativa a partir de dezembro -> previstos de dez e jan somem; novembro realizado fica
+  await data.saveRecorrente({ ...rec, ativa: false }, { mesCorte: '2026-12' });
+  assert.equal((await data.listLancamentos('2026-11')).length, 1);
+  assert.equal((await data.listLancamentos('2026-12')).length, 0);
+  assert.equal((await data.listLancamentos('2027-01')).length, 0);
+
+  // Reativar volta a gerar normalmente
+  await data.saveRecorrente({ ...rec, ativa: true });
+  await data.gerarPrevistos('2026-12');
+  assert.equal((await data.listLancamentos('2026-12')).length, 1);
+});
+
+test('deleteRecorrente exclui cadastro e previstos pendentes preservando histórico realizado', async () => {
+  const data = createDataService(createLocalAdapter({ seedDemo: false }));
+  const rec = await data.saveRecorrente({
+    descricao: 'Academia',
+    tipo: 'saida',
+    valor_estimado: 150,
+    forma_pagamento: 'pix_dinheiro',
+    grupo: 'Conforto',
+    categoria: 'Academia',
+    dia_vencimento: 5,
+    modalidade: 'permanente',
+    data_inicio: '2026-11-05',
+    ativa: true,
+  });
+
+  const [nov] = await data.gerarPrevistos('2026-11');
+  await data.saveLancamento({ ...nov, status: 'realizado' });
+  await data.gerarPrevistos('2026-12');
+
+  const res = await data.deleteRecorrente(rec.id);
+  assert.equal(res.deleted, true);
+  assert.equal(res.previstosRemovidos, 1);
+  assert.equal((await data.listRecorrentes()).some((r) => r.id === rec.id), false);
+  assert.equal((await data.listLancamentos('2026-11')).length, 1);
+  assert.equal((await data.listLancamentos('2026-12')).length, 0);
+
+  const viewSrc = fs.readFileSync(
+    path.resolve(import.meta.dirname, '..', 'js/features/recorrentes/recorrentes-view.js'),
+    'utf8'
+  );
+  assert.match(viewSrc, /data-ask-del-rec/);
+  assert.match(viewSrc, /data-del-rec-input/);
+  assert.match(viewSrc, /data-confirm-del-rec/);
+  assert.match(viewSrc, /deleteRecorrente/);
 });

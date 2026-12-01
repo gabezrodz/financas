@@ -10,7 +10,12 @@ import {
 import { createLancamento, confirmarPrevisto, dispensarLancamento, filterLancamentos, parseValorBRL } from '../features/lancamentos/lancamentos-domain.js';
 import { validarLote } from '../features/lancamentos/lote-domain.js';
 import { buildAvisoKey } from '../features/dashboard/avisos-domain.js';
-import { createRecorrente, gerarPrevistosDoMes, aplicarEdicaoRecorrenteEmPrevistos } from '../features/recorrentes/recorrentes-domain.js';
+import {
+  createRecorrente,
+  gerarPrevistosDoMes,
+  aplicarEdicaoRecorrenteEmPrevistos,
+  removerPrevistosDaRecorrente,
+} from '../features/recorrentes/recorrentes-domain.js';
 import { calcularPatrimonio, validarEncerramentoConta } from '../features/patrimonio/patrimonio-domain.js';
 import { avaliarConquistas } from '../features/patrimonio/conquistas-domain.js';
 import { calcularResumoLiberdade } from '../features/liberdade/liberdade-domain.js';
@@ -259,7 +264,17 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
       else nextRecs.push(record);
       await commitSheet('Recorrentes', nextRecs);
 
-      if (idx >= 0 && mesCorte) {
+      if (idx >= 0 && record.ativa === false) {
+        // Ao desativar, remove lançamentos previstos ainda não pagos a partir do mês de corte (preservando realizados)
+        const { lancamentos: nextLancs, removidos } = removerPrevistosDaRecorrente(
+          record.id,
+          s.Lancamentos,
+          { mesCorte: mesCorte || null }
+        );
+        if (removidos > 0) {
+          await commitSheet('Lancamentos', nextLancs);
+        }
+      } else if (idx >= 0 && mesCorte) {
         const atualizados = aplicarEdicaoRecorrenteEmPrevistos(record, s.Lancamentos, mesCorte);
         if (atualizados.length > 0) {
           const byId = new Map(atualizados.map((l) => [l.id, l]));
@@ -268,6 +283,26 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
         }
       }
       return record;
+    },
+
+    async deleteRecorrente(id) {
+      const s = await ensureLoaded();
+      const idx = s.Recorrentes.findIndex((r) => r.id === id);
+      if (idx < 0) return { deleted: false, previstosRemovidos: 0 };
+
+      const nextRecs = s.Recorrentes.slice();
+      nextRecs.splice(idx, 1);
+      await commitSheet('Recorrentes', nextRecs);
+
+      // Limpa previstos pendentes e marcadores dispensados dessa recorrente; mantém 100% dos realizados
+      const { lancamentos: nextLancs, removidos } = removerPrevistosDaRecorrente(id, s.Lancamentos, {
+        mesCorte: null,
+        incluirDispensados: true,
+      });
+      if (removidos > 0) {
+        await commitSheet('Lancamentos', nextLancs);
+      }
+      return { deleted: true, previstosRemovidos: removidos };
     },
 
     async gerarPrevistos(mes) {

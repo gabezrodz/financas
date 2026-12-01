@@ -1,7 +1,13 @@
 import { GRUPOS } from '../../core/schema.js';
 import { roundMoney } from '../lancamentos/lancamentos-domain.js';
 import { calcularParcelaNoMes, projetarRecorrentesNoMes } from './recorrentes-domain.js';
-import { escapeHtml, formatBRL, formatMesLabel, shiftMes } from '../../shared/format.js';
+import { icon } from '../../shared/icons.js';
+import { currentMesISO, escapeHtml, formatBRL, formatMesLabel, shiftMes } from '../../shared/format.js';
+
+function nomeConfirmacaoBate(digitado, esperado) {
+  const exp = String(esperado || '').trim().toLowerCase();
+  return exp.length > 0 && String(digitado || '').trim().toLowerCase() === exp;
+}
 
 export async function renderRecorrentesView(root, ctx) {
   const { data, mes, navigate, render, showToast, onAuthExpired } = ctx;
@@ -31,11 +37,13 @@ export async function renderRecorrentesView(root, ctx) {
   );
 
   let editRecId = null;
+  let deleteRecId = null;
 
   function renderRecRow(r) {
     const info = calcularParcelaNoMes(r, mes);
     const card = r.cartao_id ? cartaoById.get(r.cartao_id) : null;
     const isEditing = editRecId === r.id;
+    const isConfirmingDel = deleteRecId === r.id;
     const concluido = r.modalidade === 'temporaria' && !info.ativaNoMes && r.ativa;
     const pctParc = concluido
       ? 100
@@ -43,7 +51,7 @@ export async function renderRecorrentesView(root, ctx) {
 
     return `
       <div class="row-item" style="flex-direction:column;align-items:stretch;gap:8px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
           <div class="row-main">
             <div class="row-title">
               ${escapeHtml(r.descricao)}
@@ -51,11 +59,11 @@ export async function renderRecorrentesView(root, ctx) {
               ${info.labelParcela ? `<span class="badge badge-ok">Parcela ${escapeHtml(info.labelParcela)}</span>` : ''}
               ${concluido ? `<span class="badge">Concluído</span>` : ''}
             </div>
-            <div class="row-sub">
+            <div class="row-sub meta-items">
               <span>Dia ${r.dia_vencimento}</span>
-              <span>· ${escapeHtml(r.grupo || 'Entrada')}</span>
-              ${r.categoria ? `<span>· ${escapeHtml(r.categoria)}</span>` : ''}
-              ${card ? `<span class="dot" style="background:${escapeHtml(card.cor)}"></span><span>${escapeHtml(card.nome)}</span>` : r.tipo === 'saida' ? '<span>· Pix/dinheiro</span>' : ''}
+              <span>${escapeHtml(r.grupo || 'Entrada')}</span>
+              ${r.categoria ? `<span>${escapeHtml(r.categoria)}</span>` : ''}
+              ${card ? `<span class="meta-chip"><span class="dot" style="background:${escapeHtml(card.cor)}"></span>${escapeHtml(card.nome)}</span>` : r.tipo === 'saida' ? '<span>Pix/dinheiro</span>' : ''}
             </div>
           </div>
           <div class="row-right" style="flex-direction:column;align-items:flex-end;gap:4px;">
@@ -63,9 +71,10 @@ export async function renderRecorrentesView(root, ctx) {
               ${r.tipo === 'entrada' ? '+' : '−'} ${formatBRL(r.valor_estimado)}
             </strong>
             ${r.modalidade === 'temporaria' && info.ativaNoMes ? `<span class="muted num">Restante: ${formatBRL(info.saldoRestante)}</span>` : ''}
-            <div style="display:flex;gap:6px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
               <button type="button" class="btn btn-sm" data-edit-rec="${escapeHtml(r.id)}" data-tooltip="Editar descrição, valor estimado ou dia de vencimento (preserva meses já realizados)">Editar</button>
-              <button type="button" class="btn btn-danger btn-sm" data-toggle-rec="${escapeHtml(r.id)}" data-tooltip="${r.ativa ? 'Parar de gerar esta recorrente nos meses futuros' : 'Reativar geração automática nos meses futuros'}">${r.ativa ? 'Desativar' : 'Reativar'}</button>
+              <button type="button" class="btn btn-sm" data-toggle-rec="${escapeHtml(r.id)}" data-tooltip="${r.ativa ? 'Desativa e remove lançamentos previstos futuros (mantém o que já foi pago)' : 'Reativar geração automática nos meses futuros'}">${r.ativa ? 'Desativar' : 'Reativar'}</button>
+              <button type="button" class="btn btn-danger btn-sm" data-ask-del-rec="${escapeHtml(r.id)}" data-tooltip="Excluir esta recorrente e seus lançamentos previstos pendentes (mantém o histórico pago)">${icon('trash', 14)} Excluir</button>
             </div>
           </div>
         </div>
@@ -75,15 +84,31 @@ export async function renderRecorrentesView(root, ctx) {
           </div>
         ` : ''}
         ${isEditing ? `
-          <form data-save-rec="${escapeHtml(r.id)}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;background:var(--surface2);padding:10px;border-radius:var(--radius-sm);">
+          <form data-save-rec="${escapeHtml(r.id)}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;background:var(--surface2);padding:12px;border-radius:var(--radius-sm);">
             <input type="text" name="descricao" value="${escapeHtml(r.descricao)}" placeholder="Descrição" required>
             <input type="text" inputmode="decimal" name="valor_estimado" value="${escapeHtml(String(r.valor_estimado).replace('.', ','))}" placeholder="Valor" required>
             <input type="number" inputmode="numeric" min="1" max="31" name="dia_vencimento" value="${r.dia_vencimento}" placeholder="Dia">
-            <div style="display:flex;gap:6px;">
+            <div style="display:flex;gap:8px;">
               <button type="submit" class="btn btn-primary btn-sm">Salvar</button>
               <button type="button" class="btn btn-sm" data-cancel-rec>Cancelar</button>
             </div>
           </form>
+        ` : ''}
+        ${isConfirmingDel ? `
+          <div class="alert late" role="alert" style="flex-direction:column;align-items:stretch;">
+            <div class="row" style="align-items:flex-start;">
+              <span class="ai">${icon('alert', 18)}</span>
+              <span class="at">
+                <strong>Excluir "${escapeHtml(r.descricao)}"?</strong><br>
+                <span class="small">Remove esta recorrência e seus lançamentos previstos ainda não pagos. Lançamentos já realizados continuam no histórico. Digite <strong>${escapeHtml(r.descricao)}</strong> abaixo para confirmar:</span>
+              </span>
+            </div>
+            <div class="row wrap">
+              <input type="text" data-del-rec-input data-expected="${escapeHtml(r.descricao)}" placeholder="Digite ${escapeHtml(r.descricao)}" autocomplete="off" style="flex:1 1 160px;">
+              <button type="button" class="btn btn-sm btn-danger-solid" data-confirm-del-rec="${escapeHtml(r.id)}" disabled>Confirmar exclusão</button>
+              <button type="button" class="btn btn-sm" data-cancel-del-rec>Cancelar</button>
+            </div>
+          </div>
         ` : ''}
       </div>
     `;
@@ -192,7 +217,11 @@ export async function renderRecorrentesView(root, ctx) {
     });
 
     root.querySelectorAll('[data-edit-rec]').forEach((b) =>
-      b.addEventListener('click', () => { editRecId = b.dataset.editRec; draw(); })
+      b.addEventListener('click', () => {
+        editRecId = b.dataset.editRec;
+        deleteRecId = null;
+        draw();
+      })
     );
     root.querySelectorAll('[data-cancel-rec]').forEach((b) =>
       b.addEventListener('click', () => { editRecId = null; draw(); })
@@ -224,8 +253,56 @@ export async function renderRecorrentesView(root, ctx) {
         const rec = snap.Recorrentes.find((r) => r.id === b.dataset.toggleRec);
         if (!rec) return;
         try {
-          await data.saveRecorrente({ ...rec, ativa: !rec.ativa });
-          showToast(rec.ativa ? 'Recorrente desativada (meses futuros não serão gerados).' : 'Recorrente reativada.');
+          const desativando = rec.ativa !== false;
+          const mesHoje = currentMesISO();
+          const mesCorte = mes < mesHoje ? mes : mesHoje;
+          await data.saveRecorrente(
+            { ...rec, ativa: !desativando },
+            desativando ? { mesCorte } : {}
+          );
+          deleteRecId = null;
+          showToast(
+            desativando
+              ? 'Recorrente desativada e lançamentos previstos futuros removidos.'
+              : 'Recorrente reativada.'
+          );
+          render();
+        } catch (err) {
+          if (err.name === 'AuthExpiredError') onAuthExpired(err);
+          else showToast(err.message);
+        }
+      })
+    );
+
+    root.querySelectorAll('[data-ask-del-rec]').forEach((b) =>
+      b.addEventListener('click', () => {
+        deleteRecId = deleteRecId === b.dataset.askDelRec ? null : b.dataset.askDelRec;
+        editRecId = null;
+        draw();
+        root.querySelector('[data-del-rec-input]')?.focus();
+      })
+    );
+    root.querySelectorAll('[data-cancel-del-rec]').forEach((b) =>
+      b.addEventListener('click', () => {
+        deleteRecId = null;
+        draw();
+      })
+    );
+    root.querySelectorAll('[data-del-rec-input]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const btn = root.querySelector('[data-confirm-del-rec]');
+        if (btn) btn.disabled = !nomeConfirmacaoBate(inp.value, inp.dataset.expected);
+      });
+    });
+    root.querySelectorAll('[data-confirm-del-rec]').forEach((btn) =>
+      btn.addEventListener('click', async () => {
+        const rec = snap.Recorrentes.find((r) => r.id === btn.dataset.confirmDelRec);
+        const inp = root.querySelector('[data-del-rec-input]');
+        if (!rec || !nomeConfirmacaoBate(inp?.value, rec.descricao)) return;
+        try {
+          await data.deleteRecorrente(rec.id);
+          deleteRecId = null;
+          showToast(`Recorrente "${rec.descricao}" excluída (histórico realizado mantido).`);
           render();
         } catch (err) {
           if (err.name === 'AuthExpiredError') onAuthExpired(err);
