@@ -8,7 +8,7 @@ const GRUPO_RESUMOS = Object.freeze({
   Metas: 'Objetivos específicos: viagens, bens materiais ou reserva dedicada. Só use se sobrar margem (máx. 15%).',
   Conforto: 'O que facilita sua rotina sem ser obrigatório: Uber, trocas de móveis/roupas, parcelas. Máx. 15%.',
   Lazer: 'Tudo que é diversão para você: restaurantes, iFood, cafés, jogos, passeios. Faixa: 10% a 20%.',
-  Conhecimento: 'Cursos, livros, formações e tudo que aumenta seu valor. Recomendado: pelo menos 5%.',
+  Conhecimento: 'Cursos, livros, formações e tudo que aumenta seu valor intelectual, profissional ou pessoal. Recomendado: pelo menos 5%.',
 });
 
 export const AJUDA_FAQS = Object.freeze([
