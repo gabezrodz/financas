@@ -299,6 +299,33 @@ async function loadViewRenderer(route) {
   return map[route]();
 }
 
+function renderLoadingSkeleton() {
+  return `
+    <div class="skel-wrap" role="status" aria-label="Carregando dados">
+      <div class="skel-band">
+        <div class="skel-cell"><span class="skel-line sm"></span><span class="skel-line lg"></span></div>
+        <div class="skel-cell"><span class="skel-line sm"></span><span class="skel-line lg"></span></div>
+        <div class="skel-cell"><span class="skel-line sm"></span><span class="skel-line lg"></span></div>
+        <div class="skel-cell"><span class="skel-line sm"></span><span class="skel-line lg"></span></div>
+      </div>
+      <div class="split">
+        <div class="skel-panel">
+          <span class="skel-line md"></span>
+          <span class="skel-line full"></span>
+          <span class="skel-line full"></span>
+          <span class="skel-line lg"></span>
+        </div>
+        <div class="skel-panel">
+          <span class="skel-line md"></span>
+          <span class="skel-line full"></span>
+          <span class="skel-line full"></span>
+          <span class="skel-line lg"></span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 export async function render() {
   const myGen = ++renderGeneration;
   parseHash();
@@ -346,6 +373,14 @@ export async function render() {
     },
     onAuthAction: handleAuthAction,
   });
+
+  const skeletonTimer = root
+    ? setTimeout(() => {
+        if (myGen === renderGeneration) {
+          root.innerHTML = renderLoadingSkeleton();
+        }
+      }, 150)
+    : null;
 
   try {
     await data.gerarPrevistos(state.mes);
@@ -404,6 +439,8 @@ export async function render() {
     `;
     document.getElementById('retry-view')?.addEventListener('click', () => render());
     document.getElementById('retry-reconnect')?.addEventListener('click', handleReconnect);
+  } finally {
+    clearTimeout(skeletonTimer);
   }
 }
 

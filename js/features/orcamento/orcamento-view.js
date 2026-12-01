@@ -2,6 +2,7 @@ import { GRUPOS } from '../../core/schema.js';
 import { avaliarOrcamentoMes } from './orcamento-domain.js';
 import { filterLancamentos } from '../lancamentos/lancamentos-domain.js';
 import { escapeHtml, formatBRL, formatDataBR, formatMesLabel } from '../../shared/format.js';
+import { icon } from '../../shared/icons.js';
 
 export async function renderOrcamentoView(root, ctx) {
   const { data, mes, navigate, render, showToast, onAuthExpired } = ctx;
@@ -63,11 +64,13 @@ export async function renderOrcamentoView(root, ctx) {
                           <span class="badge">${a.escopo === 'grupo' ? 'Grupo' : 'Categoria'}</span>
                           <span class="badge ${badgeCls}" data-tooltip="${badgeTip}">${badgeTxt}</span>
                         </div>
-                        <div class="row-sub num">
-                          Realizado ${formatBRL(a.realizado)} · Previsto ${formatBRL(a.previsto)} · Teto ${formatBRL(a.teto)}
+                        <div class="row-sub meta-items num">
+                          <span>Realizado ${formatBRL(a.realizado)}</span>
+                          <span>Previsto ${formatBRL(a.previsto)}</span>
+                          <span>Teto ${formatBRL(a.teto)}</span>
                         </div>
                       </div>
-                      <button type="button" class="btn btn-danger btn-sm" data-del-escopo="${escapeHtml(a.escopo)}" data-del-nome="${escapeHtml(a.nome)}" aria-label="Remover teto" data-tooltip="Remover este teto do mês">✕</button>
+                      <button type="button" class="btn btn-danger btn-sm btn-icon" data-del-escopo="${escapeHtml(a.escopo)}" data-del-nome="${escapeHtml(a.nome)}" aria-label="Remover teto" data-tooltip="Remover este teto do mês">${icon('x', 14)}</button>
                     </div>
                     <div class="bar-track">
                       <div class="bar-fill" style="width:${Math.min(100, a.percentual)}%;background:${barCor};"></div>
@@ -88,7 +91,7 @@ export async function renderOrcamentoView(root, ctx) {
         <section class="card">
           <div class="card-header">
             <h2 class="card-title">Definir teto para ${escapeHtml(formatMesLabel(mes))}</h2>
-            <button type="button" class="btn btn-sm" id="orc-go-cats" data-tooltip="Criar ou renomear categorias em Configurações">⚙ Categorias</button>
+            <button type="button" class="btn btn-sm" id="orc-go-cats" data-tooltip="Criar ou renomear categorias em Configurações">${icon('gear', 14)} Categorias</button>
           </div>
           <form id="form-teto" style="display:flex;flex-direction:column;gap:12px;">
             <div class="seg">
@@ -110,7 +113,7 @@ export async function renderOrcamentoView(root, ctx) {
                   `).join('')}
                 </select>
               ` : `
-                <div class="muted">Nenhuma categoria de saída cadastrada ainda. Clique em "⚙ Categorias" acima para criar.</div>
+                <div class="muted">Nenhuma categoria de saída cadastrada ainda. Clique em "Categorias" acima para criar.</div>
               `}
             </div>
             <div class="field">

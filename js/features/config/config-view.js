@@ -430,8 +430,8 @@ export async function renderConfigView(root, ctx) {
                 ${escapeHtml(c.categoria)} ${icon('edit', 12)}
               </button>
               <div class="row">
-                <button type="button" class="btn btn-sm btn-icon btn-ghost" data-move-ent="${idx}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} aria-label="Mover para cima">↑</button>
-                <button type="button" class="btn btn-sm btn-icon btn-ghost" data-move-ent="${idx}" data-dir="1" ${idx === catEntrada.length - 1 ? 'disabled' : ''} aria-label="Mover para baixo">↓</button>
+                <button type="button" class="btn btn-sm btn-icon btn-ghost" data-move-ent="${idx}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} aria-label="Mover para cima">${icon('up', 14)}</button>
+                <button type="button" class="btn btn-sm btn-icon btn-ghost" data-move-ent="${idx}" data-dir="1" ${idx === catEntrada.length - 1 ? 'disabled' : ''} aria-label="Mover para baixo">${icon('down', 14)}</button>
               </div>
             </div>
           `).join('')}

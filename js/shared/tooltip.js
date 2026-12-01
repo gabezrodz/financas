@@ -38,7 +38,7 @@ export function initTooltips() {
     activeTarget = target;
 
     const warm = Date.now() - lastClosedAt < 450;
-    const delay = immediate || warm ? 0 : 240;
+    const delay = immediate || warm ? 0 : 800;
     showTimer = setTimeout(() => {
       if (activeTarget !== target) return;
       tip.textContent = text;

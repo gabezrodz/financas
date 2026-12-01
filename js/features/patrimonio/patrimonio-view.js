@@ -5,6 +5,7 @@ import {
 } from './patrimonio-domain.js';
 import { calcularProximoMarco } from './conquistas-domain.js';
 import { escapeHtml, formatBRL, formatBRLInput, formatBRLShort, formatDataCompletaBR, todayISO } from '../../shared/format.js';
+import { icon } from '../../shared/icons.js';
 
 const TIPO_CONTA_LABELS = {
   conta_corrente: 'Conta corrente',
@@ -90,7 +91,7 @@ export async function renderPatrimonioView(root, ctx) {
           <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-title">
             <div class="card-header" style="margin-bottom:0;">
               <h2 class="card-title" id="modal-title">Arquivar ou excluir conta</h2>
-              <button type="button" class="btn btn-sm" id="modal-close" aria-label="Fechar">✕</button>
+              <button type="button" class="btn btn-sm btn-icon" id="modal-close" aria-label="Fechar">${icon('x', 14)}</button>
             </div>
 
             <div class="muted">
@@ -136,7 +137,7 @@ export async function renderPatrimonioView(root, ctx) {
           <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-title">
             <div class="card-header" style="margin-bottom:0;">
               <h2 class="card-title" id="modal-title">Histórico de contas (arquivamentos e exclusões)</h2>
-              <button type="button" class="btn btn-sm" id="modal-close" aria-label="Fechar">✕</button>
+              <button type="button" class="btn btn-sm btn-icon" id="modal-close" aria-label="Fechar">${icon('x', 14)}</button>
             </div>
             ${historicoContas.length === 0 && contasInativas.length === 0 ? `
               <div class="empty-state">Nenhum arquivamento ou exclusão de conta registrado até agora.</div>
@@ -182,7 +183,7 @@ export async function renderPatrimonioView(root, ctx) {
           <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-title">
             <div class="card-header" style="margin-bottom:0;">
               <h2 class="card-title" id="modal-title">Arquivar meta</h2>
-              <button type="button" class="btn btn-sm" id="modal-close" aria-label="Fechar">✕</button>
+              <button type="button" class="btn btn-sm btn-icon" id="modal-close" aria-label="Fechar">${icon('x', 14)}</button>
             </div>
             <div class="muted">Meta: <strong style="color:var(--text);">${escapeHtml(modal.meta.nome)}</strong> (${formatBRL(modal.meta.valor_atual)} de ${formatBRL(modal.meta.valor_alvo)})</div>
             <form id="form-arquivar-meta" style="display:flex;flex-direction:column;gap:12px;">
@@ -206,7 +207,7 @@ export async function renderPatrimonioView(root, ctx) {
           <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-title">
             <div class="card-header" style="margin-bottom:0;">
               <h2 class="card-title" id="modal-title">Metas arquivadas e histórico</h2>
-              <button type="button" class="btn btn-sm" id="modal-close" aria-label="Fechar">✕</button>
+              <button type="button" class="btn btn-sm btn-icon" id="modal-close" aria-label="Fechar">${icon('x', 14)}</button>
             </div>
             ${metasArquivadas.length === 0 && historicoMetas.length === 0 ? `
               <div class="empty-state">Nenhuma meta arquivada até agora.</div>

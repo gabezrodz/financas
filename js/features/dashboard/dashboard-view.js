@@ -286,9 +286,9 @@ export async function renderDashboardView(root, ctx) {
                   <div class="row-item">
                     <div class="row-main">
                       <div class="row-title">${escapeHtml(r.descricao)}</div>
-                      <div class="row-sub">
-                        ${r.labelParcela ? `Parcela ${escapeHtml(r.labelParcela)}` : `Fixo · dia ${r.data.slice(8, 10)}`}
-                        ${r.valor_variavel ? '· estimado' : ''}
+                      <div class="row-sub meta-items">
+                        <span>${r.labelParcela ? `Parcela ${escapeHtml(r.labelParcela)}` : `Fixo, dia ${r.data.slice(8, 10)}`}</span>
+                        ${r.valor_variavel ? '<span>estimado</span>' : ''}
                       </div>
                     </div>
                     <strong class="num row-amount ${r.tipo === 'entrada' ? 'val-in' : 'val-out'}">
@@ -341,9 +341,11 @@ export async function renderDashboardView(root, ctx) {
                       ${l.parcela ? `<span class="badge">${escapeHtml(l.parcela)}</span>` : ''}
                       ${l.status === 'previsto' ? `<span class="badge badge-warn">Previsto</span>` : ''}
                     </div>
-                    <div class="row-sub">
+                    <div class="row-sub meta-items">
                       <span class="num">${formatDataBR(l.data)}</span>
-                      <span>· ${escapeHtml(l.tipo === 'entrada' ? `Entrada · ${l.categoria}` : `${l.grupo} · ${l.categoria}${card ? ` · ${card.nome}` : ' · Pix'}`)}</span>
+                      ${l.tipo === 'entrada'
+                        ? `<span>Entrada</span><span>${escapeHtml(l.categoria)}</span>`
+                        : `<span>${escapeHtml(l.grupo)}</span><span>${escapeHtml(l.categoria)}</span><span>${escapeHtml(card ? card.nome : 'Pix')}</span>`}
                     </div>
                   </div>
                   <strong class="num row-amount ${l.tipo === 'entrada' ? 'val-in' : 'val-out'}">

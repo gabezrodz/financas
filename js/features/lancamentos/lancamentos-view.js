@@ -198,9 +198,9 @@ export async function renderLancamentosView(root, ctx) {
         <div class="list">
           ${lista.map((l) => {
             const card = l.cartao_id ? cartaoById.get(l.cartao_id) : null;
-            const formaTxt = l.tipo === 'entrada'
-              ? `Entrada · ${l.categoria || 'Sem subcategoria'}`
-              : `${l.grupo} · ${l.categoria || 'Sem categoria'} · ${l.forma_pagamento === 'cartao' ? (card?.nome || 'Cartão') : 'Pix/dinheiro'}`;
+            const metaParts = l.tipo === 'entrada'
+              ? ['Entrada', l.categoria || 'Sem subcategoria']
+              : [l.grupo, l.categoria || 'Sem categoria', l.forma_pagamento === 'cartao' ? (card?.nome || 'Cartão') : 'Pix/dinheiro'];
             const isConfirming = confirmId === l.id;
             return `
               <div class="row-item" style="flex-direction:column;align-items:stretch;gap:8px;">
@@ -211,10 +211,10 @@ export async function renderLancamentosView(root, ctx) {
                       ${l.parcela ? `<span class="badge">${escapeHtml(l.parcela)}</span>` : ''}
                       ${l.status === 'previsto' ? `<span class="st" data-tooltip="Ainda previsto — clique em Confirmar para efetivar com o valor real">${icon('clock', 12)}previsto</span>` : ''}
                     </div>
-                    <div class="row-sub">
+                    <div class="row-sub meta-items">
                       <span class="num">${formatDataBR(l.data)}</span>
-                      ${card ? `<span class="dot" style="background:${escapeHtml(card.cor)}"></span>` : ''}
-                      <span>${escapeHtml(formaTxt)}</span>
+                      ${card ? `<span class="meta-chip"><span class="dot" style="background:${escapeHtml(card.cor)}"></span>${escapeHtml(metaParts[2])}</span>` : ''}
+                      ${metaParts.slice(0, card ? 2 : metaParts.length).map((part) => `<span>${escapeHtml(part)}</span>`).join('')}
                     </div>
                   </div>
                   <div class="row-right" style="flex-direction:column;align-items:flex-end;gap:6px;">

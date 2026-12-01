@@ -116,7 +116,7 @@ export function calcularResumoLiberdade({
       tipo_investimento: tipoKey,
       tipoLabel: TIPO_INVESTIMENTO_LABELS[tipoKey] || 'Outros',
       obrigatoria: Boolean(c.obrigatoria),
-      cor: c.obrigatoria ? '#14A090' : INV_PALETTE[(idx + 1) % INV_PALETTE.length],
+      cor: c.obrigatoria ? 'var(--s-teal)' : INV_PALETTE[(idx + 1) % INV_PALETTE.length],
       totalAportado,
       valorHoje,
       semSnapshot,

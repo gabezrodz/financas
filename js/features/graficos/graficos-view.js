@@ -214,9 +214,10 @@ export async function renderGraficosView(root, ctx) {
               `).join('')}
             </div>
           </div>
-          <div>
+          <div class="meta-items">
             <strong>${escapeHtml(fatiaAtiva.nome)}</strong>
-            <span class="muted num"> · ${formatBRL(fatiaAtiva.total)} · ${formatPctBR(fatiaAtiva.pct)} do investido</span>
+            <span class="muted num">${formatBRL(fatiaAtiva.total)}</span>
+            <span class="muted num">${formatPctBR(fatiaAtiva.pct)} do investido</span>
           </div>
           ${fatiaAtiva.id === 'res' ? `
             <div class="bar-track" style="height:14px;margin-bottom:4px;">
@@ -424,7 +425,7 @@ export async function renderGraficosView(root, ctx) {
             ${somaRes.detalhes.map((d) => `
               <div class="row wrap num" style="justify-content:space-between;">
                 <span><strong>${escapeHtml(d.nome)}</strong> <span class="muted small">(${escapeHtml(d.grupo)})</span></span>
-                <span>Pix ${formatBRL(d.pix)} · Cartão ${formatBRL(d.cartao)} · <strong>${formatBRL(d.total)}</strong></span>
+                <span class="meta-items num"><span>Pix ${formatBRL(d.pix)}</span><span>Cartão ${formatBRL(d.cartao)}</span><strong>${formatBRL(d.total)}</strong></span>
               </div>
             `).join('')}
           </div>

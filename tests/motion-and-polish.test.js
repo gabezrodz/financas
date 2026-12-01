@@ -104,3 +104,26 @@ test('Config Liberdade financeira: permite editar tipo_investimento depois, remo
   assert.match(cfgSrc, /name="tipo_investimento"/, 'Editor inline de Liberdade financeira deve permitir alterar tipo_investimento');
   assert.match(cfgSrc, /TIPO_INVESTIMENTO_TOOLTIP/, 'Deve existir tooltip/texto explicando Categoria x Tipo de investimento');
 });
+
+test('Hallmark polish: contraste dark em .btn-danger-solid, ícones SVG consistentes, sem width transition nem uppercase em tabelas, e skeleton', () => {
+  const tokens = fs.readFileSync(path.join(ROOT, 'css/tokens.css'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'css/app.css'), 'utf8');
+  const orcSrc = fs.readFileSync(path.join(ROOT, 'js/features/orcamento/orcamento-view.js'), 'utf8');
+  const patSrc = fs.readFileSync(path.join(ROOT, 'js/features/patrimonio/patrimonio-view.js'), 'utf8');
+  const cfgSrc = fs.readFileSync(path.join(ROOT, 'js/features/config/config-view.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+
+  assert.match(tokens, /--neg-ink:\s*#FFFFFF/, 'Tema claro deve definir --neg-ink branco');
+  assert.match(tokens, /--neg-ink:\s*#1C0D05/, 'Tema escuro deve definir --neg-ink escuro para contraste AA sobre --neg');
+  assert.match(css, /\.btn-danger-solid\s*\{[^}]*color:\s*var\(--neg-ink\)/);
+  assert.doesNotMatch(css, /transition:\s*width\b/, 'Barras não devem animar width (causa layout thrash)');
+  assert.doesNotMatch(css, /\.table-head\s*\{[^}]*text-transform:\s*uppercase/);
+  assert.match(tokens, /text-wrap:\s*balance/);
+  assert.match(tokens, /::selection/);
+  assert.match(tokens, /caret-color:\s*var\(--accent\)/);
+
+  assert.doesNotMatch(orcSrc, /⚙|✕/, 'Orçamento deve usar ícones SVG de icons.js');
+  assert.doesNotMatch(patSrc, /✕/, 'Modais de Patrimônio devem usar icon("x") de icons.js');
+  assert.doesNotMatch(cfgSrc, />↑<|>↓</, 'Botões de reordenar em Config devem usar ícones SVG');
+  assert.match(appSrc, /renderLoadingSkeleton/, 'app.js deve renderizar skeleton estrutural em carregamentos demorados');
+});
