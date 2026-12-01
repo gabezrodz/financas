@@ -5,7 +5,7 @@ import { icon } from '../../shared/icons.js';
 import { escapeHtml, formatBRL, formatBRLInput, formatBRLShort, todayISO } from '../../shared/format.js';
 
 export async function renderNovoLancamentoView(root, ctx) {
-  const { data, mes, params, navigate, showToast, onAuthExpired } = ctx;
+  const { data, mes, params, navigate, render, showToast, onAuthExpired } = ctx;
   const snap = await data.getAllSnapshot();
   const cartoesAtivos = snap.Cartoes.filter((c) => c.ativo !== false);
   const categoriasAtivas = snap.Categorias.filter((c) => c.ativa !== false);
@@ -406,9 +406,16 @@ export async function renderNovoLancamentoView(root, ctx) {
             parcela: rec.modalidade === 'temporaria' ? `1/${rec.total_parcelas}` : '',
             conta_id: form.conta_id,
           });
-          ctx.state.draftNovo = null;
+          ctx.state.draftNovo = {
+            ...form,
+            id: '',
+            valor: '',
+            descricao: '',
+            createdRecId: '',
+          };
           showToast('Recorrente criada e lançamento do mês salvo!');
-          navigate('dashboard');
+          await render();
+          document.getElementById('nl-valor')?.focus();
           return;
         }
 
@@ -427,9 +434,22 @@ export async function renderNovoLancamentoView(root, ctx) {
           parcela: form.parcela || '',
           conta_id: form.conta_id,
         });
-        ctx.state.draftNovo = null;
-        showToast(editItem ? 'Lançamento atualizado!' : 'Lançamento salvo!');
-        navigate(editItem ? 'lancamentos' : 'dashboard');
+        if (editItem) {
+          ctx.state.draftNovo = null;
+          showToast('Lançamento atualizado!');
+          navigate('lancamentos');
+          return;
+        }
+        ctx.state.draftNovo = {
+          ...form,
+          id: '',
+          valor: '',
+          descricao: '',
+          createdRecId: '',
+        };
+        showToast('Lançamento salvo!');
+        await render();
+        document.getElementById('nl-valor')?.focus();
       } catch (err) {
         if (err.name === 'AuthExpiredError') {
           onAuthExpired(err);

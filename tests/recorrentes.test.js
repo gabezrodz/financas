@@ -173,3 +173,12 @@ test('deleteRecorrente exclui cadastro e previstos pendentes preservando histór
   assert.match(viewSrc, /data-confirm-del-rec/);
   assert.match(viewSrc, /deleteRecorrente/);
 });
+
+test('novo-view não redireciona para dashboard ao salvar novo lançamento ou recorrente', () => {
+  const novoSrc = fs.readFileSync(
+    path.resolve(import.meta.dirname, '..', 'js/features/lancamentos/novo-view.js'),
+    'utf8'
+  );
+  assert.doesNotMatch(novoSrc, /navigate\(['"]dashboard['"]\)/, 'Salvar novo lançamento ou recorrente não deve redirecionar ao dashboard');
+  assert.match(novoSrc, /await render\(\)/, 'Após salvar deve permanecer na tela atualizando a prévia');
+});
