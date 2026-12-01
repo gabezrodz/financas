@@ -45,9 +45,6 @@ export function renderNavigation({ route, mes, theme, authState, dataMode, onNav
       </button>
     `).join('')}
     <div class="sidebar-footer">
-      <button type="button" class="nav-item ${route === 'design' ? 'active' : ''}" data-go="design" data-tooltip="Tokens de cor, tipografia, componentes e ícones do Design System v3">
-        ${icon('layers', 17)}<span>Design system</span>
-      </button>
       <button type="button" class="icon-btn" id="sb-theme-btn" data-tooltip="Alternar entre tema claro e tema escuro (salvo neste aparelho)">
         ${icon(theme === 'dark' ? 'sun' : 'moon', 16)}
         <span>${theme === 'dark' ? 'Tema claro' : 'Tema escuro'}</span>
