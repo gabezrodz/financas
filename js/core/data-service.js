@@ -1,4 +1,12 @@
-import { ESCOPOS_ORCAMENTO, getDefaultPorcentagens, validatePorcentagens } from './schema.js';
+import {
+  ESCOPOS_ORCAMENTO,
+  MARCOS_PATRIMONIO_PADRAO,
+  RESERVA_NOME,
+  RESERVA_PADRAO,
+  TIPOS_INVESTIMENTO,
+  getDefaultPorcentagens,
+  validatePorcentagens,
+} from './schema.js';
 import { createLancamento, confirmarPrevisto, dispensarLancamento, filterLancamentos, parseValorBRL } from '../features/lancamentos/lancamentos-domain.js';
 import { buildAvisoKey } from '../features/dashboard/avisos-domain.js';
 import { createRecorrente, gerarPrevistosDoMes, aplicarEdicaoRecorrenteEmPrevistos } from '../features/recorrentes/recorrentes-domain.js';
@@ -22,6 +30,10 @@ function parseJsonSafe(raw, fallback) {
 function parseConfigRows(rows = []) {
   const map = new Map(rows.map((r) => [r.chave, r.valor]));
   const porcentagens = { ...getDefaultPorcentagens(), ...parseJsonSafe(map.get('porcentagens'), {}) };
+  const reservaMin = Number(map.get('reserva_minimo'));
+  const reservaIdeal = Number(map.get('reserva_ideal'));
+  const metaLib = Number(map.get('meta_liberdade'));
+  const marcosRaw = parseJsonSafe(map.get('marcos_patrimonio'), null);
   return {
     porcentagens,
     moeda: map.get('moeda') || 'BRL',
@@ -29,6 +41,11 @@ function parseConfigRows(rows = []) {
     tema: map.get('tema') || '',
     historico_contas: parseJsonSafe(map.get('historico_contas'), []),
     historico_metas: parseJsonSafe(map.get('historico_metas'), []),
+    marcos_patrimonio: Array.isArray(marcosRaw) && marcosRaw.length > 0 ? marcosRaw.map(Number).filter((n) => n > 0).sort((a, b) => a - b) : [...MARCOS_PATRIMONIO_PADRAO],
+    meta_liberdade: Number.isFinite(metaLib) && metaLib >= 0 ? metaLib : 0,
+    reserva_minimo: Number.isFinite(reservaMin) && reservaMin > 0 ? reservaMin : RESERVA_PADRAO.minimo,
+    reserva_ideal: Number.isFinite(reservaIdeal) && reservaIdeal > 0 ? reservaIdeal : RESERVA_PADRAO.ideal,
+    somas_salvas: parseJsonSafe(map.get('somas_salvas'), []),
   };
 }
 
@@ -40,6 +57,11 @@ function toConfigRows(cfg) {
     ...(cfg.tema ? [{ chave: 'tema', valor: cfg.tema }] : []),
     { chave: 'historico_contas', valor: JSON.stringify(cfg.historico_contas || []) },
     { chave: 'historico_metas', valor: JSON.stringify(cfg.historico_metas || []) },
+    { chave: 'marcos_patrimonio', valor: JSON.stringify(cfg.marcos_patrimonio || MARCOS_PATRIMONIO_PADRAO) },
+    { chave: 'meta_liberdade', valor: String(Number(cfg.meta_liberdade) || 0) },
+    { chave: 'reserva_minimo', valor: String(Number(cfg.reserva_minimo) || RESERVA_PADRAO.minimo) },
+    { chave: 'reserva_ideal', valor: String(Number(cfg.reserva_ideal) || RESERVA_PADRAO.ideal) },
+    { chave: 'somas_salvas', valor: JSON.stringify(cfg.somas_salvas || []) },
   ];
 }
 
@@ -256,7 +278,30 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
         const check = validatePorcentagens(patch.porcentagens);
         if (!check.valido) throw new Error(check.erro);
       }
+      if (patch?.reserva_minimo !== undefined || patch?.reserva_ideal !== undefined) {
+        const min = Number(next.reserva_minimo);
+        const ideal = Number(next.reserva_ideal);
+        if (!Number.isFinite(min) || min <= 0 || !Number.isFinite(ideal) || ideal < min) {
+          throw new Error('A faixa da reserva de emergência deve ter mínimo > 0 e ideal ≥ mínimo.');
+        }
+        next.reserva_minimo = min;
+        next.reserva_ideal = ideal;
+      }
+      if (patch?.meta_liberdade !== undefined) {
+        const ml = parseValorBRL(patch.meta_liberdade, { allowZero: true });
+        next.meta_liberdade = ml;
+      }
       await commitSheet('Config', toConfigRows(next));
+
+      // Sincroniza valor_alvo da meta obrigatória Reserva de emergência ao alterar reserva_ideal
+      if (patch?.reserva_ideal !== undefined) {
+        const idxRes = s.Metas.findIndex((m) => m.obrigatoria || m.nome === RESERVA_NOME);
+        if (idxRes >= 0 && Number(s.Metas[idxRes].valor_alvo) !== next.reserva_ideal) {
+          const nextMetas = s.Metas.slice();
+          nextMetas[idxRes] = { ...nextMetas[idxRes], valor_alvo: next.reserva_ideal };
+          await commitSheet('Metas', nextMetas);
+        }
+      }
       return next;
     },
 
@@ -267,20 +312,41 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
 
     async saveCategoria(cat, oldKey = null) {
       const s = await ensureLoaded();
-      const record = {
-        tipo: cat.tipo,
-        grupo: cat.tipo === 'saida' ? cat.grupo : '',
-        categoria: String(cat.categoria || '').trim(),
-        ordem: Number(cat.ordem) || s.Categorias.length + 1,
-        ativa: cat.ativa !== false,
-      };
-      if (!record.categoria) throw new Error('Nome da categoria é obrigatório.');
       const matchFn = (c) =>
         oldKey
           ? c.tipo === oldKey.tipo && c.grupo === oldKey.grupo && c.categoria === oldKey.categoria
-          : c.tipo === record.tipo && c.grupo === record.grupo && c.categoria === record.categoria;
+          : c.tipo === cat.tipo && c.grupo === (cat.tipo === 'saida' ? cat.grupo : '') && c.categoria === String(cat.categoria || '').trim();
       const next = s.Categorias.slice();
       const idx = next.findIndex(matchFn);
+      const existente = idx >= 0 ? next[idx] : null;
+
+      if (existente?.obrigatoria) {
+        const novoNome = String(cat.categoria || '').trim();
+        if (cat.ativa === false) {
+          throw new Error(`A categoria "${existente.categoria}" é obrigatória e não pode ser desativada.`);
+        }
+        if (novoNome && novoNome !== existente.categoria) {
+          throw new Error(`A categoria "${existente.categoria}" é obrigatória e não pode ser renomeada.`);
+        }
+      }
+
+      const grupoFinal = cat.tipo === 'saida' ? cat.grupo : '';
+      const isLib = cat.tipo === 'saida' && grupoFinal === 'Liberdade financeira';
+      const tipoInv = existente?.obrigatoria
+        ? 'reserva'
+        : isLib
+          ? (TIPOS_INVESTIMENTO.includes(cat.tipo_investimento) ? cat.tipo_investimento : (existente?.tipo_investimento || 'outros'))
+          : '';
+      const record = {
+        tipo: cat.tipo,
+        grupo: grupoFinal,
+        categoria: String(cat.categoria || '').trim(),
+        ordem: Number(cat.ordem) || (existente ? existente.ordem : s.Categorias.length + 1),
+        ativa: cat.ativa !== false,
+        tipo_investimento: tipoInv,
+        obrigatoria: Boolean(existente?.obrigatoria || cat.obrigatoria),
+      };
+      if (!record.categoria) throw new Error('Nome da categoria é obrigatório.');
       if (idx >= 0) next[idx] = record;
       else next.push(record);
       await commitSheet('Categorias', next);
@@ -329,17 +395,35 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
       if (!nome) throw new Error('Nome da meta é obrigatório.');
       const next = s.Metas.slice();
       const idx = meta?.id ? next.findIndex((m) => m.id === meta.id) : -1;
+      const existente = idx >= 0 ? next[idx] : null;
       const record = {
-        id: idx >= 0 ? next[idx].id : meta?.id || makeId('meta'),
-        nome,
+        id: existente ? existente.id : meta?.id || makeId('meta'),
+        nome: existente?.obrigatoria ? existente.nome : nome,
         valor_alvo: parseValorBRL(meta.valor_alvo),
         prazo: String(meta?.prazo || ''),
         valor_atual: parseValorBRL(meta?.valor_atual ?? 0, { allowZero: true }),
-        ativa: meta?.ativa !== false,
+        ativa: existente?.obrigatoria ? true : meta?.ativa !== false,
+        categoria: existente?.obrigatoria ? RESERVA_NOME : String(meta?.categoria ?? existente?.categoria ?? '*'),
+        obrigatoria: Boolean(existente?.obrigatoria || meta?.obrigatoria),
       };
       if (idx >= 0) next[idx] = record;
       else next.push(record);
       await commitSheet('Metas', next);
+      return record;
+    },
+
+    async saveValorInvestimento(registro) {
+      const s = await ensureLoaded();
+      const categoria = String(registro?.categoria || '').trim();
+      if (!categoria) throw new Error('Categoria de investimento é obrigatória.');
+      const valor = parseValorBRL(registro?.valor, { allowZero: true });
+      const dataStr = String(registro?.data || new Date().toISOString().slice(0, 10)).slice(0, 10);
+      const record = { data: dataStr, categoria, valor };
+      const next = s.ValoresInvestimento.slice();
+      const idx = next.findIndex((r) => r.data === record.data && r.categoria === record.categoria);
+      if (idx >= 0) next[idx] = record;
+      else next.push(record);
+      await commitSheet('ValoresInvestimento', next);
       return record;
     },
 
@@ -465,9 +549,11 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
       const s = await ensureLoaded();
       const idx = s.Metas.findIndex((m) => m.id === meta_id);
       if (idx < 0) throw new Error('Meta não encontrada.');
-      const motivoLimpo = String(motivo || '').trim();
-      if (!motivoLimpo) throw new Error('Informe o motivo do arquivamento da meta.');
       const meta = s.Metas[idx];
+      if (meta.obrigatoria) {
+        throw new Error(`A meta "${meta.nome}" é obrigatória e não pode ser excluída.`);
+      }
+      const motivoLimpo = String(motivo || 'Meta removida pelo usuário').trim();
       const nextMetas = s.Metas.slice();
       nextMetas[idx] = { ...meta, ativa: false };
 

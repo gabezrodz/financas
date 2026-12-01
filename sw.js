@@ -35,6 +35,7 @@ const PRECACHE_ASSETS = [
   './js/features/recorrentes/recorrentes-view.js',
   './js/features/orcamento/orcamento-domain.js',
   './js/features/orcamento/orcamento-view.js',
+  './js/features/liberdade/liberdade-domain.js',
   './js/features/patrimonio/patrimonio-domain.js',
   './js/features/patrimonio/patrimonio-view.js',
   './js/features/config/config-view.js',
