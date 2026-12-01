@@ -228,15 +228,16 @@ export async function renderConfigView(root, ctx) {
       <section class="card">
         <div class="card-header">
           <h2 class="card-title">Conexão e dados</h2>
-          <span class="badge">${data.getMode() === 'sheets' ? 'Google Sheets' : 'Modo local'}</span>
+          <span class="badge">${data.getMode() === 'sheets' ? 'Google Sheets' : 'Modo de teste'}</span>
         </div>
         <p class="muted" style="margin:0 0 12px;">
           ${data.getMode() === 'sheets'
             ? `Planilha privada conectada (ID: ${escapeHtml(data.getSpreadsheetId() || 'carregando...')}).`
-            : 'Os dados estão salvos no navegador para testes locais. Quando configurar o Google Client ID, o app conecta direto na sua planilha "Financas App - Backend".'}
+            : 'Os dados de exemplo estão salvos apenas neste aparelho. Ao conectar sua conta Google, os dados de teste são descartados e sua planilha privada é aberta.'}
         </p>
         <div class="chips">
           ${data.getMode() === 'local' ? `<button type="button" class="btn btn-sm" id="btn-reset-demo">Restaurar dados de exemplo</button>` : ''}
+          ${data.getMode() === 'local' ? `<button type="button" class="btn btn-sm btn-danger" id="btn-exit-test">Sair do modo de teste</button>` : ''}
           <button type="button" class="btn btn-sm" id="btn-export-json">Exportar backup JSON</button>
         </div>
       </section>
@@ -473,6 +474,10 @@ export async function renderConfigView(root, ctx) {
       ctx.state.configUI = null;
       showToast('Dados de exemplo restaurados.');
       render();
+    });
+
+    document.getElementById('btn-exit-test')?.addEventListener('click', () => {
+      ctx.onExitTestMode?.();
     });
 
     document.getElementById('btn-export-json')?.addEventListener('click', async () => {

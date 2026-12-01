@@ -6,6 +6,13 @@ import { createGoogleSheetsAdapter } from './core/adapters/sheets-adapter.js';
 import { renderNavigation } from './shared/nav.js';
 import { initTooltips } from './shared/tooltip.js';
 import { currentMesISO, escapeHtml, shiftMes } from './shared/format.js';
+import {
+  resolveStartupScreen,
+  renderWelcomeView,
+  discardTestModeStorage,
+  RECONNECT_SYNC_MESSAGE,
+  TEST_MODE_BANNER_TEXT,
+} from './features/welcome/welcome-view.js';
 
 const THEME_KEY = 'financas_app_theme_v1';
 const MODE_KEY = 'financas_app_mode_v1';
@@ -48,6 +55,10 @@ function selectAdapter() {
 selectAdapter();
 auth.onStateChange((st) => {
   if (st.signedIn) {
+    // Descarta dados do modo de teste ao conectar conta Google (F1)
+    if (localStorage.getItem(MODE_KEY) !== 'sheets') {
+      discardTestModeStorage({ localAdapter, storage: localStorage });
+    }
     localStorage.setItem(MODE_KEY, 'sheets');
     state.authBanner = null;
   }
@@ -95,8 +106,8 @@ async function handleReconnect() {
 }
 
 async function handleAuthAction() {
-  if (auth.getState().signedIn) {
-    localStorage.setItem(MODE_KEY, 'local');
+  if (auth.getState().signedIn || localStorage.getItem(MODE_KEY) === 'sheets') {
+    localStorage.removeItem(MODE_KEY);
     // Limpa ID de planilha e caches ao trocar explicitamente de conta Google (Minor #4)
     localStorage.removeItem('financas_spreadsheet_id');
     localStorage.removeItem('financas_app_cache_v1');
@@ -108,12 +119,27 @@ async function handleAuthAction() {
   await handleReconnect();
 }
 
+function handleStartTestMode() {
+  localStorage.setItem(MODE_KEY, 'test');
+  selectAdapter();
+  showToast('Modo de teste ativado com dados de exemplo.');
+  render();
+}
+
+function handleExitTestMode() {
+  discardTestModeStorage({ localAdapter, storage: localStorage });
+  localStorage.removeItem(MODE_KEY);
+  state.configUI = null;
+  showToast('Você saiu do modo de teste.');
+  render();
+}
+
 function renderStatusBanner() {
   const banner = document.getElementById('status-banner');
   if (!banner) return;
 
   if (state.authBanner || data.isAuthRequired?.()) {
-    const msg = state.authBanner || 'Sessão do Google expirou — exibindo último snapshot salvo (somente leitura).';
+    const msg = state.authBanner || RECONNECT_SYNC_MESSAGE;
     banner.hidden = false;
     banner.className = 'status-banner warn';
     banner.innerHTML = `
@@ -125,9 +151,16 @@ function renderStatusBanner() {
   }
 
   if (data.isOfflineReadOnly()) {
+    const isSheets = data.getMode() === 'sheets';
     banner.hidden = false;
     banner.className = 'status-banner warn';
-    banner.innerHTML = `<span>Sem conexão — exibindo últimos dados salvos (somente leitura).</span>`;
+    banner.innerHTML = isSheets
+      ? `
+        <span>${escapeHtml(RECONNECT_SYNC_MESSAGE)}</span>
+        <button type="button" class="btn btn-primary btn-sm" id="banner-reconnect">Reconectar Google</button>
+      `
+      : `<span>Sem conexão — exibindo últimos dados salvos (somente leitura).</span>`;
+    document.getElementById('banner-reconnect')?.addEventListener('click', handleReconnect);
     return;
   }
 
@@ -135,9 +168,9 @@ function renderStatusBanner() {
     banner.hidden = false;
     banner.className = 'status-banner';
     const cta = auth.getState().configured
-      ? `<button type="button" class="btn btn-primary btn-sm" id="banner-login">Entrar com Google</button>`
+      ? `<button type="button" class="btn btn-primary btn-sm" id="banner-login">Conectar conta Google</button>`
       : `<span class="muted">Configure o Client ID em <code>js/config.js</code> na Fase 1</span>`;
-    banner.innerHTML = `<span>Modo local (dados salvos neste aparelho)</span>${cta}`;
+    banner.innerHTML = `<span>${escapeHtml(TEST_MODE_BANNER_TEXT)}</span>${cta}`;
     document.getElementById('banner-login')?.addEventListener('click', handleReconnect);
     return;
   }
@@ -163,6 +196,29 @@ export async function render() {
   parseHash();
   applyTheme();
 
+  const appEl = document.getElementById('app');
+  const root = document.getElementById('view-root');
+  const startup = resolveStartupScreen({
+    savedMode: localStorage.getItem(MODE_KEY),
+    signedIn: auth.getState().signedIn,
+  });
+
+  if (startup === 'welcome') {
+    if (appEl) appEl.dataset.welcome = 'true';
+    const banner = document.getElementById('status-banner');
+    if (banner) {
+      banner.hidden = true;
+      banner.innerHTML = '';
+    }
+    renderWelcomeView(root, {
+      configured: auth.getState().configured,
+      onGoogleSignIn: handleReconnect,
+      onStartTestMode: handleStartTestMode,
+    });
+    return;
+  }
+  if (appEl) delete appEl.dataset.welcome;
+
   renderNavigation({
     route: state.route,
     mes: state.mes,
@@ -183,13 +239,12 @@ export async function render() {
     onAuthAction: handleAuthAction,
   });
 
-  const root = document.getElementById('view-root');
   try {
     try {
       await data.gerarPrevistos(state.mes);
     } catch (genErr) {
       if (genErr instanceof AuthExpiredError || genErr?.name === 'AuthExpiredError') {
-        state.authBanner = genErr.message;
+        state.authBanner = RECONNECT_SYNC_MESSAGE;
       } else {
         throw genErr;
       }
@@ -206,21 +261,23 @@ export async function render() {
       navigate,
       render,
       showToast,
-      onAuthExpired: (err) => {
-        state.authBanner = err?.message || 'Sessão do Google expirou. Seu rascunho foi preservado.';
+      onExitTestMode: handleExitTestMode,
+      onReconnectGoogle: handleReconnect,
+      onAuthExpired: () => {
+        state.authBanner = RECONNECT_SYNC_MESSAGE;
         renderStatusBanner();
       },
     });
     renderStatusBanner();
   } catch (err) {
     if (err instanceof AuthExpiredError || err?.name === 'AuthExpiredError') {
-      state.authBanner = err.message;
+      state.authBanner = RECONNECT_SYNC_MESSAGE;
       renderStatusBanner();
       root.innerHTML = `
         <div class="card empty-state">
-          <strong>Conecte sua conta Google</strong>
-          <p class="muted">Faça login para carregar sua planilha privada "Financas App - Backend".</p>
-          <button type="button" class="btn btn-primary" id="btn-empty-signin">Entrar com Google</button>
+          <strong>Reconecte sua conta Google</strong>
+          <p class="muted">${escapeHtml(RECONNECT_SYNC_MESSAGE)}</p>
+          <button type="button" class="btn btn-primary" id="btn-empty-signin">Reconectar Google</button>
         </div>
       `;
       document.getElementById('btn-empty-signin')?.addEventListener('click', handleReconnect);

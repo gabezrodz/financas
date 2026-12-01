@@ -808,6 +808,114 @@ textarea {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
 }
 
+/* Welcome screen (F1) */
+.app-shell[data-welcome="true"] .sidebar,
+.app-shell[data-welcome="true"] .topbar,
+.app-shell[data-welcome="true"] .bottom-nav {
+  display: none !important;
+}
+
+.app-shell[data-welcome="true"] .main-col {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.welcome-screen {
+  min-height: calc(100dvh - 32px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 0;
+}
+
+.welcome-card {
+  width: 100%;
+  max-width: 460px;
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.welcome-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.welcome-app-name {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.welcome-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.welcome-copy {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-base);
+  line-height: 1.5;
+}
+
+.welcome-points {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.welcome-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.btn-google {
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1px solid #747775;
+  background: #FFFFFF;
+  color: #1F1F1F;
+  font-family: Roboto, Inter, system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  transition: background 120ms var(--ease-out), transform 100ms var(--ease-out);
+}
+
+:root[data-theme="dark"] .btn-google {
+  background: #131314;
+  color: #E3E3E3;
+  border-color: #8E918F;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-google:hover:not(:disabled) {
+    filter: brightness(0.97);
+  }
+}
+
+.welcome-secondary {
+  width: 100%;
+  min-height: 48px;
+}
+
 /* Mobile-only subnav (escondido no desktop para eliminar botões redundantes — Item 7) */
 .mobile-subnav {
   display: flex;
