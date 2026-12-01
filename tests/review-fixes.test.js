@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createDataService } from '../js/data/data.js';
 import { createLocalAdapter } from '../js/data/local-adapter.js';
 import { createGoogleAuth, AuthExpiredError } from '../js/data/auth.js';
-import { createGoogleSheetsAdapter, rowToObject } from '../js/data/sheets-adapter.js';
+import { createGoogleSheetsAdapter, rowToObject, GoogleApiError } from '../js/data/sheets-adapter.js';
 
 function createMemoryStorage() {
   const map = new Map();
@@ -143,4 +143,57 @@ test('Important #4 & #7: saveSaldo, saveConta e saveOrcamento validam entradas r
   await assert.rejects(() => data.saveSaldo({ conta_id: ct.id, data: '2026-11-30', saldo: NaN }));
   await assert.rejects(() => data.saveOrcamento({ mes: '2026-12', escopo: 'categoria', nome: '   ', valor_teto: 100 }));
   await assert.rejects(() => data.saveOrcamento({ mes: 'invalido', escopo: 'grupo', nome: 'Lazer', valor_teto: 100 }));
+});
+
+test('Regressão 403: erro HTTP 403 na Sheets API não cai para cache demo local e propaga GoogleApiError', async () => {
+  const sharedStorage = createMemoryStorage();
+  // Primeiro usa modo local (demo) gravando cache local
+  const localSvc = createDataService(createLocalAdapter({ storage: createMemoryStorage(), seedDemo: true }), {
+    cacheStorage: sharedStorage,
+  });
+  await localSvc.getAllSnapshot();
+
+  // Agora em modo sheets com erro 403 (API desativada no Google Cloud)
+  const sheetsAdapter = createGoogleSheetsAdapter({
+    auth: { ensureToken: async () => 'tok-1', refreshSilently: async () => 'tok-2' },
+    fetchImpl: async (url) => {
+      if (url.includes('drive/v3/files')) return { ok: true, status: 200, json: async () => ({ files: [] }) };
+      return {
+        ok: false,
+        status: 403,
+        text: async () => JSON.stringify({
+          error: {
+            code: 403,
+            message: 'Google Sheets API has not been used in project 144009165644 before or it is disabled.',
+            status: 'PERMISSION_DENIED',
+          },
+        }),
+      };
+    },
+    storage: createMemoryStorage(),
+  });
+
+  const sheetsSvc = createDataService(sheetsAdapter, { cacheStorage: sharedStorage });
+  await assert.rejects(
+    () => sheetsSvc.getAllSnapshot(),
+    (err) => err instanceof GoogleApiError && err.status === 403 && /Google Sheets API/i.test(err.message)
+  );
+  assert.equal(sheetsSvc.isOfflineReadOnly(), false);
+});
+
+test('Regressão cache: modo sheets nunca lê cache gravado pelo modo local mesmo em falha de rede', async () => {
+  const sharedStorage = createMemoryStorage();
+  const localSvc = createDataService(createLocalAdapter({ storage: createMemoryStorage(), seedDemo: true }), {
+    cacheStorage: sharedStorage,
+  });
+  await localSvc.getAllSnapshot();
+
+  const failingSheets = {
+    mode: 'sheets',
+    async loadAll() {
+      throw new TypeError('Failed to fetch');
+    },
+  };
+  const sheetsSvc = createDataService(failingSheets, { cacheStorage: sharedStorage });
+  await assert.rejects(() => sheetsSvc.getAllSnapshot(), TypeError);
 });

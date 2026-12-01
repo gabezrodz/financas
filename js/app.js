@@ -97,9 +97,10 @@ async function handleReconnect() {
 async function handleAuthAction() {
   if (auth.getState().signedIn) {
     localStorage.setItem(MODE_KEY, 'local');
-    // Limpa ID de planilha e cache ao trocar explicitamente de conta Google (Minor #4)
+    // Limpa ID de planilha e caches ao trocar explicitamente de conta Google (Minor #4)
     localStorage.removeItem('financas_spreadsheet_id');
     localStorage.removeItem('financas_app_cache_v1');
+    localStorage.removeItem('financas_app_cache_sheets_v1');
     auth.signOut();
     showToast('Desconectado do Google.');
     return;
@@ -225,14 +226,20 @@ export async function render() {
       document.getElementById('btn-empty-signin')?.addEventListener('click', handleReconnect);
       return;
     }
+    renderStatusBanner();
+    const is403 = err?.name === 'GoogleApiError' && err?.status === 403;
     root.innerHTML = `
       <div class="card empty-state">
-        <strong>Erro ao carregar esta tela</strong>
+        <strong>${is403 ? 'Permissão ou API do Google pendente (403)' : 'Erro ao carregar esta tela'}</strong>
         <p class="muted">${escapeHtml(err?.message || 'Tente novamente.')}</p>
-        <button type="button" class="btn btn-primary" id="retry-view">Tentar novamente</button>
+        <div class="row-actions" style="justify-content:center">
+          <button type="button" class="btn btn-primary" id="retry-view">Tentar novamente</button>
+          ${is403 ? '<button type="button" class="btn" id="retry-reconnect">Reconectar Google</button>' : ''}
+        </div>
       </div>
     `;
     document.getElementById('retry-view')?.addEventListener('click', () => render());
+    document.getElementById('retry-reconnect')?.addEventListener('click', handleReconnect);
   }
 }
 

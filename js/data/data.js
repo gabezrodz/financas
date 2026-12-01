@@ -42,7 +42,8 @@ function toConfigRows(cfg) {
   ];
 }
 
-export function createDataService(adapter, { cacheStorage = globalThis.localStorage, cacheKey = 'financas_app_cache_v1' } = {}) {
+export function createDataService(adapter, { cacheStorage = globalThis.localStorage, cacheKey } = {}) {
+  const effectiveCacheKey = cacheKey || `financas_app_cache_${adapter.mode || 'local'}_v1`;
   let state = null;
   let loadPromise = null;
   let offlineReadOnly = false;
@@ -51,7 +52,7 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
 
   function writeCache(snapshot) {
     try {
-      cacheStorage?.setItem(cacheKey, JSON.stringify({ snapshot, savedAt: new Date().toISOString() }));
+      cacheStorage?.setItem(effectiveCacheKey, JSON.stringify({ snapshot, savedAt: new Date().toISOString() }));
     } catch {
       // ignora erro de quota
     }
@@ -59,7 +60,7 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
 
   function readCache() {
     try {
-      const raw = cacheStorage?.getItem(cacheKey);
+      const raw = cacheStorage?.getItem(effectiveCacheKey);
       if (!raw) return null;
       return JSON.parse(raw);
     } catch {
@@ -81,6 +82,9 @@ export function createDataService(adapter, { cacheStorage = globalThis.localStor
         writeCache(state);
         return state;
       } catch (err) {
+        const isClientApiError = err?.name === 'GoogleApiError' && err.status >= 400 && err.status < 500;
+        if (isClientApiError) throw err;
+
         const isAuth = err?.name === 'AuthExpiredError';
         const cached = readCache();
         if (cached?.snapshot) {

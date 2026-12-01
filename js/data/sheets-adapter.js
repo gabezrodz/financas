@@ -4,6 +4,38 @@ import { APP_CONFIG } from '../config.js';
 import { createEmptyState } from './local-adapter.js';
 import { AuthExpiredError } from './auth.js';
 
+export class GoogleApiError extends Error {
+  constructor(message, { status = 0, details = '' } = {}) {
+    super(message);
+    this.name = 'GoogleApiError';
+    this.status = status;
+    this.details = details;
+  }
+}
+
+function parseGoogleErrorText(raw, status) {
+  let details = raw || `HTTP ${status}`;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed?.error?.message) details = parsed.error.message;
+  } catch {
+    // resposta não-JSON
+  }
+  if (status === 403 && /has not been used in project|is disabled/i.test(details)) {
+    return {
+      message: `Google Sheets API não está ativada no projeto do Google Cloud. Ative a Google Sheets API e recarregue. (${details})`,
+      details,
+    };
+  }
+  if (status === 403) {
+    return {
+      message: `Acesso negado pela Google API (403). Verifique se a Google Sheets API está ativada e se você marcou a permissão do Google Drive ao entrar. (${details})`,
+      details,
+    };
+  }
+  return { message: `Google API erro (${status}): ${details}`, details };
+}
+
 const NUMERIC_COLS = new Set([
   'valor', 'ordem', 'dia_fechamento', 'valor_estimado', 'dia_vencimento',
   'total_parcelas', 'parcela_inicial', 'valor_teto', 'valor_alvo', 'valor_atual',
@@ -79,8 +111,9 @@ export function createGoogleSheetsAdapter({
       throw new AuthExpiredError();
     }
     if (!res.ok) {
-      const msg = res.text ? await res.text() : `HTTP ${res.status}`;
-      throw new Error(`Google API erro (${res.status}): ${msg}`);
+      const raw = res.text ? await res.text() : `HTTP ${res.status}`;
+      const { message, details } = parseGoogleErrorText(raw, res.status);
+      throw new GoogleApiError(message, { status: res.status, details });
     }
     return res.json();
   }
