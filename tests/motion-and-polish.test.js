@@ -181,11 +181,11 @@ test('API activity: rastreador conta chamadas concorrentes, runWithBusy bloqueia
   assert.equal(fakeBtn.disabled, false);
   assert.equal(classes.has('is-busy'), false);
 
-  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const apiBarSrc = fs.readFileSync(path.join(ROOT, 'src/shared/components/ApiActivityBar.tsx'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'css/app.css'), 'utf8');
   const avisosSrc = fs.readFileSync(path.join(ROOT, 'js/features/dashboard/avisos-panel.js'), 'utf8');
-  assert.match(html, /id="api-progress"/);
-  assert.match(html, /id="api-sync-pill"/);
+  assert.match(apiBarSrc, /id="api-progress"/);
+  assert.match(apiBarSrc, /id="api-sync-pill"/);
   assert.match(css, /@keyframes\s+apiProgressSlide/);
   assert.match(css, /\.btn\.is-busy::before/);
   assert.match(avisosSrc, /runWithBusy/);

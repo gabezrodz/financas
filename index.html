@@ -16,29 +16,11 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/svg+xml" href="/assets/icons/icon.svg">
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/icon-180.png">
-  <link rel="stylesheet" href="./css/tokens.css">
-  <link rel="stylesheet" href="./css/app.css">
 </head>
 <body>
-  <div id="api-progress" class="api-progress" aria-hidden="true">
-    <span class="api-progress-bar"></span>
-  </div>
-  <div id="api-sync-pill" class="api-sync-pill" role="status" aria-live="polite" hidden>
-    <span class="api-spinner" aria-hidden="true"></span>
-    <span>Sincronizando…</span>
-  </div>
-  <div id="app" class="app-shell">
-    <aside id="sidebar" class="sidebar" aria-label="Navegação principal"></aside>
-    <div class="main-col">
-      <header id="topbar" class="topbar"></header>
-      <div id="status-banner" class="status-banner" role="status" aria-live="polite" hidden></div>
-      <main id="view-root" class="view-root" tabindex="-1"></main>
-    </div>
-    <nav id="bottom-nav" class="bottom-nav" aria-label="Navegação móvel"></nav>
-  </div>
-  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <div id="root"></div>
 
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

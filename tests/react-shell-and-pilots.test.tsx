@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+import { describe, test, expect, afterEach, vi } from 'vitest';
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { WelcomeView, WELCOME_COPY } from '../src/features/welcome/WelcomeView.tsx';
+import { DesignView } from '../src/features/design/DesignView.tsx';
+import { AjudaView } from '../src/features/ajuda/AjudaView.tsx';
+import { AppShell } from '../src/shared/components/AppShell.tsx';
+import { ConfirmDeleteBox } from '../src/shared/components/ConfirmDeleteBox.tsx';
+import { SaveSuccessPopup } from '../src/shared/components/SaveSuccessPopup.tsx';
+import { AppProvider } from '../src/app/AppProvider.tsx';
+import { createLocalAdapter } from '../src/core/adapters/local-adapter.ts';
+import { createDataService } from '../src/core/data-service.ts';
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('Fase 3 — Shell React, primitivos e 3 telas piloto', () => {
+  test('WelcomeView renderiza copy oficial e dispara callbacks', () => {
+    const onGoogle = vi.fn();
+    const onTest = vi.fn();
+    render(<WelcomeView configured={true} onGoogleSignIn={onGoogle} onStartTestMode={onTest} />);
+
+    expect(screen.getByText(WELCOME_COPY)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /entrar com o google/i }));
+    fireEvent.click(screen.getByRole('button', { name: /modo de teste/i }));
+    expect(onGoogle).toHaveBeenCalledTimes(1);
+    expect(onTest).toHaveBeenCalledTimes(1);
+  });
+
+  test('DesignView exibe seções do Design System v3 e todos os ícones SVG', () => {
+    render(<DesignView />);
+    expect(screen.getByText('Cores de superfície e semântica')).toBeTruthy();
+    expect(screen.getByText('Cores de dados')).toBeTruthy();
+    expect(screen.getByText(/Ícones \(/)).toBeTruthy();
+  });
+
+  test('AjudaView renderiza checklist de primeiros passos e alterna acordeão de FAQ', async () => {
+    const mem = new Map<string, string>();
+    const fakeStorage = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => { mem.set(k, v); },
+      removeItem: (k: string) => { mem.delete(k); },
+    };
+    const data = createDataService(createLocalAdapter({ storage: fakeStorage, seedDemo: true }), {
+      cacheStorage: fakeStorage,
+    });
+
+    render(
+      <AppProvider initialData={data} initialMode="test">
+        <AjudaView />
+      </AppProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Comece por aqui — Primeiros passos')).toBeTruthy();
+    });
+
+    const faqBtn = screen.getByRole('button', { name: /Compras no cartão entram/i });
+    expect(faqBtn.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(faqBtn);
+    expect(faqBtn.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  test('AppShell exibe banner de quarentena quando há linhas inválidas na planilha', () => {
+    render(
+      <AppShell
+        route="dashboard"
+        mes="2026-04"
+        theme="light"
+        authState={{ configured: true, signedIn: true }}
+        dataMode="sheets"
+        authBanner={null}
+        authRequired={false}
+        offlineReadOnly={false}
+        quarantinedWarnings={[{ sheet: 'Lancamentos', rowIndex: 5, reason: 'valor inválido' }]}
+        showInstallBanner={false}
+        onNavigate={() => {}}
+        onChangeMes={() => {}}
+        onToggleTheme={() => {}}
+        onAuthAction={() => {}}
+        onReconnect={() => {}}
+        onInstallApp={() => {}}
+        onDismissInstallBanner={() => {}}
+      >
+        <div>Conteúdo</div>
+      </AppShell>
+    );
+
+    expect(screen.getByText(/1 linha\(s\) inválida\(s\) detectada\(s\)/i)).toBeTruthy();
+    expect(screen.getByText(/Lancamentos/)).toBeTruthy();
+  });
+
+  test('ConfirmDeleteBox só habilita exclusão ao digitar o texto esperado', () => {
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <ConfirmDeleteBox
+        title="Excluir conta"
+        description="Ação irreversível."
+        expectedText="Nubank"
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />
+    );
+
+    const confirmBtn = screen.getByRole('button', { name: /Confirmar exclusão/i }) as HTMLButtonElement;
+    expect(confirmBtn.disabled).toBe(true);
+
+    const input = screen.getByPlaceholderText('Nubank');
+    fireEvent.change(input, { target: { value: 'nubank' } });
+    expect(confirmBtn.disabled).toBe(false);
+
+    fireEvent.click(confirmBtn);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  test('SaveSuccessPopup renderiza diálogo centralizado e fecha no botão', () => {
+    const onClose = vi.fn();
+    render(<SaveSuccessPopup open={true} summary="Saída de R$ 50,00 em Mercado" onClose={onClose} />);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByText('Saída de R$ 50,00 em Mercado')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Continuar lançando/i }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
