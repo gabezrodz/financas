@@ -1,0 +1,50 @@
+import { useEffect, useState } from 'react';
+import type { DataService } from '../../core/data-service.ts';
+import { AuthExpiredError } from '../../core/auth.ts';
+import { RECONNECT_SYNC_MESSAGE } from '../../features/welcome/welcome-domain.ts';
+import { useApp } from '../../app/AppProvider.tsx';
+
+export type DataSnapshot = Awaited<ReturnType<DataService['getAllSnapshot']>>;
+
+export function useSnapshot() {
+  const { data, snapshotVersion, setAuthBanner } = useApp();
+  const [snap, setSnap] = useState<DataSnapshot | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setError(null);
+    data
+      .getAllSnapshot()
+      .then((res) => {
+        if (!active) return;
+        setSnap(res);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        const e = err instanceof Error ? err : new Error(String(err));
+        if (err instanceof AuthExpiredError || e.name === 'AuthExpiredError') {
+          setAuthBanner(RECONNECT_SYNC_MESSAGE);
+        }
+        setError(e);
+      });
+    return () => {
+      active = false;
+    };
+  }, [data, snapshotVersion, setAuthBanner]);
+
+  return { snap, error };
+}
+
+export function handleMutationError(
+  err: unknown,
+  showToast: (msg: string) => void,
+  setAuthBanner: (msg: string | null) => void
+) {
+  const e = err as { name?: string; message?: string };
+  if (err instanceof AuthExpiredError || e?.name === 'AuthExpiredError') {
+    setAuthBanner(RECONNECT_SYNC_MESSAGE);
+    return;
+  }
+  showToast(e?.message || 'Ocorreu um erro ao salvar.');
+}

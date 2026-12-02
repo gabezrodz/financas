@@ -5,6 +5,10 @@ import { TooltipPortal } from '../shared/components/TooltipPortal.tsx';
 import { WelcomeView } from '../features/welcome/WelcomeView.tsx';
 import { AjudaView } from '../features/ajuda/AjudaView.tsx';
 import { DesignView } from '../features/design/DesignView.tsx';
+import { OrcamentoView } from '../features/orcamento/OrcamentoView.tsx';
+import { RecorrentesView } from '../features/recorrentes/RecorrentesView.tsx';
+import { LiberdadeView } from '../features/liberdade/LiberdadeView.tsx';
+import { PatrimonioView } from '../features/patrimonio/PatrimonioView.tsx';
 import { AppProvider, useApp, type AppProviderProps } from './AppProvider.tsx';
 import { LegacyViewHost } from './LegacyViewHost.tsx';
 
@@ -15,6 +19,14 @@ function ActiveRouteView() {
       return <AjudaView />;
     case 'design':
       return <DesignView />;
+    case 'orcamento':
+      return <OrcamentoView />;
+    case 'recorrentes':
+      return <RecorrentesView />;
+    case 'liberdade':
+      return <LiberdadeView />;
+    case 'patrimonio':
+      return <PatrimonioView />;
     default:
       return <LegacyViewHost route={route} />;
   }
