@@ -13,6 +13,7 @@ import { formatBRL, formatBRLInput, formatBRLShort, todayISO } from '../../share
 import { Icon } from '../../shared/components/Icon.tsx';
 import { SaveSuccessPopup } from '../../shared/components/SaveSuccessPopup.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
+import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
 import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
 import { useApp } from '../../app/AppProvider.tsx';
 
@@ -49,14 +50,17 @@ interface PopupData {
 }
 
 export function NovoLancamentoView() {
-  const { data, mes, params, navigate, showToast, setAuthBanner, legacyState } = useApp();
-  const { snap } = useSnapshot();
+  const { data, mes, params, navigate, showToast, setAuthBanner, handleReconnect } = useApp();
+  const { snap, error, retry } = useSnapshot();
   const valorInputRef = useRef<HTMLInputElement | null>(null);
 
   const editId = params.get('edit');
   const paramTipo = params.get('tipo');
   const paramStatus = params.get('status');
   const paramMes = params.get('mes');
+  const paramGrupo = params.get('grupo');
+  const paramRepetir = params.get('repetir');
+  const paramModalidade = params.get('modalidade');
 
   const [form, setForm] = useState<NovoFormState | null>(null);
   const [initKey, setInitKey] = useState<string | null>(null);
@@ -80,7 +84,7 @@ export function NovoLancamentoView() {
 
   useEffect(() => {
     if (!snap) return;
-    const key = `${editId || ''}|${paramTipo || ''}|${paramStatus || ''}|${paramMes || ''}`;
+    const key = `${editId || ''}|${paramTipo || ''}|${paramStatus || ''}|${paramMes || ''}|${paramGrupo || ''}|${paramRepetir || ''}|${paramModalidade || ''}`;
     if (initKey === key && form) return;
 
     if (editItem) {
@@ -105,32 +109,32 @@ export function NovoLancamentoView() {
         createdRecId: '',
       });
     } else {
-      const prefill = (legacyState.draftNovo as Partial<NovoFormState> | null) || null;
-      legacyState.draftNovo = null;
+      const validGrupo = GRUPOS.some((g) => g.nome === paramGrupo)
+        ? (paramGrupo as GrupoNome)
+        : GRUPOS[0].nome;
       setForm({
         id: '',
-        tipo: prefill?.tipo || (paramTipo === 'entrada' ? 'entrada' : 'saida'),
-        status: prefill?.status || (paramStatus === 'previsto' ? 'previsto' : 'realizado'),
-        valor: prefill?.valor ?? '',
-        data: prefill?.data || (paramMes ? `${paramMes}-05` : todayISO()),
-        descricao: prefill?.descricao ?? '',
-        forma_pagamento:
-          prefill?.forma_pagamento || (cartoesDisponiveis.length > 0 ? 'cartao' : 'pix_dinheiro'),
-        cartao_id: prefill?.cartao_id || cartoesDisponiveis[0]?.id || '',
-        grupo: (prefill?.grupo || GRUPOS[0].nome) as GrupoNome,
-        categoria: prefill?.categoria ?? '',
-        conta_id: prefill?.conta_id ?? '',
+        tipo: paramTipo === 'entrada' ? 'entrada' : 'saida',
+        status: paramStatus === 'previsto' ? 'previsto' : 'realizado',
+        valor: '',
+        data: paramMes ? `${paramMes}-05` : todayISO(),
+        descricao: '',
+        forma_pagamento: cartoesDisponiveis.length > 0 ? 'cartao' : 'pix_dinheiro',
+        cartao_id: cartoesDisponiveis[0]?.id || '',
+        grupo: validGrupo,
+        categoria: '',
+        conta_id: '',
         recorrencia_id: '',
         parcela: '',
-        repetir: Boolean(prefill?.repetir),
-        modalidade: prefill?.modalidade || 'temporaria',
-        total_parcelas: prefill?.total_parcelas || '10',
-        valor_variavel: Boolean(prefill?.valor_variavel),
+        repetir: paramRepetir === '1' || paramRepetir === 'true',
+        modalidade: paramModalidade === 'permanente' ? 'permanente' : 'temporaria',
+        total_parcelas: '10',
+        valor_variavel: false,
         createdRecId: '',
       });
     }
     setInitKey(key);
-  }, [cartoesDisponiveis, editId, editItem, form, initKey, legacyState, paramMes, paramStatus, paramTipo, snap]);
+  }, [cartoesDisponiveis, editId, editItem, form, initKey, paramGrupo, paramMes, paramModalidade, paramRepetir, paramStatus, paramTipo, snap]);
 
   const resumoMes = useMemo(() => {
     if (!snap) return null;
@@ -142,6 +146,7 @@ export function NovoLancamentoView() {
     });
   }, [mes, snap]);
 
+  if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
   if (!snap || !form || !resumoMes) return <SkeletonView />;
 
   const categoriasAtivas = snap.Categorias.filter((c) => c.ativa !== false);
@@ -218,6 +223,9 @@ export function NovoLancamentoView() {
         const rec = form.createdRecId
           ? { ...recPayload, id: form.createdRecId }
           : await data.saveRecorrente(recPayload);
+        if (!form.createdRecId) {
+          setForm((prev) => (prev ? { ...prev, createdRecId: rec.id } : prev));
+        }
 
         await data.saveLancamento({
           data: form.data,

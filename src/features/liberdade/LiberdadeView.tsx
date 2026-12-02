@@ -11,6 +11,7 @@ import {
 } from '../../shared/format.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
+import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
 import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
 import { useApp } from '../../app/AppProvider.tsx';
 
@@ -53,8 +54,8 @@ function TipButton({ tipKey, customText }: { tipKey: TipKey; customText?: string
 }
 
 export function LiberdadeView() {
-  const { data, mes, navigate, showToast, setAuthBanner, legacyState } = useApp();
-  const { snap } = useSnapshot();
+  const { data, mes, navigate, showToast, setAuthBanner, handleReconnect, legacyState } = useApp();
+  const { snap, error, retry } = useSnapshot();
 
   const [editMetaLib, setEditMetaLib] = useState(false);
   const [metaLibVal, setMetaLibVal] = useState('');
@@ -85,6 +86,7 @@ export function LiberdadeView() {
     [snap]
   );
 
+  if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
   if (!snap || !resumo) return <SkeletonView />;
 
   const res = resumo;
@@ -181,8 +183,7 @@ export function LiberdadeView() {
           className="btn btn-primary btn-sm"
           id="btn-novo-aporte"
           onClick={() => {
-            legacyState.draftNovo = { tipo: 'saida', grupo: 'Liberdade financeira' };
-            navigate('novo');
+            navigate('novo', `tipo=saida&grupo=${encodeURIComponent('Liberdade financeira')}`);
           }}
         >
           <Icon name="plus" size={15} />

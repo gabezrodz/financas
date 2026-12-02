@@ -6,12 +6,13 @@ import { currentMesISO, formatBRL, formatMesLabel, shiftMes } from '../../shared
 import { Icon } from '../../shared/components/Icon.tsx';
 import { ConfirmDeleteBox } from '../../shared/components/ConfirmDeleteBox.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
+import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
 import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
 import { useApp } from '../../app/AppProvider.tsx';
 
 export function RecorrentesView() {
-  const { data, mes, navigate, showToast, setAuthBanner, legacyState } = useApp();
-  const { snap } = useSnapshot();
+  const { data, mes, navigate, showToast, setAuthBanner, handleReconnect } = useApp();
+  const { snap, error, retry } = useSnapshot();
   const [editRecId, setEditRecId] = useState<string | null>(null);
   const [editDesc, setEditDesc] = useState('');
   const [editValor, setEditValor] = useState('');
@@ -59,6 +60,7 @@ export function RecorrentesView() {
     [mes, temporarias]
   );
 
+  if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
   if (!snap) return <SkeletonView />;
 
   function startEdit(r: Recorrente) {
@@ -345,25 +347,14 @@ export function RecorrentesView() {
             id="btn-nova-rec"
             data-tooltip="Criar nova conta recorrente ou parcelamento"
             onClick={() => {
-              legacyState.draftNovo = {
-                id: '',
+              const q = new URLSearchParams({
                 tipo: 'saida',
                 status: 'previsto',
-                valor: '',
-                data: `${mes}-05`,
-                descricao: '',
-                forma_pagamento: cartoesAtivos.length ? 'cartao' : 'pix_dinheiro',
-                cartao_id: cartoesAtivos[0]?.id || '',
-                grupo: GRUPOS[0].nome,
-                categoria: '',
-                conta_id: '',
-                repetir: true,
+                mes,
+                repetir: '1',
                 modalidade: 'permanente',
-                total_parcelas: '10',
-                valor_variavel: false,
-                createdRecId: '',
-              };
-              navigate('novo');
+              });
+              navigate('novo', q.toString());
             }}
           >
             + Nova recorrente

@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import {
   calcularDadosGraficosMes,
   calcularSomaCategorias,
@@ -9,12 +9,13 @@ import { formatBRL, formatBRLShort, formatDataBR, todayISO } from '../../shared/
 import { Icon } from '../../shared/components/Icon.tsx';
 import { StackedBar } from '../../shared/components/StackedBar.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
+import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
 import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
 import { useApp } from '../../app/AppProvider.tsx';
 
 export function GraficosView() {
-  const { data, mes, showToast, setAuthBanner } = useApp();
-  const { snap } = useSnapshot();
+  const { data, mes, showToast, setAuthBanner, handleReconnect } = useApp();
+  const { snap, error, retry } = useSnapshot();
 
   const [bucket, setBucket] = useState<string>('lib');
   const [alocShowTotal, setAlocShowTotal] = useState(false);
@@ -28,6 +29,15 @@ export function GraficosView() {
   const [selCat, setSelCat] = useState<string | null>(null);
   const [selCf, setSelCf] = useState<string | null>(null);
   const [somaDetAberto, setSomaDetAberto] = useState(false);
+
+  useEffect(() => {
+    setSelFluxo(null);
+    setSelMetaReal(null);
+    setSelCat(null);
+    setSelCf(null);
+    setSelCatsOverride(null);
+    setSomaDetAberto(false);
+  }, [mes]);
 
   const dados = useMemo(() => {
     if (!snap) return null;
@@ -44,6 +54,7 @@ export function GraficosView() {
     });
   }, [mes, snap]);
 
+  if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
   if (!snap || !dados) return <SkeletonView />;
 
   const allCatNames = dados.gastosPorCategoria.map((c) => c.nome);

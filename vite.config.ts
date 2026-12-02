@@ -22,7 +22,8 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
-        globPatterns: ['**/*.{js,css,html,svg,png,json,woff2}'],
+        // manifest.json e assets/icons/* já entram via includeAssets com revisão MD5 (evita conflito no precache)
+        globPatterns: ['**/*.{js,css,html,woff2}'],
         navigateFallbackDenylist: [/^\/api/],
         runtimeCaching: [
           {

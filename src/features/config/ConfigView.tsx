@@ -16,6 +16,7 @@ import {
 import { Icon } from '../../shared/components/Icon.tsx';
 import { ConfirmDeleteBox } from '../../shared/components/ConfirmDeleteBox.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
+import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
 import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
 import { useApp } from '../../app/AppProvider.tsx';
 
@@ -104,8 +105,9 @@ export function ConfigView() {
     pwaInstaller,
     handleInstallApp,
     handleExitTestMode,
+    handleReconnect,
   } = useApp();
-  const { snap } = useSnapshot();
+  const { snap, error, retry } = useSnapshot();
 
   const requestedAba = params.get('aba') || '';
   const [aba, setAba] = useState<AbaConfig>(() =>
@@ -152,15 +154,18 @@ export function ConfigView() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  const ready = Boolean(snap && pcts);
+
   useEffect(() => {
     if (VALID_ABAS.has(requestedAba)) {
       setAba(requestedAba as AbaConfig);
     }
+    if (!ready) return;
     if (requestedAba === 'categorias' || requestedAba === 'entradas') {
       const targetEl = document.getElementById(requestedAba === 'entradas' ? 'sec-entradas' : 'sec-categorias');
       targetEl?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     }
-  }, [requestedAba]);
+  }, [requestedAba, ready]);
 
   // Inicializa estado local a partir do config carregado
   useEffect(() => {
@@ -180,6 +185,7 @@ export function ConfigView() {
     setConfigSyncedFor(sig);
   }, [snap, configSyncedFor]);
 
+  if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
   if (!snap || !pcts) return <SkeletonView />;
 
   const cartoes = snap.Cartoes;
@@ -422,13 +428,17 @@ export function ConfigView() {
   }
 
   async function handleExportJson() {
-    const all = await data.getAllSnapshot();
-    const blob = new Blob([JSON.stringify(all, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `financas-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    try {
+      const all = await data.getAllSnapshot();
+      const blob = new Blob([JSON.stringify(all, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `financas-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch (err) {
+      handleMutationError(err, showToast, setAuthBanner);
+    }
   }
 
   function renderCatEditor(c: Categoria) {

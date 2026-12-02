@@ -17,6 +17,7 @@ import { clearLoteDraft, loadLoteDraft, saveLoteDraft } from './lote-storage.ts'
 import { formatBRL, todayISO } from '../../shared/format.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
+import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
 import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
 import { useApp } from '../../app/AppProvider.tsx';
 
@@ -39,8 +40,8 @@ interface LoteUIState {
 }
 
 export function LoteView({ embedded = false }: { embedded?: boolean }) {
-  const { data, navigate, showToast, setAuthBanner } = useApp();
-  const { snap } = useSnapshot();
+  const { data, navigate, showToast, setAuthBanner, handleReconnect } = useApp();
+  const { snap, error, retry } = useSnapshot();
   const mode = data.getMode();
 
   const [ui, setUi] = useState<LoteUIState | null>(null);
@@ -90,6 +91,7 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
     }
   }, [mode, snap, ui]);
 
+  if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
   if (!snap || !ui) return <SkeletonView />;
 
   const cartoesAtivos = snap.Cartoes.filter((c) => c.ativo !== false);

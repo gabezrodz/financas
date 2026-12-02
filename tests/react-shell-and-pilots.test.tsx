@@ -7,6 +7,9 @@ import { AjudaView } from '../src/features/ajuda/AjudaView.tsx';
 import { AppShell } from '../src/shared/components/AppShell.tsx';
 import { ConfirmDeleteBox } from '../src/shared/components/ConfirmDeleteBox.tsx';
 import { SaveSuccessPopup } from '../src/shared/components/SaveSuccessPopup.tsx';
+import { SnapshotErrorState } from '../src/shared/components/SnapshotErrorState.tsx';
+import { AuthExpiredError } from '../src/core/auth.ts';
+import { GoogleApiError } from '../src/core/adapters/sheets-adapter.ts';
 import { AppProvider } from '../src/app/AppProvider.tsx';
 import { createLocalAdapter } from '../src/core/adapters/local-adapter.ts';
 import { createDataService } from '../src/core/data-service.ts';
@@ -122,5 +125,55 @@ describe('Fase 3 — Shell React, primitivos e 3 telas piloto', () => {
     expect(screen.getByText('Saída de R$ 50,00 em Mercado')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Continuar lançando/i }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('Regressão Critical #3 e Important #7: SnapshotErrorState cobre AuthExpiredError e 403, e AppShell não oculta Reconectar quando há quarentena', () => {
+    const onRetry = vi.fn();
+    const onReconnect = vi.fn();
+
+    const { rerender } = render(
+      <SnapshotErrorState error={new AuthExpiredError('Expirado')} onRetry={onRetry} onReconnect={onReconnect} />
+    );
+    expect(screen.getByText('Reconecte sua conta Google')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Reconectar Google' }));
+    expect(onReconnect).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <SnapshotErrorState
+        error={new GoogleApiError('Sheets API disabled', { status: 403 })}
+        onRetry={onRetry}
+        onReconnect={onReconnect}
+      />
+    );
+    expect(screen.getByText(/API do Google pendente \(403\)/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    render(
+      <AppShell
+        route="dashboard"
+        mes="2026-04"
+        theme="light"
+        authState={{ configured: true, signedIn: false }}
+        dataMode="sheets"
+        authBanner={null}
+        authRequired={true}
+        offlineReadOnly={false}
+        quarantinedWarnings={[{ sheet: 'Lancamentos', rowIndex: 4, reason: 'inválido' }]}
+        showInstallBanner={false}
+        onNavigate={() => {}}
+        onChangeMes={() => {}}
+        onToggleTheme={() => {}}
+        onAuthAction={() => {}}
+        onReconnect={() => {}}
+        onInstallApp={() => {}}
+        onDismissInstallBanner={() => {}}
+      >
+        <div>Body</div>
+      </AppShell>
+    );
+    expect(screen.getAllByRole('button', { name: /Reconectar Google/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/1 linha\(s\) inválida\(s\) detectada\(s\)/i)).toBeTruthy();
   });
 });

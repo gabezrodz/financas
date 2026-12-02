@@ -184,7 +184,7 @@ export function rowToObject<K extends SheetName>(sheetName: K, row: readonly unk
     const raw = row[i] ?? '';
     if (BOOL_COLS.has(col)) {
       obj[col] = raw === true || raw === 1 || String(raw).toLowerCase() === 'true' || raw === '1';
-    } else if (NUMERIC_COLS.has(col)) {
+    } else if (NUMERIC_COLS.has(col) && !(sheetName === 'Config' && col === 'valor')) {
       if (raw === '' || raw === null || raw === undefined) {
         obj[col] = col === 'total_parcelas' ? null : col === 'dia_fechamento' ? '' : 0;
       } else {

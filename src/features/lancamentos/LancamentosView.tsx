@@ -10,13 +10,14 @@ import { loadLoteDraft } from './lote-storage.ts';
 import { formatBRL, formatBRLInput, formatDataBR } from '../../shared/format.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
+import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
 import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
 import { useApp } from '../../app/AppProvider.tsx';
 import { LoteView } from './LoteView.tsx';
 
 export function LancamentosView() {
-  const { data, mes, params, navigate, showToast, setAuthBanner } = useApp();
-  const { snap } = useSnapshot();
+  const { data, mes, params, navigate, showToast, setAuthBanner, handleReconnect } = useApp();
+  const { snap, error, retry } = useSnapshot();
 
   const aba = params.get('aba') === 'lote' ? 'lote' : 'extrato';
   const mode = data.getMode();
@@ -102,6 +103,7 @@ export function LancamentosView() {
     );
   }
 
+  if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
   if (!snap) return <SkeletonView />;
 
   const entradas = roundMoney(lista.filter((l) => l.tipo === 'entrada').reduce((a, b) => a + b.valor, 0));

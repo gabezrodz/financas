@@ -78,43 +78,52 @@ export function AppShell({
   const mobileRight = [routeById.get(MOBILE_BOTTOM_IDS[2])!, routeById.get(MOBILE_BOTTOM_IDS[3])!];
 
   function renderStatusBanner() {
-    if (quarantinedWarnings.length > 0) {
-      const sheetsAffected = [...new Set(quarantinedWarnings.map((w) => w.sheet))].join(', ');
-      return (
-        <div id="status-banner" className="status-banner warn" role="status" aria-live="polite">
+    const quarantineBanner =
+      quarantinedWarnings.length > 0 ? (
+        <div className="status-banner warn" role="status" aria-live="polite">
           <span>
-            {quarantinedWarnings.length} linha(s) inválida(s) detectada(s) na planilha ({sheetsAffected}). Elas foram isoladas com segurança — corrija no Google Sheets para liberar salvamento nessas abas.
+            {quarantinedWarnings.length} linha(s) inválida(s) detectada(s) na planilha (
+            {[...new Set(quarantinedWarnings.map((w) => w.sheet))].join(', ')}). Elas foram isoladas com segurança — corrija no Google Sheets para liberar salvamento nessas abas.
           </span>
         </div>
-      );
-    }
+      ) : null;
 
     if (authBanner || authRequired) {
       return (
-        <div id="status-banner" className="status-banner warn" role="status" aria-live="polite">
-          <span>{authBanner || RECONNECT_SYNC_MESSAGE}</span>
-          <button type="button" className="btn btn-primary btn-sm" id="banner-reconnect" onClick={onReconnect}>
-            Reconectar Google
-          </button>
-        </div>
+        <>
+          <div id="status-banner" className="status-banner warn" role="status" aria-live="polite">
+            <span>{authBanner || RECONNECT_SYNC_MESSAGE}</span>
+            <button type="button" className="btn btn-primary btn-sm" id="banner-reconnect" onClick={onReconnect}>
+              Reconectar Google
+            </button>
+          </div>
+          {quarantineBanner}
+        </>
       );
     }
 
     if (offlineReadOnly) {
       return (
-        <div id="status-banner" className="status-banner warn" role="status" aria-live="polite">
-          {dataMode === 'sheets' ? (
-            <>
-              <span>{RECONNECT_SYNC_MESSAGE}</span>
-              <button type="button" className="btn btn-primary btn-sm" id="banner-reconnect" onClick={onReconnect}>
-                Reconectar Google
-              </button>
-            </>
-          ) : (
-            <span>Sem conexão — exibindo últimos dados salvos (somente leitura).</span>
-          )}
-        </div>
+        <>
+          <div id="status-banner" className="status-banner warn" role="status" aria-live="polite">
+            {dataMode === 'sheets' ? (
+              <>
+                <span>{RECONNECT_SYNC_MESSAGE}</span>
+                <button type="button" className="btn btn-primary btn-sm" id="banner-reconnect" onClick={onReconnect}>
+                  Reconectar Google
+                </button>
+              </>
+            ) : (
+              <span>Sem conexão — exibindo últimos dados salvos (somente leitura).</span>
+            )}
+          </div>
+          {quarantineBanner}
+        </>
       );
+    }
+
+    if (quarantineBanner) {
+      return quarantineBanner;
     }
 
     if (dataMode === 'local') {

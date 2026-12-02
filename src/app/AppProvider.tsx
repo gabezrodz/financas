@@ -49,6 +49,7 @@ export interface AppContextValue {
   authBanner: string | null;
   toasts: readonly ToastItem[];
   snapshotVersion: number;
+  adapterVersion: number;
   renderTick: number;
   legacyState: Record<string, unknown>;
   navigate: (route: string, query?: string) => void;
@@ -150,7 +151,7 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
   });
 
   const dataRef = useRef<DataService | null>(initialData || null);
-  const [, setDataSwapCounter] = useState(0);
+  const [adapterVersion, setDataSwapCounter] = useState(0);
 
   const selectAdapter = useCallback(() => {
     if (initialData) {
@@ -434,6 +435,7 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
       authBanner,
       toasts,
       snapshotVersion,
+      adapterVersion,
       renderTick,
       legacyState: legacyStateRef.current,
       navigate,
@@ -465,6 +467,7 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
       authBanner,
       toasts,
       snapshotVersion,
+      adapterVersion,
       renderTick,
       navigate,
       changeMes,

@@ -82,6 +82,7 @@ function AppContent() {
     authBanner,
     showInstallBanner,
     toasts,
+    adapterVersion,
     navigate,
     changeMes,
     toggleTheme,
@@ -123,7 +124,7 @@ function AppContent() {
           onDismissInstallBanner={dismissInstallBanner}
         >
           <Suspense fallback={<SkeletonView />}>
-            <ActiveRouteView />
+            <ActiveRouteView key={adapterVersion} />
           </Suspense>
         </AppShell>
       )}

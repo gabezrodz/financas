@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { calcularResumoMes, calcularVisaoAnual } from './dashboard-domain.ts';
 
 type ResumoMesAnual = ReturnType<typeof calcularVisaoAnual>[number];
@@ -14,6 +14,7 @@ import {
 } from '../../shared/format.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
+import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
 import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
 import { useApp } from '../../app/AppProvider.tsx';
 import { AvisosPanel } from './AvisosPanel.tsx';
@@ -50,10 +51,14 @@ function AnualChart({ meses }: { meses: readonly ResumoMesAnual[] }) {
 }
 
 export function DashboardView() {
-  const { data, mes, navigate, showToast, setAuthBanner } = useApp();
-  const { snap } = useSnapshot();
+  const { data, mes, navigate, showToast, setAuthBanner, handleReconnect } = useApp();
+  const { snap, error, retry } = useSnapshot();
   const [modo, setModo] = useState<'mensal' | 'anual'>('mensal');
   const [aberto, setAberto] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAberto(null);
+  }, [mes]);
 
   const hoje = todayISO();
 
@@ -98,6 +103,7 @@ export function DashboardView() {
     [snap]
   );
 
+  if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
   if (!snap || !resumo || !avisosData) return <SkeletonView />;
 
   const proxMesLabel = formatMesLabel(shiftMes(mes, 1), true);

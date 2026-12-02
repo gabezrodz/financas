@@ -139,7 +139,7 @@ export function createDataService(
   adapter: StorageAdapter,
   { cacheStorage = globalThis.localStorage, cacheKey }: CreateDataServiceOptions = {}
 ) {
-  const effectiveCacheKey = cacheKey || (adapter.mode === 'sheets' ? 'financas_app_cache_sheets_v1' : 'financas_app_cache_v1');
+  const effectiveCacheKey = cacheKey || `financas_app_cache_${adapter.mode || 'local'}_v1`;
   let state: AppState | null = null;
   let loadPromise: Promise<AppState> | null = null;
   let loadGeneration = 0;

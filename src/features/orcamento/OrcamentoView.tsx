@@ -5,12 +5,13 @@ import { filterLancamentos } from '../lancamentos/lancamentos-domain.ts';
 import { formatBRL, formatDataBR, formatMesLabel } from '../../shared/format.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
+import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
 import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
 import { useApp } from '../../app/AppProvider.tsx';
 
 export function OrcamentoView() {
-  const { data, mes, navigate, showToast, setAuthBanner, legacyState } = useApp();
-  const { snap } = useSnapshot();
+  const { data, mes, navigate, showToast, setAuthBanner, handleReconnect, legacyState } = useApp();
+  const { snap, error, retry } = useSnapshot();
   const [escopoForm, setEscopoForm] = useState<'categoria' | 'grupo'>('categoria');
   const [nomeSel, setNomeSel] = useState('');
   const [valorTeto, setValorTeto] = useState('');
@@ -42,6 +43,7 @@ export function OrcamentoView() {
     })).filter((b) => b.itens.length > 0);
   }, [snap]);
 
+  if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
   if (!snap) return <SkeletonView />;
 
   const temCats = categoriasSaidaPorGrupo.length > 0;

@@ -1,16 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { GRUPOS } from '../../core/schema.ts';
 import type { IconName } from '../../shared/icons.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
+import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
+import { useSnapshot } from '../../shared/hooks/useSnapshot.ts';
 import { useApp } from '../../app/AppProvider.tsx';
 import {
   AJUDA_FAQS,
   GRUPO_RESUMOS,
   calcularProgressoPrimeirosPassos,
 } from './ajuda-domain.ts';
-
-type PrimeirosPassosResumo = ReturnType<typeof calcularProgressoPrimeirosPassos>;
 
 export { AJUDA_FAQS, calcularProgressoPrimeirosPassos } from './ajuda-domain.ts';
 
@@ -26,21 +26,13 @@ const GUIA_TELAS: ReadonlyArray<{ id: string; icon: IconName; nome: string; desc
 ]);
 
 export function AjudaView() {
-  const { data, navigate, pwaInstaller, handleInstallApp, snapshotVersion } = useApp();
-  const [progresso, setProgresso] = useState<PrimeirosPassosResumo | null>(null);
+  const { navigate, pwaInstaller, handleInstallApp, handleReconnect } = useApp();
+  const { snap, error, retry } = useSnapshot();
   const [openFaq, setOpenFaq] = useState<string | null>('privacidade');
 
-  useEffect(() => {
-    let active = true;
-    data.getAllSnapshot().then((snap) => {
-      if (!active) return;
-      setProgresso(calcularProgressoPrimeirosPassos(snap));
-    }).catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [data, snapshotVersion]);
+  const progresso = useMemo(() => (snap ? calcularProgressoPrimeirosPassos(snap) : null), [snap]);
 
+  if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
   if (!progresso) return <SkeletonView />;
 
   return (

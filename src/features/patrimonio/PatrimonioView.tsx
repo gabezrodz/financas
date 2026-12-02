@@ -18,6 +18,7 @@ import {
 import { Icon } from '../../shared/components/Icon.tsx';
 import { Modal } from '../../shared/components/Modal.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
+import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
 import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
 import { useApp } from '../../app/AppProvider.tsx';
 
@@ -86,8 +87,8 @@ type ModalState =
   | { type: 'hist-metas' };
 
 export function PatrimonioView() {
-  const { data, navigate, showToast, setAuthBanner, snapshotVersion } = useApp();
-  const { snap } = useSnapshot();
+  const { data, navigate, showToast, setAuthBanner, handleReconnect, snapshotVersion } = useApp();
+  const { snap, error, retry } = useSnapshot();
   const [historicoContas, setHistoricoContas] = useState<HistoricoContaEvento[]>([]);
   const [historicoMetas, setHistoricoMetas] = useState<HistoricoMetaEvento[]>([]);
 
@@ -124,6 +125,7 @@ export function PatrimonioView() {
   const contasInativas = useMemo(() => (snap ? snap.Contas.filter((c) => c.ativa === false) : []), [snap]);
   const metasArquivadas = useMemo(() => (snap ? snap.Metas.filter((m) => m.ativa === false) : []), [snap]);
 
+  if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
   if (!snap || !pat) return <SkeletonView />;
 
   const prox = calcularProximoMarco(pat.total, snap.config?.marcos_patrimonio);

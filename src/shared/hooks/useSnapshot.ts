@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DataService } from '../../core/data-service.ts';
 import { AuthExpiredError } from '../../core/auth.ts';
 import { RECONNECT_SYNC_MESSAGE } from '../../features/welcome/welcome-domain.ts';
@@ -10,9 +10,20 @@ export function useSnapshot() {
   const { data, snapshotVersion, setAuthBanner } = useApp();
   const [snap, setSnap] = useState<DataSnapshot | null>(null);
   const [error, setError] = useState<Error | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
+  const lastDataRef = useRef<DataService>(data);
+
+  const retry = useCallback(() => {
+    setError(null);
+    setRetryTick((t) => t + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
+    if (lastDataRef.current !== data) {
+      lastDataRef.current = data;
+      setSnap(null);
+    }
     setError(null);
     data
       .getAllSnapshot()
@@ -31,9 +42,9 @@ export function useSnapshot() {
     return () => {
       active = false;
     };
-  }, [data, snapshotVersion, setAuthBanner]);
+  }, [data, snapshotVersion, retryTick, setAuthBanner]);
 
-  return { snap, error };
+  return { snap, error, retry };
 }
 
 export function handleMutationError(

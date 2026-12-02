@@ -1,10 +1,11 @@
 import { test, expect } from 'vitest';
 import {
+  buildSheetValues,
   createGoogleSheetsAdapter,
   SHEET_ALERT_TEXT,
   validateSheetRow,
 } from '../src/core/adapters/sheets-adapter.ts';
-import { createLocalAdapter } from '../src/core/adapters/local-adapter.ts';
+import { createDemoSeed, createLocalAdapter } from '../src/core/adapters/local-adapter.ts';
 import { createDataService } from '../src/core/data-service.ts';
 import { SHEET_NAMES, SHEET_SCHEMAS } from '../src/core/schema.ts';
 
@@ -153,4 +154,46 @@ test('DataService.subscribe notifica ouvintes no load e nas mutações e respeit
   });
 
   expect(notifyCount).toBe(countBeforeUnsub);
+});
+
+test('Regressão Critical #1: round-trip completo de todas as 12 abas (incluindo Config JSON/string) passa no Zod com zero quarentena', async () => {
+  const seed = createDemoSeed();
+  const fakeFetch = async (url: string) => {
+    if (url.includes('/values:batchGet')) {
+      const valueRanges = SHEET_NAMES.map((name) => ({
+        values: buildSheetValues(name, seed[name]),
+      }));
+      return makeJsonResponse({ valueRanges });
+    }
+    return makeJsonResponse({});
+  };
+
+  const storage = new Map<string, string>();
+  const fakeStorage = {
+    getItem: (k: string) => storage.get(k) ?? null,
+    setItem: (k: string, v: string) => { storage.set(k, v); },
+    removeItem: (k: string) => { storage.delete(k); },
+  };
+  fakeStorage.setItem('financas_spreadsheet_id', 'sheet-roundtrip');
+
+  const adapter = createGoogleSheetsAdapter({
+    auth: {
+      ensureToken: async () => 'fake-token',
+      refreshSilently: async () => 'fake-token',
+    },
+    fetchImpl: fakeFetch,
+    storage: fakeStorage,
+  });
+
+  const loaded = await adapter.loadAll();
+  expect(adapter.getQuarantinedWarnings?.() || []).toEqual([]);
+  expect(loaded.Config.length).toBe(seed.Config.length);
+  const pctRow = loaded.Config.find((r) => r.chave === 'porcentagens');
+  expect(typeof pctRow?.valor).toBe('string');
+  expect(JSON.parse(pctRow!.valor)['Custo fixo']).toBe(30);
+  const moedaRow = loaded.Config.find((r) => r.chave === 'moeda');
+  expect(moedaRow?.valor).toBe('BRL');
+
+  // Config não deve estar em quarentena: salvar deve funcionar normalmente
+  await expect(adapter.saveSheet?.('Config', loaded.Config)).resolves.toBeUndefined();
 });
