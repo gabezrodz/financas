@@ -9,12 +9,21 @@ import { OrcamentoView } from '../features/orcamento/OrcamentoView.tsx';
 import { RecorrentesView } from '../features/recorrentes/RecorrentesView.tsx';
 import { LiberdadeView } from '../features/liberdade/LiberdadeView.tsx';
 import { PatrimonioView } from '../features/patrimonio/PatrimonioView.tsx';
+import { DashboardView } from '../features/dashboard/DashboardView.tsx';
+import { GraficosView } from '../features/graficos/GraficosView.tsx';
+import { ConfigView } from '../features/config/ConfigView.tsx';
 import { AppProvider, useApp, type AppProviderProps } from './AppProvider.tsx';
 import { LegacyViewHost } from './LegacyViewHost.tsx';
 
 function ActiveRouteView() {
   const { route } = useApp();
   switch (route) {
+    case 'dashboard':
+      return <DashboardView />;
+    case 'graficos':
+      return <GraficosView />;
+    case 'config':
+      return <ConfigView />;
     case 'ajuda':
       return <AjudaView />;
     case 'design':

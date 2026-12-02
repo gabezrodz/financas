@@ -267,6 +267,7 @@ export function createDataService(
 
   return {
     getMode: () => adapter.mode,
+    getSpreadsheetId: () => adapter.getSpreadsheetId?.() || null,
     isOfflineReadOnly: () => offlineReadOnly,
     isAuthRequired: () => authRequired,
     getLastSyncAt: () => lastSyncAt,
