@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { buildAvisoKey, calcularAvisosDoDia } from '../js/features/dashboard/avisos-domain.js';
 import { createDataService } from '../js/core/data-service.js';

@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { parseValorBRL } from '../js/features/lancamentos/lancamentos-domain.js';
 import { aplicarEdicaoRecorrenteEmPrevistos } from '../js/features/recorrentes/recorrentes-domain.js';

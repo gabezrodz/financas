@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { createDataService } from '../js/core/data-service.js';
 import { AuthExpiredError } from '../js/core/auth.js';

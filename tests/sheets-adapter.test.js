@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { SHEET_NAMES, SHEET_SCHEMAS } from '../js/core/schema.js';
 import { AuthExpiredError, createGoogleAuth } from '../js/core/auth.js';
