@@ -63,7 +63,7 @@ export function ApiActivityBar() {
         className={`api-sync-pill${pillActive ? ' active' : ''}`}
         role="status"
         aria-live="polite"
-        hidden={!pillActive}
+        aria-hidden={!pillActive}
       >
         <span className="api-spinner" aria-hidden="true" />
         <span>Sincronizando…</span>

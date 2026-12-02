@@ -79,6 +79,21 @@
   --sidebar-width: 248px;
   --bottom-nav-height: 70px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Toast notifications (contraste AA nos dois temas) */
+  --toast-success-bg: #2E8B57;
+  --toast-success-ink: #FFFFFF;
+  --toast-success-bar: rgba(0, 0, 0, 0.24);
+  --toast-error-bg: #C0392B;
+  --toast-error-ink: #FFFFFF;
+  --toast-error-bar: rgba(0, 0, 0, 0.26);
+  --toast-warning-bg: #B9770E;
+  --toast-warning-ink: #FFFFFF;
+  --toast-warning-bar: rgba(0, 0, 0, 0.24);
+  --toast-info-bg: #2661B8;
+  --toast-info-ink: #FFFFFF;
+  --toast-info-bar: rgba(0, 0, 0, 0.24);
 
   /* Aliases semânticos compatíveis com módulos existentes */
   --bg: var(--page);
@@ -144,6 +159,10 @@
     --tip-bg: #ECEFF1;
     --tip-ink: #0B0E10;
     --overlay: rgba(0, 0, 0, 0.62);
+    --toast-success-bg: #24784B;
+    --toast-error-bg: #B53528;
+    --toast-warning-bg: #A6690A;
+    --toast-info-bg: #2458A8;
     color-scheme: dark;
   }
 }
@@ -180,6 +199,10 @@
   --tip-bg: #ECEFF1;
   --tip-ink: #0B0E10;
   --overlay: rgba(0, 0, 0, 0.62);
+  --toast-success-bg: #24784B;
+  --toast-error-bg: #B53528;
+  --toast-warning-bg: #A6690A;
+  --toast-info-bg: #2458A8;
   color-scheme: dark;
 }
 

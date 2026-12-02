@@ -8,6 +8,11 @@ import { AppShell } from '../src/shared/components/AppShell.tsx';
 import { ConfirmDeleteBox } from '../src/shared/components/ConfirmDeleteBox.tsx';
 import { SaveSuccessPopup } from '../src/shared/components/SaveSuccessPopup.tsx';
 import { SnapshotErrorState } from '../src/shared/components/SnapshotErrorState.tsx';
+import {
+  ToastViewport,
+  TOAST_DEFAULT_DURATION,
+  inferToastType,
+} from '../src/shared/components/ToastViewport.tsx';
 import { AuthExpiredError } from '../src/core/auth.ts';
 import { GoogleApiError } from '../src/core/adapters/sheets-adapter.ts';
 import { AppProvider } from '../src/app/AppProvider.tsx';
@@ -175,5 +180,44 @@ describe('Fase 3 — Shell React, primitivos e 3 telas piloto', () => {
     );
     expect(screen.getAllByRole('button', { name: /Reconectar Google/i }).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/1 linha\(s\) inválida\(s\) detectada\(s\)/i)).toBeTruthy();
+  });
+
+  test('ToastViewport renderiza sucesso/erro/alerta no topo direito com 5s, pausa no hover e botão fechar', () => {
+    vi.useFakeTimers();
+    try {
+      expect(TOAST_DEFAULT_DURATION).toBe(5000);
+      expect(inferToastType('Cartão salvo!')).toBe('success');
+      expect(inferToastType('Erro ao salvar lançamento.')).toBe('error');
+      expect(inferToastType('Recorrente desativada.')).toBe('warning');
+
+      const onDismiss = vi.fn();
+      render(
+        <ToastViewport
+          toasts={[
+            { id: 1, message: 'Cartão salvo!', type: 'success', duration: 5000 },
+            { id: 2, message: 'Falha na rede', type: 'error', duration: 5000 },
+            { id: 3, message: 'Item desativado.', type: 'warning', duration: 5000 },
+          ]}
+          onDismiss={onDismiss}
+        />
+      );
+
+      expect(screen.getByText('Sucesso')).toBeTruthy();
+      expect(screen.getByText('Erro')).toBeTruthy();
+      expect(screen.getByText('Alerta')).toBeTruthy();
+
+      // Fecha manualmente antes dos 5s
+      const closeBtns = screen.getAllByRole('button', { name: 'Fechar notificação' });
+      fireEvent.click(closeBtns[0]);
+      vi.advanceTimersByTime(250);
+      expect(onDismiss).toHaveBeenCalledWith(1);
+
+      // Auto-fecha os demais ao completar 5s + saída suave
+      vi.advanceTimersByTime(5250);
+      expect(onDismiss).toHaveBeenCalledWith(2);
+      expect(onDismiss).toHaveBeenCalledWith(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

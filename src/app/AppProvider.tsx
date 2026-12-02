@@ -21,7 +21,12 @@ import { clearLoteDraft } from '../features/lancamentos/lote-storage.ts';
 import { createPwaInstaller, openInstallGuideModal, type PwaInstaller } from '../shared/pwa-install.ts';
 import { currentMesISO, shiftMes } from '../shared/format.ts';
 import type { RouteId } from '../shared/nav.ts';
-import type { ToastItem } from '../shared/components/ToastViewport.tsx';
+import {
+  TOAST_DEFAULT_DURATION,
+  inferToastType,
+  type ToastItem,
+  type ToastType,
+} from '../shared/components/ToastViewport.tsx';
 import {
   discardTestModeStorage,
   RECONNECT_SYNC_MESSAGE,
@@ -55,7 +60,8 @@ export interface AppContextValue {
   navigate: (route: string, query?: string) => void;
   changeMes: (delta: number) => void;
   toggleTheme: () => void;
-  showToast: (msg: string) => void;
+  showToast: (msg: string, type?: ToastType, duration?: number) => void;
+  dismissToast: (id: number) => void;
   bumpRender: () => void;
   setAuthBanner: (msg: string | null) => void;
   handleReconnect: () => Promise<void>;
@@ -202,12 +208,14 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
     setRenderTick((t) => t + 1);
   }, []);
 
-  const showToast = useCallback((message: string) => {
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const showToast = useCallback((message: string, type?: ToastType, duration = TOAST_DEFAULT_DURATION) => {
     const id = ++toastIdRef.current;
-    setToasts((prev) => [...prev, { id, message }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 2600);
+    const resolvedType = type || inferToastType(message);
+    setToasts((prev) => [...prev.slice(-3), { id, message, type: resolvedType, duration }]);
   }, []);
 
   // Aplica tema no documento
@@ -264,7 +272,7 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
           })
           .catch((err: unknown) => {
             const msg = err instanceof Error ? err.message : 'Não foi possível atualizar os dados da planilha.';
-            showToast(msg);
+            showToast(msg, 'error');
             bumpRender();
           });
         return;
@@ -329,10 +337,10 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
           bumpRender();
         },
       });
-      showToast('Conectado e sincronizado com o Google Sheets!');
+      showToast('Conectado e sincronizado com o Google Sheets!', 'success');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Não foi possível autenticar ou sincronizar.';
-      showToast(msg);
+      showToast(msg, 'error');
       bumpRender();
     } finally {
       reconnectingRef.current = false;
@@ -442,6 +450,7 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
       changeMes,
       toggleTheme,
       showToast,
+      dismissToast,
       bumpRender,
       setAuthBanner,
       handleReconnect,
@@ -473,6 +482,7 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
       changeMes,
       toggleTheme,
       showToast,
+      dismissToast,
       bumpRender,
       handleReconnect,
       handleAuthAction,

@@ -12,6 +12,7 @@ export function initTooltips(): () => void {
 
   let activeTarget: HTMLElement | null = null;
   let showTimer: ReturnType<typeof setTimeout> | null = null;
+  let hideTimer: ReturnType<typeof setTimeout> | null = null;
   let lastClosedAt = 0;
 
   function positionTip(target: HTMLElement) {
@@ -35,6 +36,10 @@ export function initTooltips(): () => void {
     const text = target?.getAttribute('data-tooltip');
     if (!text) return;
     if (showTimer) clearTimeout(showTimer);
+    if (hideTimer) {
+      clearTimeout(hideTimer);
+      hideTimer = null;
+    }
     activeTarget = target;
 
     const warm = Date.now() - lastClosedAt < 450;
@@ -43,7 +48,9 @@ export function initTooltips(): () => void {
       if (activeTarget !== target) return;
       tip.textContent = text;
       positionTip(target);
-      tip.classList.add('open');
+      requestAnimationFrame(() => {
+        if (activeTarget === target) tip.classList.add('open');
+      });
     }, delay);
   }
 
@@ -53,7 +60,11 @@ export function initTooltips(): () => void {
     if (activeTarget) lastClosedAt = Date.now();
     activeTarget = null;
     tip.classList.remove('open');
-    tip.hidden = true;
+    if (hideTimer) clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+      hideTimer = null;
+      if (!activeTarget) tip.hidden = true;
+    }, 160);
   }
 
   const onPointerOver = (e: PointerEvent) => {

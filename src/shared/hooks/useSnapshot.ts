@@ -47,9 +47,11 @@ export function useSnapshot() {
   return { snap, error, retry };
 }
 
+import type { ToastType } from '../components/ToastViewport.tsx';
+
 export function handleMutationError(
   err: unknown,
-  showToast: (msg: string) => void,
+  showToast: (msg: string, type?: ToastType) => void,
   setAuthBanner: (msg: string | null) => void
 ) {
   const e = err as { name?: string; message?: string };
@@ -57,5 +59,5 @@ export function handleMutationError(
     setAuthBanner(RECONNECT_SYNC_MESSAGE);
     return;
   }
-  showToast(e?.message || 'Ocorreu um erro ao salvar.');
+  showToast(e?.message || 'Ocorreu um erro ao salvar.', 'error');
 }

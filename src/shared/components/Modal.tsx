@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { attachSheetDragDismiss } from '../modal.ts';
+import { usePresence } from '../hooks/usePresence.ts';
 
 export interface ModalProps {
   open: boolean;
@@ -27,41 +28,48 @@ export function Modal({
   children,
 }: ModalProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const { mounted, visible } = usePresence(open, sheet ? 260 : 210);
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  }, [open]);
 
   useEffect(() => {
     if (!open || !sheet || !panelRef.current) return;
-    return attachSheetDragDismiss(panelRef.current, onClose);
-  }, [open, sheet, onClose]);
+    return attachSheetDragDismiss(panelRef.current, () => onCloseRef.current());
+  }, [open, sheet]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   const headingId = ariaLabelledBy || (title ? `${id || 'modal'}-title` : undefined);
+  const dataState = visible ? 'open' : 'closed';
 
   return (
     <div
       id={id}
       className={`modal-backdrop${sheet ? ' sheet-backdrop' : ''}`}
+      data-state={dataState}
+      aria-hidden={!open || undefined}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (open && e.target === e.currentTarget) onClose();
       }}
     >
       <div
         ref={panelRef}
         className={`modal-panel${sheet ? ' sheet-panel' : ''}${panelClassName ? ` ${panelClassName}` : ''}`}
-        role={role}
-        aria-modal={role === 'dialog' ? true : undefined}
+        data-state={dataState}
+        role={open ? role : undefined}
+        aria-modal={open && role === 'dialog' ? true : undefined}
         aria-label={ariaLabel}
         aria-labelledby={headingId}
       >

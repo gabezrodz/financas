@@ -83,6 +83,7 @@ function AppContent() {
     showInstallBanner,
     toasts,
     adapterVersion,
+    dismissToast,
     navigate,
     changeMes,
     toggleTheme,
@@ -128,7 +129,7 @@ function AppContent() {
           </Suspense>
         </AppShell>
       )}
-      <ToastViewport toasts={toasts} />
+      <ToastViewport toasts={toasts} onDismiss={dismissToast} />
     </>
   );
 }

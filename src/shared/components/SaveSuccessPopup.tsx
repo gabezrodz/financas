@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { formatBRL, formatDataBR } from '../format.ts';
+import { usePresence } from '../hooks/usePresence.ts';
 import { Icon } from './Icon.tsx';
 
 export interface SaveSuccessPopupProps {
@@ -34,6 +35,7 @@ export function SaveSuccessPopup({
   const okBtnRef = useRef<HTMLButtonElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const { mounted, visible } = usePresence(open, 200);
 
   useEffect(() => {
     if (!open) return;
@@ -48,22 +50,26 @@ export function SaveSuccessPopup({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   const isSaida = tipo === 'saida';
+  const dataState = visible ? 'open' : 'closed';
 
   return (
     <div
       className="modal-backdrop save-popup-backdrop"
       id="save-success-popup"
+      data-state={dataState}
+      aria-hidden={!open || undefined}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (open && e.target === e.currentTarget) onClose();
       }}
     >
       <div
         className="modal-panel save-popup"
-        role="dialog"
-        aria-modal="true"
+        data-state={dataState}
+        role={open ? 'dialog' : undefined}
+        aria-modal={open ? true : undefined}
         aria-labelledby="save-popup-title"
       >
         <div className="save-popup-head">
