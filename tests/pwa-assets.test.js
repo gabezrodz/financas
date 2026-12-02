@@ -53,8 +53,8 @@ test('F3: manifest.json e index.html definem ícones PNG 180, 192, 512 e 512 mas
   assert.match(html, /apple-touch-icon[^>]*icon-180\.png/);
   assert.deepEqual(readPngSize(path.join(ROOT, 'assets/icons/icon-180.png')), { width: 180, height: 180 });
 
-  const cfg = fs.readFileSync(path.join(ROOT, 'js/config.js'), 'utf8');
-  assert.equal(/client_secret\s*[:=]|AIza[0-9A-Za-z_-]{20}|GOCSPX-[0-9A-Za-z_-]+/i.test(cfg), false, 'Nenhum segredo deve existir em js/config.js');
+  const cfg = fs.readFileSync(path.join(ROOT, 'src/config.ts'), 'utf8');
+  assert.equal(/client_secret\s*[:=]|AIza[0-9A-Za-z_-]{20}|GOCSPX-[0-9A-Za-z_-]+/i.test(cfg), false, 'Nenhum segredo deve existir em src/config.ts');
 });
 
 test('F3: createPwaInstaller gerencia standalone, Android beforeinstallprompt, iOS Safari e dispensa', async () => {

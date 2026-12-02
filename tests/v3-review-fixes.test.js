@@ -25,7 +25,7 @@ test('v3 Review Important #2 e #6: CSS mobile .cat-row .stack e .bar > span:not(
 });
 
 test('v3 Review Important #3: data-service não retorna null em fallback concorrente e app.js usa guarda de render', () => {
-  const dsSrc = fs.readFileSync(path.join(ROOT, 'js/core/data-service.js'), 'utf8');
+  const dsSrc = fs.readFileSync(path.join(ROOT, 'src/core/data-service.ts'), 'utf8');
   assert.match(dsSrc, /return state \|\| \{ \.\.\.createEmptyState\(\), \.\.\.cached\.snapshot \}/);
 
   const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
