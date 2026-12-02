@@ -1,10 +1,19 @@
 import { useEffect, useRef } from 'react';
+import { formatBRL, formatDataBR } from '../format.ts';
 import { Icon } from './Icon.tsx';
 
 export interface SaveSuccessPopupProps {
   open: boolean;
   title?: string;
-  summary: string;
+  summary?: string;
+  descricao?: string;
+  valor?: number;
+  tipo?: 'entrada' | 'saida';
+  dataISO?: string;
+  detalhe?: readonly string[];
+  secondaryLabel?: string;
+  onSecondary?: () => void;
+  continueLabel?: string;
   onClose: () => void;
 }
 
@@ -12,6 +21,14 @@ export function SaveSuccessPopup({
   open,
   title = 'Lançamento salvo!',
   summary,
+  descricao,
+  valor,
+  tipo = 'saida',
+  dataISO,
+  detalhe = [],
+  secondaryLabel,
+  onSecondary,
+  continueLabel = 'Continuar lançando',
   onClose,
 }: SaveSuccessPopupProps) {
   const okBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -31,6 +48,8 @@ export function SaveSuccessPopup({
 
   if (!open) return null;
 
+  const isSaida = tipo === 'saida';
+
   return (
     <div
       className="modal-backdrop save-popup-backdrop"
@@ -40,19 +59,57 @@ export function SaveSuccessPopup({
       }}
     >
       <div
-        className="modal-panel save-popup-panel"
+        className="modal-panel save-popup"
         role="dialog"
         aria-modal="true"
         aria-labelledby="save-popup-title"
       >
-        <div className="save-popup-icon" aria-hidden="true">
-          <Icon name="check" size={26} />
+        <div className="save-popup-head">
+          <span className="save-popup-check" aria-hidden="true">
+            <Icon name="check" size={20} />
+          </span>
+          <div className="grow">
+            <h2 id="save-popup-title" className="card-title">{title}</h2>
+            <p className="note">Registrado com sucesso na planilha.</p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm btn-icon btn-ghost"
+            aria-label="Fechar"
+            onClick={onClose}
+          >
+            <Icon name="x" size={14} />
+          </button>
         </div>
-        <h2 id="save-popup-title" className="save-popup-title">
-          {title}
-        </h2>
-        <p className="save-popup-summary">{summary}</p>
+
+        <div className="save-popup-summary">
+          {descricao !== undefined && valor !== undefined ? (
+            <>
+              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+                <strong>{descricao}</strong>
+                <strong className={`num ${isSaida ? 'val-out' : 'val-in'}`}>
+                  {isSaida ? '− ' : '+ '}
+                  {formatBRL(valor)}
+                </strong>
+              </div>
+              <div className="muted meta-items">
+                {dataISO ? <span className="num">{formatDataBR(dataISO)}</span> : null}
+                {detalhe.map((d, i) => (
+                  <span key={`${d}-${i}`}>{d}</span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p style={{ margin: 0 }}>{summary}</p>
+          )}
+        </div>
+
         <div className="save-popup-actions">
+          {secondaryLabel && onSecondary ? (
+            <button type="button" className="btn" onClick={onSecondary}>
+              {secondaryLabel}
+            </button>
+          ) : null}
           <button
             ref={okBtnRef}
             type="button"
@@ -60,7 +117,7 @@ export function SaveSuccessPopup({
             id="save-popup-ok"
             onClick={onClose}
           >
-            Continuar lançando
+            {continueLabel}
           </button>
         </div>
       </div>

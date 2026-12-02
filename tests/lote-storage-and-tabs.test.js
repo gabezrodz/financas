@@ -2,7 +2,7 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { saveLoteDraft, loadLoteDraft, clearLoteDraft, getLoteDraftKey } from '../js/features/lancamentos/lote-storage.js';
+import { saveLoteDraft, loadLoteDraft, clearLoteDraft, getLoteDraftKey } from '../src/features/lancamentos/lote-storage.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -64,13 +64,13 @@ test('Item 3: lote-storage ignora JSON corrompido sem lançar exceção', () => 
 });
 
 test('Itens 2, 4 e 6: Vários lançamentos é aba de Lançamentos, possui botão Resetar e remove o selo 1m', () => {
-  const navSrc = fs.readFileSync(path.join(ROOT, 'js/shared/nav.js'), 'utf8');
-  const lancSrc = fs.readFileSync(path.join(ROOT, 'js/features/lancamentos/lancamentos-view.js'), 'utf8');
-  const loteSrc = fs.readFileSync(path.join(ROOT, 'js/features/lancamentos/lote-view.js'), 'utf8');
+  const navSrc = fs.readFileSync(path.join(ROOT, 'src/shared/nav.ts'), 'utf8');
+  const lancSrc = fs.readFileSync(path.join(ROOT, 'src/features/lancamentos/LancamentosView.tsx'), 'utf8');
+  const loteSrc = fs.readFileSync(path.join(ROOT, 'src/features/lancamentos/LoteView.tsx'), 'utf8');
 
-  assert.doesNotMatch(navSrc, /data-go="lote"/, 'Sidebar não deve ter item solto para lote');
+  assert.doesNotMatch(navSrc, /id:\s*'lote'/, 'Sidebar não deve ter item solto para lote');
   assert.match(lancSrc, /Vários lançamentos/, 'Lançamentos deve ter aba Vários lançamentos');
-  assert.match(lancSrc, /renderLoteView/, 'Lançamentos deve renderizar renderLoteView na aba lote');
+  assert.match(lancSrc, /<LoteView/, 'Lançamentos deve renderizar LoteView na aba lote');
   assert.match(loteSrc, /id="lote-reset"/, 'Vários lançamentos deve ter botão Resetar');
   assert.doesNotMatch(loteSrc, /overrides\.size\}m/, 'Selo críptico 1m deve ser removido');
   assert.match(loteSrc, /lgrid/, 'Vários lançamentos deve usar grid .lgrid do DS v3');

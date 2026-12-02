@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {
   avaliarReservaEmergencia,
   calcularResumoLiberdade,
-} from '../js/features/liberdade/liberdade-domain.js';
-import { createDataService } from '../js/core/data-service.js';
-import { createLocalAdapter } from '../js/core/adapters/local-adapter.js';
-import { RESERVA_NOME } from '../js/core/schema.js';
+} from '../src/features/liberdade/liberdade-domain.ts';
+import { createDataService } from '../src/core/data-service.ts';
+import { createLocalAdapter } from '../src/core/adapters/local-adapter.ts';
+import { RESERVA_NOME } from '../src/core/schema.ts';
 
 function createMemoryStorage() {
   const map = new Map();
@@ -118,7 +118,7 @@ test('F8: data-service protege Reserva obrigatória, salva ValoresInvestimento e
 });
 
 test('F8: LIBERDADE_TOOLTIPS contém todos os 10 textos normativos e nav v2 expõe Liberdade e Gráficos', async () => {
-  const { LIBERDADE_TOOLTIPS } = await import('../js/features/liberdade/liberdade-view.js');
+  const { LIBERDADE_TOOLTIPS } = await import('../src/features/liberdade/LiberdadeView.tsx');
   const expectedKeys = [
     'pagina', 'meta', 'aportes', 'aportado', 'rendimento',
     'reserva', 'distribuicao', 'tipos', 'valor_hoje', 'metas',
@@ -126,7 +126,7 @@ test('F8: LIBERDADE_TOOLTIPS contém todos os 10 textos normativos e nav v2 exp�
   for (const k of expectedKeys) {
     assert.ok(LIBERDADE_TOOLTIPS[k] && LIBERDADE_TOOLTIPS[k].length > 25, `Tooltip F8 ausente: ${k}`);
   }
-  const { ROUTES, MOBILE_BOTTOM_IDS } = await import('../js/shared/nav.js');
+  const { ROUTES, MOBILE_BOTTOM_IDS } = await import('../src/shared/nav.ts');
   assert.ok(ROUTES.some((r) => r.id === 'graficos'));
   assert.ok(ROUTES.some((r) => r.id === 'liberdade' && r.label === 'Liberdade financeira'));
   assert.ok(ROUTES.some((r) => r.id === 'patrimonio' && r.label === 'Patrimônio'));

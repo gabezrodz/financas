@@ -7,10 +7,10 @@ import {
   SUGESTOES_CATEGORIAS_INVESTIMENTO,
   MARCOS_PATRIMONIO_PADRAO,
   RESERVA_PADRAO,
-} from '../js/core/schema.js';
-import { migrarEstadoV1ParaV2, calcularAbasFaltantes } from '../js/core/migrations.js';
-import { rowToObject, createGoogleSheetsAdapter } from '../js/core/adapters/sheets-adapter.js';
-import { createLocalAdapter } from '../js/core/adapters/local-adapter.js';
+} from '../src/core/schema.ts';
+import { migrarEstadoV1ParaV2, calcularAbasFaltantes } from '../src/core/migrations.ts';
+import { rowToObject, createGoogleSheetsAdapter } from '../src/core/adapters/sheets-adapter.ts';
+import { createLocalAdapter } from '../src/core/adapters/local-adapter.ts';
 
 function createMemoryStorage() {
   const map = new Map();

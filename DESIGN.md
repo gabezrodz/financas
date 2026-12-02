@@ -1,6 +1,6 @@
 # Design System v3 — Minhas Finanças
 
-Sistema visual canônico do aplicativo **Minhas Finanças**, seguido à risca em `css/tokens.css`, `css/app.css`, `js/shared/icons.js` e demonstrado ao vivo na tela `#design`.
+Sistema visual canônico do aplicativo **Minhas Finanças**, seguido à risca em `src/styles/tokens.css`, `src/styles/app.css`, `src/shared/icons.ts` e demonstrado ao vivo na tela `#design`.
 
 ## 1. Princípios
 

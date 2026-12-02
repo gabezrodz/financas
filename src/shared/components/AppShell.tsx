@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatMesLabel } from '../format.ts';
 import { MOBILE_BOTTOM_IDS, MONTH_SCOPED_ROUTES, ROUTES, getRouteTitle, type RouteId } from '../nav.ts';
 import { GoogleLogo, Icon } from './Icon.tsx';
@@ -51,6 +51,19 @@ export function AppShell({
   const [compactMonth, setCompactMonth] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 520 : false
   );
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+    el.classList.remove('view-enter', 'anim-bars');
+    void el.offsetWidth;
+    el.classList.add('view-enter', 'anim-bars');
+    const t = setTimeout(() => {
+      el.classList.remove('view-enter', 'anim-bars');
+    }, 560);
+    return () => clearTimeout(t);
+  }, [route, mes]);
 
   useEffect(() => {
     const onResize = () => setCompactMonth(window.innerWidth < 520);
@@ -262,7 +275,7 @@ export function AppShell({
 
         {renderStatusBanner()}
 
-        <main id="view-root" className="view-root" tabIndex={-1}>
+        <main ref={mainRef} id="view-root" className="view-root" tabIndex={-1}>
           {children}
         </main>
       </div>

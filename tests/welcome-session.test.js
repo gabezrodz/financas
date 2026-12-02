@@ -6,8 +6,8 @@ import {
   RECONNECT_SYNC_MESSAGE,
   TEST_MODE_BANNER_TEXT,
   discardTestModeStorage,
-} from '../js/features/welcome/welcome-view.js';
-import { createLocalAdapter } from '../js/core/adapters/local-adapter.js';
+} from '../src/features/welcome/welcome-domain.ts';
+import { createLocalAdapter } from '../src/core/adapters/local-adapter.ts';
 
 function createMemoryStorage() {
   const map = new Map();

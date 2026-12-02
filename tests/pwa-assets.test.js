@@ -2,7 +2,7 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createPwaInstaller } from '../js/shared/pwa-install.js';
+import { createPwaInstaller } from '../src/shared/pwa-install.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -21,20 +21,16 @@ function createMemoryStorage() {
   };
 }
 
-test('todos os assets listados em sw.js PRECACHE_ASSETS existem no disco', () => {
-  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  const match = sw.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
-  assert.ok(match, 'PRECACHE_ASSETS não encontrado em sw.js');
-  const assets = [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((a) => a !== './');
-  assert.ok(assets.length >= 20);
-  for (const rel of assets) {
-    const full = path.join(ROOT, rel.replace(/^\.\//, ''));
-    assert.equal(fs.existsSync(full), true, `Asset ausente para precache PWA: ${rel}`);
-  }
+test('vite.config.ts configura VitePWA com NetworkOnly para Google APIs e manifest em public/', () => {
+  const viteCfg = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8');
+  assert.match(viteCfg, /VitePWA/);
+  assert.match(viteCfg, /googleapis/);
+  assert.match(viteCfg, /NetworkOnly/);
+  assert.equal(fs.existsSync(path.join(ROOT, 'public/manifest.json')), true);
 });
 
 test('F3: manifest.json e index.html definem ícones PNG 180, 192, 512 e 512 maskable sem segredos em js/config.js', () => {
-  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/manifest.json'), 'utf8'));
   assert.equal(manifest.display, 'standalone');
   assert.ok(manifest.name && manifest.short_name && manifest.start_url && manifest.theme_color && manifest.background_color);
 
@@ -45,13 +41,13 @@ test('F3: manifest.json e index.html definem ícones PNG 180, 192, 512 e 512 mas
   assert.ok(icon512, 'Ícone PNG 512x512 ausente no manifest');
   assert.ok(iconMask, 'Ícone PNG 512x512 maskable ausente no manifest');
 
-  assert.deepEqual(readPngSize(path.join(ROOT, icon192.src.replace(/^\.\//, ''))), { width: 192, height: 192 });
-  assert.deepEqual(readPngSize(path.join(ROOT, icon512.src.replace(/^\.\//, ''))), { width: 512, height: 512 });
-  assert.deepEqual(readPngSize(path.join(ROOT, iconMask.src.replace(/^\.\//, ''))), { width: 512, height: 512 });
+  assert.deepEqual(readPngSize(path.join(ROOT, 'public', icon192.src.replace(/^\.\//, ''))), { width: 192, height: 192 });
+  assert.deepEqual(readPngSize(path.join(ROOT, 'public', icon512.src.replace(/^\.\//, ''))), { width: 512, height: 512 });
+  assert.deepEqual(readPngSize(path.join(ROOT, 'public', iconMask.src.replace(/^\.\//, ''))), { width: 512, height: 512 });
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.match(html, /apple-touch-icon[^>]*icon-180\.png/);
-  assert.deepEqual(readPngSize(path.join(ROOT, 'assets/icons/icon-180.png')), { width: 180, height: 180 });
+  assert.deepEqual(readPngSize(path.join(ROOT, 'public/assets/icons/icon-180.png')), { width: 180, height: 180 });
 
   const cfg = fs.readFileSync(path.join(ROOT, 'src/config.ts'), 'utf8');
   assert.equal(/client_secret\s*[:=]|AIza[0-9A-Za-z_-]{20}|GOCSPX-[0-9A-Za-z_-]+/i.test(cfg), false, 'Nenhum segredo deve existir em src/config.ts');

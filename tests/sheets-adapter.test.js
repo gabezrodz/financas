@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { SHEET_NAMES, SHEET_SCHEMAS } from '../js/core/schema.js';
-import { AuthExpiredError, createGoogleAuth } from '../js/core/auth.js';
+import { SHEET_NAMES, SHEET_SCHEMAS } from '../src/core/schema.ts';
+import { AuthExpiredError, createGoogleAuth } from '../src/core/auth.ts';
 import {
   SHEET_ALERT_TEXT,
   SHEET_ALERT_STYLE,
@@ -11,7 +11,7 @@ import {
   buildSheetValues,
   buildAlertFormattingRequests,
   createGoogleSheetsAdapter,
-} from '../js/core/adapters/sheets-adapter.js';
+} from '../src/core/adapters/sheets-adapter.ts';
 
 function createMemoryStorage() {
   const map = new Map();

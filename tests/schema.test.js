@@ -8,7 +8,7 @@ import {
   STATUS_LANCAMENTO,
   getDefaultPorcentagens,
   validatePorcentagens,
-} from '../js/core/schema.js';
+} from '../src/core/schema.ts';
 
 test('planilha padrão define exatamente as 12 abas do schema v2', () => {
   assert.deepEqual(SHEET_NAMES, [
@@ -64,7 +64,7 @@ test('validatePorcentagens rejeita soma diferente de 100% ou valor negativo', ()
 });
 
 test('tooltips educativos de porcentagens cobrem o cabeçalho e todos os 6 grupos', async () => {
-  const { PORCENTAGENS_HEADER_TOOLTIP, GRUPO_TOOLTIPS } = await import('../js/features/config/config-view.js');
+  const { PORCENTAGENS_HEADER_TOOLTIP, GRUPO_TOOLTIPS } = await import('../src/features/config/ConfigView.tsx');
   assert.ok(PORCENTAGENS_HEADER_TOOLTIP && PORCENTAGENS_HEADER_TOOLTIP.length > 30);
   for (const nome of GRUPO_NOMES) {
     assert.ok(GRUPO_TOOLTIPS[nome] && GRUPO_TOOLTIPS[nome].length > 30, `Tooltip ausente para ${nome}`);

@@ -2,11 +2,11 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createGoogleAuth, AuthExpiredError } from '../js/core/auth.js';
-import { createDataService } from '../js/core/data-service.js';
-import { createLocalAdapter } from '../js/core/adapters/local-adapter.js';
-import { migrarEstadoV1ParaV2 } from '../js/core/migrations.js';
-import { RESERVA_NOME } from '../js/core/schema.js';
+import { createGoogleAuth, AuthExpiredError } from '../src/core/auth.ts';
+import { createDataService } from '../src/core/data-service.ts';
+import { createLocalAdapter } from '../src/core/adapters/local-adapter.ts';
+import { migrarEstadoV1ParaV2 } from '../src/core/migrations.ts';
+import { RESERVA_NOME } from '../src/core/schema.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -63,14 +63,14 @@ test('Review Critical #1b: data-service em offlineReadOnly não refaz loadAll a 
 });
 
 test('Review Critical #2: handleAuthAction só faz logout se signedIn === true (não limpa cache em token expirado)', () => {
-  const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/app/AppProvider.tsx'), 'utf8');
   assert.doesNotMatch(
     appSrc,
     /if\s*\(\s*auth\.getState\(\)\.signedIn\s*\|\|\s*localStorage\.getItem\(MODE_KEY\)\s*===\s*'sheets'\s*\)/,
     'handleAuthAction não deve deslogar nem limpar cache quando signedIn for false'
   );
-  const navSrc = fs.readFileSync(path.join(ROOT, 'js/shared/nav.js'), 'utf8');
-  assert.match(navSrc, /Reconectar Google/, 'Sidebar deve mostrar "Reconectar Google" em modo sheets expirado');
+  const shellSrc = fs.readFileSync(path.join(ROOT, 'src/shared/components/AppShell.tsx'), 'utf8');
+  assert.match(shellSrc, /Reconectar Google/, 'Sidebar deve mostrar "Reconectar Google" em modo sheets expirado');
 });
 
 test('Review Important #4: migrarEstadoV1ParaV2 reativa Reserva de emergência desativada na v1 (ativa: true)', () => {
@@ -94,23 +94,23 @@ test('Review Important #4: migrarEstadoV1ParaV2 reativa Reserva de emergência d
 });
 
 test('Review Important #1, #2, #3, #5 e #6: regressões de UI mobile/lote/liberdade/reset de estado', () => {
-  const css = fs.readFileSync(path.join(ROOT, 'css/app.css'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'src/styles/app.css'), 'utf8');
   assert.doesNotMatch(css, /\.lote-sticky-model\s*\{[^}]*position:\s*sticky/, 'Card modelo gigante do lote não deve ser sticky no mobile');
 
-  const loteSrc = fs.readFileSync(path.join(ROOT, 'js/features/lancamentos/lote-view.js'), 'utf8');
+  const loteSrc = fs.readFileSync(path.join(ROOT, 'src/features/lancamentos/LoteView.tsx'), 'utf8');
   assert.match(loteSrc, /Selecione\.\.\./, 'Select de categoria/cartão vazio não deve fingir seleção');
-  assert.match(loteSrc, /\[data-lf="valor"\]/, 'Alterar valor padrão deve sincronizar inputs DOM não sobrescritos');
+  assert.match(loteSrc, /aplicarModeloLote/, 'Alterar linha-modelo deve propagar para linhas não sobrescritas');
 
-  const libSrc = fs.readFileSync(path.join(ROOT, 'js/features/liberdade/liberdade-view.js'), 'utf8');
+  const libSrc = fs.readFileSync(path.join(ROOT, 'src/features/liberdade/LiberdadeView.tsx'), 'utf8');
   assert.match(libSrc, /data-tooltip=/, 'Liberdade financeira deve usar tooltips padrão do sistema sem listeners manuais em document');
   assert.doesNotMatch(libSrc, /document\.addEventListener/, 'Liberdade financeira não deve registrar listeners globais em document');
 
-  const cfgSrc = fs.readFileSync(path.join(ROOT, 'js/features/config/config-view.js'), 'utf8');
+  const cfgSrc = fs.readFileSync(path.join(ROOT, 'src/features/config/ConfigView.tsx'), 'utf8');
   assert.doesNotMatch(cfgSrc, /grid-template-columns:1fr auto auto auto/, 'Form inline de edição de cartão deve quebrar linha em 320-360px');
 
-  const patSrc = fs.readFileSync(path.join(ROOT, 'js/features/patrimonio/patrimonio-view.js'), 'utf8');
+  const patSrc = fs.readFileSync(path.join(ROOT, 'src/features/patrimonio/PatrimonioView.tsx'), 'utf8');
   assert.doesNotMatch(patSrc, /grid-template-columns:1fr 1fr auto/, 'Form inline de saldo deve quebrar linha em 320-360px');
 
-  const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/app/AppProvider.tsx'), 'utf8');
   assert.match(appSrc, /resetViewUIState/, 'Trocar adaptador deve limpar rascunhos/estado de UI do modo anterior');
 });

@@ -1,19 +1,45 @@
+import { Suspense, lazy } from 'react';
 import { ApiActivityBar } from '../shared/components/ApiActivityBar.tsx';
 import { AppShell } from '../shared/components/AppShell.tsx';
+import { SkeletonView } from '../shared/components/SkeletonView.tsx';
 import { ToastViewport } from '../shared/components/ToastViewport.tsx';
 import { TooltipPortal } from '../shared/components/TooltipPortal.tsx';
 import { WelcomeView } from '../features/welcome/WelcomeView.tsx';
-import { AjudaView } from '../features/ajuda/AjudaView.tsx';
-import { DesignView } from '../features/design/DesignView.tsx';
-import { OrcamentoView } from '../features/orcamento/OrcamentoView.tsx';
-import { RecorrentesView } from '../features/recorrentes/RecorrentesView.tsx';
-import { LiberdadeView } from '../features/liberdade/LiberdadeView.tsx';
-import { PatrimonioView } from '../features/patrimonio/PatrimonioView.tsx';
-import { DashboardView } from '../features/dashboard/DashboardView.tsx';
-import { GraficosView } from '../features/graficos/GraficosView.tsx';
-import { ConfigView } from '../features/config/ConfigView.tsx';
 import { AppProvider, useApp, type AppProviderProps } from './AppProvider.tsx';
-import { LegacyViewHost } from './LegacyViewHost.tsx';
+
+const DashboardView = lazy(() =>
+  import('../features/dashboard/DashboardView.tsx').then((m) => ({ default: m.DashboardView }))
+);
+const GraficosView = lazy(() =>
+  import('../features/graficos/GraficosView.tsx').then((m) => ({ default: m.GraficosView }))
+);
+const LancamentosView = lazy(() =>
+  import('../features/lancamentos/LancamentosView.tsx').then((m) => ({ default: m.LancamentosView }))
+);
+const NovoLancamentoView = lazy(() =>
+  import('../features/lancamentos/NovoLancamentoView.tsx').then((m) => ({ default: m.NovoLancamentoView }))
+);
+const RecorrentesView = lazy(() =>
+  import('../features/recorrentes/RecorrentesView.tsx').then((m) => ({ default: m.RecorrentesView }))
+);
+const OrcamentoView = lazy(() =>
+  import('../features/orcamento/OrcamentoView.tsx').then((m) => ({ default: m.OrcamentoView }))
+);
+const LiberdadeView = lazy(() =>
+  import('../features/liberdade/LiberdadeView.tsx').then((m) => ({ default: m.LiberdadeView }))
+);
+const PatrimonioView = lazy(() =>
+  import('../features/patrimonio/PatrimonioView.tsx').then((m) => ({ default: m.PatrimonioView }))
+);
+const ConfigView = lazy(() =>
+  import('../features/config/ConfigView.tsx').then((m) => ({ default: m.ConfigView }))
+);
+const AjudaView = lazy(() =>
+  import('../features/ajuda/AjudaView.tsx').then((m) => ({ default: m.AjudaView }))
+);
+const DesignView = lazy(() =>
+  import('../features/design/DesignView.tsx').then((m) => ({ default: m.DesignView }))
+);
 
 function ActiveRouteView() {
   const { route } = useApp();
@@ -22,22 +48,26 @@ function ActiveRouteView() {
       return <DashboardView />;
     case 'graficos':
       return <GraficosView />;
+    case 'lancamentos':
+      return <LancamentosView />;
+    case 'novo':
+      return <NovoLancamentoView />;
+    case 'recorrentes':
+      return <RecorrentesView />;
+    case 'orcamento':
+      return <OrcamentoView />;
+    case 'liberdade':
+      return <LiberdadeView />;
+    case 'patrimonio':
+      return <PatrimonioView />;
     case 'config':
       return <ConfigView />;
     case 'ajuda':
       return <AjudaView />;
     case 'design':
       return <DesignView />;
-    case 'orcamento':
-      return <OrcamentoView />;
-    case 'recorrentes':
-      return <RecorrentesView />;
-    case 'liberdade':
-      return <LiberdadeView />;
-    case 'patrimonio':
-      return <PatrimonioView />;
     default:
-      return <LegacyViewHost route={route} />;
+      return <DashboardView />;
   }
 }
 
@@ -92,7 +122,9 @@ function AppContent() {
           onInstallApp={handleInstallApp}
           onDismissInstallBanner={dismissInstallBanner}
         >
-          <ActiveRouteView />
+          <Suspense fallback={<SkeletonView />}>
+            <ActiveRouteView />
+          </Suspense>
         </AppShell>
       )}
       <ToastViewport toasts={toasts} />

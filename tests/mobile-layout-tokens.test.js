@@ -6,7 +6,7 @@ import path from 'node:path';
 const ROOT = path.resolve(import.meta.dirname, '..');
 
 test('DS v3: css/tokens.css define paleta validada (claro e escuro), tipografia Inter + Space Grotesk e escala de espaço/raios', () => {
-  const tokens = fs.readFileSync(path.join(ROOT, 'css/tokens.css'), 'utf8');
+  const tokens = fs.readFileSync(path.join(ROOT, 'src/styles/tokens.css'), 'utf8');
   const expected = [
     ['--page', '#EDF0EC'],
     ['--surface', '#FFFFFF'],
@@ -65,7 +65,7 @@ test('DS v3: css/tokens.css define paleta validada (claro e escuro), tipografia 
 
 test('DS v3: index.html carrega Inter + Space Grotesk com fallback e css/app.css preserva safe areas, 16px mobile e zero overflow', async () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const css = fs.readFileSync(path.join(ROOT, 'css/app.css'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'src/styles/app.css'), 'utf8');
 
   assert.match(html, /viewport-fit=cover/);
   assert.match(html, /fonts\.googleapis\.com[\s\S]*Inter[\s\S]*Space\+Grotesk/);
@@ -80,7 +80,7 @@ test('DS v3: index.html carrega Inter + Space Grotesk com fallback e css/app.css
   assert.match(css, /\.own\s*\{/);
   assert.match(css, /\.sheet-panel\s*\{/);
 
-  const { attachSheetDragDismiss } = await import('../js/shared/modal.js');
+  const { attachSheetDragDismiss } = await import('../src/shared/modal.ts');
   assert.equal(typeof attachSheetDragDismiss, 'function');
 });
 
@@ -90,11 +90,11 @@ test('DS v3: DESIGN.md, biblioteca SVG icons.js e tela #design existem e expõem
   assert.match(designMd, /#0E6655/);
   assert.match(designMd, /Space Grotesk/);
 
-  const { icon, ICON_NAMES, GOOGLE_LOGO_SVG } = await import('../js/shared/icons.js');
+  const { icon, ICON_NAMES, GOOGLE_LOGO_SVG } = await import('../src/shared/icons.ts');
   assert.ok(ICON_NAMES.length >= 25);
   assert.match(icon('home', 18), /<svg/);
   assert.match(GOOGLE_LOGO_SVG, /<svg/);
 
-  const { renderDesignView } = await import('../js/features/design/design-view.js');
-  assert.equal(typeof renderDesignView, 'function');
+  const { DesignView } = await import('../src/features/design/DesignView.tsx');
+  assert.equal(typeof DesignView, 'function');
 });

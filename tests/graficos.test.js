@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {
   calcularDadosGraficosMes,
   calcularSomaCategorias,
-} from '../js/features/graficos/graficos-domain.js';
-import { RESERVA_NOME, getDefaultPorcentagens } from '../js/core/schema.js';
-import { createDataService } from '../js/core/data-service.js';
-import { createLocalAdapter } from '../js/core/adapters/local-adapter.js';
+} from '../src/features/graficos/graficos-domain.ts';
+import { RESERVA_NOME, getDefaultPorcentagens } from '../src/core/schema.ts';
+import { createDataService } from '../src/core/data-service.ts';
+import { createLocalAdapter } from '../src/core/adapters/local-adapter.ts';
 
 function createMemoryStorage() {
   const map = new Map();

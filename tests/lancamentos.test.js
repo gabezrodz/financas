@@ -9,7 +9,7 @@ import {
   dispensarLancamento,
   filterLancamentos,
   getCategoriasParaFiltro,
-} from '../js/features/lancamentos/lancamentos-domain.js';
+} from '../src/features/lancamentos/lancamentos-domain.ts';
 
 test('parseValorBRL converte formatos pt-BR e rejeita zero/negativo', () => {
   assert.equal(parseValorBRL('1.234,56'), 1234.56);

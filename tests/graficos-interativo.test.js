@@ -2,9 +2,9 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { renderDonut, renderStackedBar } from '../js/shared/charts.js';
-import { calcularDadosGraficosMes } from '../js/features/graficos/graficos-domain.js';
-import { RESERVA_NOME, getDefaultPorcentagens } from '../js/core/schema.js';
+import { renderDonut, renderStackedBar } from '../src/shared/charts.ts';
+import { calcularDadosGraficosMes } from '../src/features/graficos/graficos-domain.ts';
+import { RESERVA_NOME, getDefaultPorcentagens } from '../src/core/schema.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -76,17 +76,17 @@ test('Item 8: calcularDadosGraficosMes expõe valores de drill-down para todos o
   assert.equal(alug.itens[0].descricao, 'Aluguel');
 });
 
-test('Item 8: graficos-view usa cores DS v3 e torna todos os blocos clicáveis para inspeção', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'js/features/graficos/graficos-view.js'), 'utf8');
+test('Item 8: GraficosView usa cores DS v3 e torna todos os blocos clicáveis para inspeção', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'src/features/graficos/GraficosView.tsx'), 'utf8');
   assert.match(src, /data-graf-fluxo/);
   assert.match(src, /data-graf-mr/);
-  assert.match(src, /data-graf-cat/);
-  assert.match(src, /data-graf-cf/);
-  assert.match(src, /data-graf-comp/);
-  assert.match(src, /data-graf-soma-det/);
+  assert.match(src, /setSelCat/);
+  assert.match(src, /setSelCf/);
+  assert.match(src, /setSelCompItem/);
+  assert.match(src, /setSomaDetAberto/);
   assert.match(src, /var\(--pix\)/);
   assert.match(src, /var\(--card\)/);
-  assert.match(src, /renderStackedBar/);
+  assert.match(src, /<StackedBar/);
 });
 
 test('Hallmark data-viz: renderStackedBar gera barra horizontal empilhada clicável com estados selecionado e esmaecido', () => {

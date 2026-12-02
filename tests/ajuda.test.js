@@ -2,8 +2,8 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { calcularProgressoPrimeirosPassos, AJUDA_FAQS } from '../js/features/ajuda/ajuda-view.js';
-import { ROUTES, MONTH_SCOPED_ROUTES } from '../js/shared/nav.js';
+import { calcularProgressoPrimeirosPassos, AJUDA_FAQS } from '../src/features/ajuda/ajuda-domain.ts';
+import { ROUTES, MONTH_SCOPED_ROUTES } from '../src/shared/nav.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -35,15 +35,12 @@ test('Ajuda: calcularProgressoPrimeirosPassos calcula passos concluídos e perce
   assert.equal(parcial.percentual, 67);
 });
 
-test('Ajuda: rota #ajuda está registrada na navegação, app.js e sw.js sem seletor de mês', () => {
+test('Ajuda: rota #ajuda está registrada na navegação e em App.tsx sem seletor de mês', () => {
   assert.ok(ROUTES.some((r) => r.id === 'ajuda' && r.label === 'Ajuda'));
   assert.equal(MONTH_SCOPED_ROUTES.has('ajuda'), false);
   assert.ok(AJUDA_FAQS.length >= 5);
 
-  const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/app/App.tsx'), 'utf8');
   assert.match(appSrc, /'ajuda'/);
-  assert.match(appSrc, /ajuda-view\.js/);
-
-  const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.match(swSrc, /js\/features\/ajuda\/ajuda-view\.js/);
+  assert.match(appSrc, /AjudaView/);
 });

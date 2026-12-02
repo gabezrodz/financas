@@ -2,39 +2,40 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { renderDonut } from '../js/shared/charts.js';
-import { loadLoteDraft, getLoteDraftKey } from '../js/features/lancamentos/lote-storage.js';
-import { discardTestModeStorage } from '../js/features/welcome/welcome-view.js';
+import { renderDonut } from '../src/shared/charts.ts';
+import { loadLoteDraft, getLoteDraftKey } from '../src/features/lancamentos/lote-storage.ts';
+import { discardTestModeStorage } from '../src/features/welcome/welcome-domain.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
-test('v3 Review Critical #1: lote-view passa camposReplicados para editarCampoLinha', () => {
-  const loteSrc = fs.readFileSync(path.join(ROOT, 'js/features/lancamentos/lote-view.js'), 'utf8');
+test('v3 Review Critical #1: LoteView passa camposReplicados para editarCampoLinha', () => {
+  const loteSrc = fs.readFileSync(path.join(ROOT, 'src/features/lancamentos/LoteView.tsx'), 'utf8');
   assert.match(
     loteSrc,
-    /editarCampoLinha\(\s*ui\.linhas\[idx\],\s*field,\s*el\.value,\s*ui\.preencher\s*\?\s*ui\.campos\s*:\s*new Set\(\)\s*\)/,
+    /editarCampoLinha\([\s\S]{0,140}prev\.preencher\s*\?\s*prev\.campos\s*:\s*new Set\(\)/,
     'editarCampoLinha deve receber camposReplicados para gravar overrides manuais'
   );
 });
 
 test('v3 Review Important #2 e #6: CSS mobile .cat-row .stack e .bar > span:not(.mark)', () => {
-  const css = fs.readFileSync(path.join(ROOT, 'css/app.css'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'src/styles/app.css'), 'utf8');
   assert.match(css, /\.cat-row\s+\.stack\b/, '.cat-row deve estilizar .stack no mobile e desktop');
   assert.match(css, /\.bar\s*>\s*span:not\(\.mark\)/, '.bar > span não pode sobrescrever .mark');
   assert.doesNotMatch(css, /\.donut-slice\s*\{[^}]*outline:\s*none/, '.donut-slice não deve remover o indicador de foco do teclado');
 });
 
-test('v3 Review Important #3: data-service não retorna null em fallback concorrente e app.js usa guarda de render', () => {
+test('v3 Review Important #3: data-service não retorna null em fallback concorrente e useSnapshot cancela efeitos obsoletos', () => {
   const dsSrc = fs.readFileSync(path.join(ROOT, 'src/core/data-service.ts'), 'utf8');
   assert.match(dsSrc, /return state \|\| \{ \.\.\.createEmptyState\(\), \.\.\.cached\.snapshot \}/);
 
-  const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
-  assert.match(appSrc, /renderGeneration/, 'render() deve descartar resultados de renders obsoletos');
+  const hookSrc = fs.readFileSync(path.join(ROOT, 'src/shared/hooks/useSnapshot.ts'), 'utf8');
+  assert.match(hookSrc, /if \(!active\) return;/, 'useSnapshot deve descartar resultados de loads obsoletos');
 });
 
-test('v3 Review Important #4: alterar #lote-qtd-input não dispara draw() em change', () => {
-  const loteSrc = fs.readFileSync(path.join(ROOT, 'js/features/lancamentos/lote-view.js'), 'utf8');
-  assert.doesNotMatch(loteSrc, /getElementById\('lote-qtd-input'\)\?\.addEventListener\('change'[\s\S]{0,160}draw\(\)/);
+test('v3 Review Important #4: alterar #lote-qtd-input preserva digitação via estado controlado', () => {
+  const loteSrc = fs.readFileSync(path.join(ROOT, 'src/features/lancamentos/LoteView.tsx'), 'utf8');
+  assert.match(loteSrc, /id="lote-qtd-input"/);
+  assert.match(loteSrc, /setQtdRaw/);
 });
 
 test('v3 Review Minors #7, #8, #9 e #11: donut 0% não esmaece fatias, lote-storage sanitiza, reserva sem stepMismatch e manifest v3', () => {
@@ -70,10 +71,10 @@ test('v3 Review Minors #7, #8, #9 e #11: donut 0% não esmaece fatias, lote-stor
   discardTestModeStorage({ localAdapter: { clear() {} }, storage });
   assert.equal(storage.getItem(getLoteDraftKey('local')), null, 'discardTestModeStorage deve limpar rascunho de lote local');
 
-  const cfgSrc = fs.readFileSync(path.join(ROOT, 'js/features/config/config-view.js'), 'utf8');
+  const cfgSrc = fs.readFileSync(path.join(ROOT, 'src/features/config/ConfigView.tsx'), 'utf8');
   assert.doesNotMatch(cfgSrc, /min="1"\s+step="100"/, 'Inputs da faixa da reserva não devem gerar stepMismatch');
 
-  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/manifest.json'), 'utf8'));
   assert.equal(manifest.theme_color, '#0E6655');
   assert.equal(manifest.background_color, '#EDF0EC');
 });

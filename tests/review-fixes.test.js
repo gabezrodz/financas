@@ -1,9 +1,9 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { createDataService } from '../js/core/data-service.js';
-import { createLocalAdapter } from '../js/core/adapters/local-adapter.js';
-import { createGoogleAuth, AuthExpiredError } from '../js/core/auth.js';
-import { createGoogleSheetsAdapter, rowToObject, GoogleApiError } from '../js/core/adapters/sheets-adapter.js';
+import { createDataService } from '../src/core/data-service.ts';
+import { createLocalAdapter } from '../src/core/adapters/local-adapter.ts';
+import { createGoogleAuth, AuthExpiredError } from '../src/core/auth.ts';
+import { createGoogleSheetsAdapter, rowToObject, GoogleApiError } from '../src/core/adapters/sheets-adapter.ts';
 
 function createMemoryStorage() {
   const map = new Map();

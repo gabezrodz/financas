@@ -1,8 +1,8 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { buildAvisoKey, calcularAvisosDoDia } from '../js/features/dashboard/avisos-domain.js';
-import { createDataService } from '../js/core/data-service.js';
-import { createLocalAdapter } from '../js/core/adapters/local-adapter.js';
+import { buildAvisoKey, calcularAvisosDoDia } from '../src/features/dashboard/avisos-domain.ts';
+import { createDataService } from '../src/core/data-service.ts';
+import { createLocalAdapter } from '../src/core/adapters/local-adapter.ts';
 
 function createMemoryStorage() {
   const map = new Map();

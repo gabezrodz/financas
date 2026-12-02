@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {
   avaliarConquistas,
   calcularProximoMarco,
-} from '../js/features/patrimonio/conquistas-domain.js';
-import { MARCOS_PATRIMONIO_PADRAO, RESERVA_NOME } from '../js/core/schema.js';
-import { createDataService } from '../js/core/data-service.js';
-import { createLocalAdapter } from '../js/core/adapters/local-adapter.js';
+} from '../src/features/patrimonio/conquistas-domain.ts';
+import { MARCOS_PATRIMONIO_PADRAO, RESERVA_NOME } from '../src/core/schema.ts';
+import { createDataService } from '../src/core/data-service.ts';
+import { createLocalAdapter } from '../src/core/adapters/local-adapter.ts';
 
 function createMemoryStorage() {
   const map = new Map();

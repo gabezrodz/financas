@@ -10,9 +10,9 @@ import {
   projetarRecorrentesNoMes,
   aplicarEdicaoRecorrenteEmPrevistos,
   removerPrevistosDaRecorrente,
-} from '../js/features/recorrentes/recorrentes-domain.js';
-import { createDataService } from '../js/core/data-service.js';
-import { createLocalAdapter } from '../js/core/adapters/local-adapter.js';
+} from '../src/features/recorrentes/recorrentes-domain.ts';
+import { createDataService } from '../src/core/data-service.ts';
+import { createLocalAdapter } from '../src/core/adapters/local-adapter.ts';
 
 test('dataNoMes ajusta dia 31 para último dia válido em fevereiro e abril', () => {
   assert.equal(dataNoMes('2026-02', 31), '2026-02-28');
@@ -165,21 +165,18 @@ test('deleteRecorrente exclui cadastro e previstos pendentes preservando histór
   assert.equal((await data.listLancamentos('2026-12')).length, 0);
 
   const viewSrc = fs.readFileSync(
-    path.resolve(import.meta.dirname, '..', 'js/features/recorrentes/recorrentes-view.js'),
+    path.resolve(import.meta.dirname, '..', 'src/features/recorrentes/RecorrentesView.tsx'),
     'utf8'
   );
-  assert.match(viewSrc, /data-ask-del-rec/);
-  assert.match(viewSrc, /data-del-rec-input/);
-  assert.match(viewSrc, /data-confirm-del-rec/);
+  assert.match(viewSrc, /ConfirmDeleteBox/);
   assert.match(viewSrc, /deleteRecorrente/);
 });
 
-test('novo-view não redireciona para dashboard ao salvar novo lançamento ou recorrente', () => {
+test('NovoLancamentoView não redireciona para dashboard ao salvar novo lançamento ou recorrente', () => {
   const novoSrc = fs.readFileSync(
-    path.resolve(import.meta.dirname, '..', 'js/features/lancamentos/novo-view.js'),
+    path.resolve(import.meta.dirname, '..', 'src/features/lancamentos/NovoLancamentoView.tsx'),
     'utf8'
   );
   assert.doesNotMatch(novoSrc, /navigate\(['"]dashboard['"]\)/, 'Salvar novo lançamento ou recorrente não deve redirecionar ao dashboard');
-  assert.match(novoSrc, /await render\(\)/, 'Após salvar deve permanecer na tela atualizando a prévia');
-  assert.match(novoSrc, /openSaveSuccessPopup/, 'Após salvar deve abrir popup de confirmação em vez de toast sobre o botão');
+  assert.match(novoSrc, /SaveSuccessPopup/, 'Após salvar deve abrir popup de confirmação em vez de toast sobre o botão');
 });

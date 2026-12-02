@@ -1,0 +1,712 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  GRUPOS,
+  type FormaPagamento,
+  type GrupoNome,
+  type ModalidadeRecorrente,
+  type StatusLancamento,
+  type TipoLancamento,
+} from '../../core/schema.ts';
+import { parseValorBRL } from './lancamentos-domain.ts';
+import { calcularResumoMes } from '../dashboard/dashboard-domain.ts';
+import { formatBRL, formatBRLInput, formatBRLShort, todayISO } from '../../shared/format.ts';
+import { Icon } from '../../shared/components/Icon.tsx';
+import { SaveSuccessPopup } from '../../shared/components/SaveSuccessPopup.tsx';
+import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
+import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
+import { useApp } from '../../app/AppProvider.tsx';
+
+interface NovoFormState {
+  id: string;
+  tipo: TipoLancamento;
+  status: StatusLancamento;
+  valor: string;
+  data: string;
+  descricao: string;
+  forma_pagamento: FormaPagamento;
+  cartao_id: string;
+  grupo: GrupoNome;
+  categoria: string;
+  conta_id: string;
+  recorrencia_id: string;
+  parcela: string;
+  repetir: boolean;
+  modalidade: ModalidadeRecorrente;
+  total_parcelas: string;
+  valor_variavel: boolean;
+  createdRecId: string;
+}
+
+interface PopupData {
+  titulo: string;
+  descricao: string;
+  valor: number;
+  tipo: TipoLancamento;
+  dataISO: string;
+  detalhe: string[];
+  secondaryLabel: string;
+  secondaryRoute: string;
+}
+
+export function NovoLancamentoView() {
+  const { data, mes, params, navigate, showToast, setAuthBanner, legacyState } = useApp();
+  const { snap } = useSnapshot();
+  const valorInputRef = useRef<HTMLInputElement | null>(null);
+
+  const editId = params.get('edit');
+  const paramTipo = params.get('tipo');
+  const paramStatus = params.get('status');
+  const paramMes = params.get('mes');
+
+  const [form, setForm] = useState<NovoFormState | null>(null);
+  const [initKey, setInitKey] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [popup, setPopup] = useState<PopupData | null>(null);
+
+  const editItem = useMemo(
+    () => (snap && editId ? snap.Lancamentos.find((l) => l.id === editId) || null : null),
+    [editId, snap]
+  );
+
+  const cartoesDisponiveis = useMemo(() => {
+    if (!snap) return [];
+    const ativos = snap.Cartoes.filter((c) => c.ativo !== false);
+    if (editItem?.cartao_id && !ativos.some((c) => c.id === editItem.cartao_id)) {
+      const inativo = snap.Cartoes.find((c) => c.id === editItem.cartao_id);
+      if (inativo) return [...ativos, inativo];
+    }
+    return ativos;
+  }, [editItem, snap]);
+
+  useEffect(() => {
+    if (!snap) return;
+    const key = `${editId || ''}|${paramTipo || ''}|${paramStatus || ''}|${paramMes || ''}`;
+    if (initKey === key && form) return;
+
+    if (editItem) {
+      setForm({
+        id: editItem.id,
+        tipo: editItem.tipo,
+        status: editItem.status === 'dispensado' ? 'previsto' : editItem.status,
+        valor: formatBRLInput(editItem.valor),
+        data: editItem.data,
+        descricao: editItem.descricao,
+        forma_pagamento: (editItem.forma_pagamento || 'pix_dinheiro') as FormaPagamento,
+        cartao_id: editItem.cartao_id || cartoesDisponiveis[0]?.id || '',
+        grupo: (editItem.grupo || GRUPOS[0].nome) as GrupoNome,
+        categoria: editItem.categoria || '',
+        conta_id: editItem.conta_id || '',
+        recorrencia_id: editItem.recorrencia_id || '',
+        parcela: editItem.parcela || '',
+        repetir: false,
+        modalidade: 'temporaria',
+        total_parcelas: '10',
+        valor_variavel: false,
+        createdRecId: '',
+      });
+    } else {
+      const prefill = (legacyState.draftNovo as Partial<NovoFormState> | null) || null;
+      legacyState.draftNovo = null;
+      setForm({
+        id: '',
+        tipo: prefill?.tipo || (paramTipo === 'entrada' ? 'entrada' : 'saida'),
+        status: prefill?.status || (paramStatus === 'previsto' ? 'previsto' : 'realizado'),
+        valor: prefill?.valor ?? '',
+        data: prefill?.data || (paramMes ? `${paramMes}-05` : todayISO()),
+        descricao: prefill?.descricao ?? '',
+        forma_pagamento:
+          prefill?.forma_pagamento || (cartoesDisponiveis.length > 0 ? 'cartao' : 'pix_dinheiro'),
+        cartao_id: prefill?.cartao_id || cartoesDisponiveis[0]?.id || '',
+        grupo: (prefill?.grupo || GRUPOS[0].nome) as GrupoNome,
+        categoria: prefill?.categoria ?? '',
+        conta_id: prefill?.conta_id ?? '',
+        recorrencia_id: '',
+        parcela: '',
+        repetir: Boolean(prefill?.repetir),
+        modalidade: prefill?.modalidade || 'temporaria',
+        total_parcelas: prefill?.total_parcelas || '10',
+        valor_variavel: Boolean(prefill?.valor_variavel),
+        createdRecId: '',
+      });
+    }
+    setInitKey(key);
+  }, [cartoesDisponiveis, editId, editItem, form, initKey, legacyState, paramMes, paramStatus, paramTipo, snap]);
+
+  const resumoMes = useMemo(() => {
+    if (!snap) return null;
+    return calcularResumoMes(mes, {
+      lancamentos: snap.Lancamentos,
+      recorrentes: snap.Recorrentes,
+      cartoes: snap.Cartoes,
+      porcentagens: snap.config.porcentagens,
+    });
+  }, [mes, snap]);
+
+  if (!snap || !form || !resumoMes) return <SkeletonView />;
+
+  const categoriasAtivas = snap.Categorias.filter((c) => c.ativa !== false);
+  const contasAtivas = snap.Contas.filter((c) => c.ativa !== false);
+  const isSaida = form.tipo === 'saida';
+
+  const catList = (() => {
+    const base =
+      form.tipo === 'entrada'
+        ? categoriasAtivas.filter((c) => c.tipo === 'entrada').map((c) => ({ nome: c.categoria, ativa: true }))
+        : categoriasAtivas
+            .filter((c) => c.tipo === 'saida' && c.grupo === form.grupo)
+            .map((c) => ({ nome: c.categoria, ativa: true }));
+
+    if (
+      editItem &&
+      editItem.categoria &&
+      editItem.tipo === form.tipo &&
+      (form.tipo === 'entrada' || editItem.grupo === form.grupo) &&
+      !base.some((c) => c.nome === editItem.categoria)
+    ) {
+      base.push({ nome: editItem.categoria, ativa: false });
+    }
+    return base;
+  })();
+
+  const effectiveCategoria =
+    catList.length > 0 && !catList.some((c) => c.nome === form.categoria)
+      ? catList[0].nome
+      : form.categoria;
+
+  const valorNum = (() => {
+    try {
+      return parseValorBRL(form.valor);
+    } catch {
+      return 0;
+    }
+  })();
+
+  const grupoResumo = resumoMes.porGrupo.find((g) => g.nome === form.grupo) || resumoMes.porGrupo[0];
+  const antes = grupoResumo ? grupoResumo.total : 0;
+  const depois = antes + (isSaida ? valorNum : 0);
+  const alvo = grupoResumo ? grupoResumo.alvo : 0;
+  const escala = Math.max(alvo, depois, 1);
+  const cardSel = cartoesDisponiveis.find((c) => c.id === form.cartao_id);
+  const formaTxt = form.forma_pagamento === 'cartao' ? cardSel?.nome || 'Cartão' : 'Pix e dinheiro';
+  const nParc = parseInt(form.total_parcelas, 10) || 0;
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (saving || !form) return;
+    setSaving(true);
+    try {
+      const valor = parseValorBRL(form.valor);
+      if (form.repetir && !editItem) {
+        const dia = Number(form.data.slice(8, 10)) || 1;
+        const recPayload = {
+          id: form.createdRecId || undefined,
+          descricao: form.descricao || effectiveCategoria || 'Recorrente',
+          tipo: form.tipo,
+          valor_estimado: valor,
+          valor_variavel: form.modalidade === 'permanente' ? form.valor_variavel : false,
+          forma_pagamento: (form.tipo === 'saida' ? form.forma_pagamento : '') as FormaPagamento | '',
+          cartao_id: form.tipo === 'saida' && form.forma_pagamento === 'cartao' ? form.cartao_id : '',
+          grupo: (form.tipo === 'saida' ? form.grupo : '') as GrupoNome | '',
+          categoria: effectiveCategoria,
+          dia_vencimento: dia,
+          modalidade: form.modalidade,
+          total_parcelas: form.modalidade === 'temporaria' ? Number(form.total_parcelas) : null,
+          parcela_inicial: 1,
+          data_inicio: form.data,
+          ativa: true,
+        };
+        const rec = form.createdRecId
+          ? { ...recPayload, id: form.createdRecId }
+          : await data.saveRecorrente(recPayload);
+
+        await data.saveLancamento({
+          data: form.data,
+          tipo: form.tipo,
+          valor,
+          descricao: rec.descricao,
+          forma_pagamento: rec.forma_pagamento,
+          cartao_id: rec.cartao_id,
+          grupo: rec.grupo,
+          categoria: rec.categoria,
+          status: form.status,
+          recorrencia_id: rec.id,
+          parcela: rec.modalidade === 'temporaria' ? `1/${rec.total_parcelas}` : '',
+          conta_id: form.conta_id,
+        });
+
+        const savedMod =
+          rec.modalidade === 'temporaria' ? `Parcela 1/${rec.total_parcelas}` : 'Recorrente mensal';
+
+        setForm((prev) => (prev ? { ...prev, id: '', valor: '', descricao: '', createdRecId: '' } : prev));
+        setPopup({
+          titulo: 'Recorrente salva!',
+          descricao: rec.descricao,
+          valor,
+          tipo: form.tipo,
+          dataISO: form.data,
+          detalhe: [form.tipo === 'saida' ? rec.grupo : 'Entrada', rec.categoria, savedMod].filter(Boolean),
+          secondaryLabel: 'Ver recorrentes',
+          secondaryRoute: 'recorrentes',
+        });
+        return;
+      }
+
+      const savedDesc = form.descricao || effectiveCategoria || 'Sem descrição';
+      const savedData = form.data;
+      const savedTipo = form.tipo;
+      const savedGrupo = form.tipo === 'saida' ? form.grupo : '';
+      const savedCat = effectiveCategoria;
+      const savedStatus = form.status;
+
+      await data.saveLancamento({
+        id: form.id || undefined,
+        data: savedData,
+        tipo: savedTipo,
+        valor,
+        descricao: savedDesc,
+        forma_pagamento: (savedTipo === 'saida' ? form.forma_pagamento : '') as FormaPagamento | '',
+        cartao_id: savedTipo === 'saida' && form.forma_pagamento === 'cartao' ? form.cartao_id : '',
+        grupo: savedGrupo as GrupoNome | '',
+        categoria: savedCat,
+        status: savedStatus,
+        recorrencia_id: form.recorrencia_id || '',
+        parcela: form.parcela || '',
+        conta_id: form.conta_id,
+      });
+
+      if (editItem) {
+        showToast('Lançamento atualizado!');
+        navigate('lancamentos');
+        return;
+      }
+
+      setForm((prev) => (prev ? { ...prev, id: '', valor: '', descricao: '', createdRecId: '' } : prev));
+      setPopup({
+        titulo: 'Lançamento salvo!',
+        descricao: savedDesc,
+        valor,
+        tipo: savedTipo,
+        dataISO: savedData,
+        detalhe: [
+          savedTipo === 'saida' ? savedGrupo : 'Entrada',
+          savedCat,
+          savedStatus === 'previsto' ? 'Previsto' : 'Realizado',
+        ].filter(Boolean),
+        secondaryLabel: 'Ver lançamentos',
+        secondaryRoute: 'lancamentos',
+      });
+    } catch (err) {
+      handleMutationError(err, showToast, setAuthBanner);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="grid-form">
+        <form id="form-lancamento" className="panel" style={{ gap: 14 }} onSubmit={handleSubmit}>
+          <div className="hrow">
+            <h2>{editItem ? 'Editar lançamento' : 'Novo lançamento'}</h2>
+            {editItem ? (
+              <button type="button" className="btn btn-sm" id="btn-cancel-edit" onClick={() => navigate('lancamentos')}>
+                Cancelar
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                id="btn-reset-novo"
+                data-tooltip="Limpar todos os campos do formulário"
+                onClick={() => {
+                  setForm({
+                    id: '',
+                    tipo: 'saida',
+                    status: 'realizado',
+                    valor: '',
+                    data: todayISO(),
+                    descricao: '',
+                    forma_pagamento: cartoesDisponiveis.length > 0 ? 'cartao' : 'pix_dinheiro',
+                    cartao_id: cartoesDisponiveis[0]?.id || '',
+                    grupo: GRUPOS[0].nome,
+                    categoria: '',
+                    conta_id: '',
+                    recorrencia_id: '',
+                    parcela: '',
+                    repetir: false,
+                    modalidade: 'temporaria',
+                    total_parcelas: '10',
+                    valor_variavel: false,
+                    createdRecId: '',
+                  });
+                  showToast('Formulário limpo.');
+                }}
+              >
+                <Icon name="reset" size={14} />
+                Limpar
+              </button>
+            )}
+          </div>
+
+          <div className="grid-2" style={{ gap: 10 }}>
+            <div className="field">
+              <span className="field-label">Tipo</span>
+              <div className="seg full">
+                <button
+                  type="button"
+                  className={`seg-btn${isSaida ? ' active' : ''}`}
+                  aria-pressed={isSaida}
+                  onClick={() => setForm({ ...form, tipo: 'saida', categoria: '' })}
+                >
+                  Saída
+                </button>
+                <button
+                  type="button"
+                  className={`seg-btn${!isSaida ? ' active' : ''}`}
+                  aria-pressed={!isSaida}
+                  onClick={() => setForm({ ...form, tipo: 'entrada', categoria: '' })}
+                >
+                  Entrada
+                </button>
+              </div>
+            </div>
+            <div className="field">
+              <span className="field-label">Status</span>
+              <div className="seg full">
+                <button
+                  type="button"
+                  className={`seg-btn${form.status === 'realizado' ? ' active' : ''}`}
+                  aria-pressed={form.status === 'realizado'}
+                  onClick={() => setForm({ ...form, status: 'realizado' })}
+                >
+                  Realizado
+                </button>
+                <button
+                  type="button"
+                  className={`seg-btn${form.status === 'previsto' ? ' active' : ''}`}
+                  aria-pressed={form.status === 'previsto'}
+                  onClick={() => setForm({ ...form, status: 'previsto' })}
+                >
+                  Previsto
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid-2" style={{ gap: 10 }}>
+            <div className="field">
+              <label className="field-label" htmlFor="nl-valor">
+                {form.repetir && form.modalidade === 'temporaria' ? 'Valor da parcela (R$)' : 'Valor (R$)'}
+              </label>
+              <div className="big-input" style={{ color: isSaida ? 'var(--ink)' : 'var(--pos)' }}>
+                <span>R$</span>
+                <input
+                  ref={valorInputRef}
+                  id="nl-valor"
+                  className="num"
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0,00"
+                  value={form.valor}
+                  onChange={(e) => setForm({ ...form, valor: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="nl-data">
+                Data {isSaida && form.forma_pagamento === 'cartao' ? '(data da compra)' : ''}
+              </label>
+              <input
+                id="nl-data"
+                type="date"
+                value={form.data}
+                onChange={(e) => setForm({ ...form, data: e.target.value })}
+                required
+                style={{ height: 56 }}
+              />
+            </div>
+          </div>
+
+          <div className="field">
+            <label className="field-label" htmlFor="nl-desc">Descrição</label>
+            <input
+              id="nl-desc"
+              type="text"
+              placeholder="Ex.: Mercado, iFood, Salário"
+              value={form.descricao}
+              onChange={(e) => setForm({ ...form, descricao: e.target.value })}
+              enterKeyHint="done"
+            />
+          </div>
+
+          {isSaida ? (
+            <>
+              <div className="field">
+                <span className="field-label">Forma de pagamento</span>
+                <div className="chips">
+                  <button
+                    type="button"
+                    className={`chip${form.forma_pagamento === 'cartao' ? ' active' : ''}`}
+                    onClick={() => setForm({ ...form, forma_pagamento: 'cartao' })}
+                  >
+                    Cartão
+                  </button>
+                  <button
+                    type="button"
+                    className={`chip${form.forma_pagamento === 'pix_dinheiro' ? ' active' : ''}`}
+                    onClick={() => setForm({ ...form, forma_pagamento: 'pix_dinheiro' })}
+                  >
+                    Pix e dinheiro
+                  </button>
+                </div>
+              </div>
+
+              {form.forma_pagamento === 'cartao' ? (
+                <div className="field">
+                  <span className="field-label">Cartão</span>
+                  {cartoesDisponiveis.length === 0 ? (
+                    <div className="muted">
+                      Nenhum cartão cadastrado.{' '}
+                      <button type="button" className="btn btn-sm" onClick={() => navigate('config', 'aba=cartoes')}>
+                        Cadastrar em Configurações
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="chips">
+                      {cartoesDisponiveis.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className={`chip${form.cartao_id === c.id ? ' ring' : ''}`}
+                          onClick={() => setForm({ ...form, cartao_id: c.id })}
+                        >
+                          <span className="dot" style={{ background: c.cor }} />
+                          {c.nome}
+                          {c.ativo === false ? ' (desativado)' : ''}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : null}
+
+              <div className="field">
+                <span className="field-label">Grupo</span>
+                <div className="chips">
+                  {GRUPOS.map((g) => (
+                    <button
+                      key={g.nome}
+                      type="button"
+                      className={`chip${form.grupo === g.nome ? ' ring' : ''}`}
+                      onClick={() => setForm({ ...form, grupo: g.nome, categoria: '' })}
+                    >
+                      <span className="dot" style={{ background: g.cor }} />
+                      {g.nome}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : null}
+
+          <div className="field">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span className="field-label">{isSaida ? 'Categoria' : 'Subcategoria de entrada'}</span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                id="go-cfg-cats-always"
+                data-tooltip="Criar, renomear ou desativar categorias em Configurações"
+                onClick={() => navigate('config', form.tipo === 'entrada' ? 'aba=entradas' : 'aba=categorias')}
+              >
+                <Icon name="gear" size={14} />
+                Gerenciar
+              </button>
+            </div>
+            {catList.length === 0 ? (
+              <div className="muted">
+                Nenhuma categoria cadastrada neste grupo. Clique em &quot;Gerenciar&quot; acima para criar.
+              </div>
+            ) : (
+              <div className="chips">
+                {catList.map((c) => (
+                  <button
+                    key={c.nome}
+                    type="button"
+                    className={`chip${effectiveCategoria === c.nome ? ' active' : ''}`}
+                    onClick={() => setForm({ ...form, categoria: c.nome })}
+                  >
+                    {c.nome}
+                    {c.ativa ? '' : ' (desativada)'}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {contasAtivas.length > 0 ? (
+            <div className="field">
+              <label className="field-label" htmlFor="nl-conta">Conta (opcional)</label>
+              <select
+                id="nl-conta"
+                value={form.conta_id}
+                onChange={(e) => setForm({ ...form, conta_id: e.target.value })}
+              >
+                <option value="">Sem conta vinculada</option>
+                {contasAtivas.map((c) => (
+                  <option key={c.id} value={c.id}>{c.nome}</option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          {!editItem ? (
+            <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', minHeight: 44 }}>
+                <span style={{ fontWeight: 600, fontSize: 14 }}>Repetir todo mês</span>
+                <input
+                  id="nl-repetir"
+                  type="checkbox"
+                  checked={form.repetir}
+                  onChange={(e) => setForm({ ...form, repetir: e.target.checked })}
+                  style={{ width: 22, height: 22, minHeight: 'auto' }}
+                />
+              </label>
+
+              {form.repetir ? (
+                <>
+                  <div className="seg">
+                    <button
+                      type="button"
+                      className={`seg-btn${form.modalidade === 'permanente' ? ' active' : ''}`}
+                      onClick={() => setForm({ ...form, modalidade: 'permanente' })}
+                    >
+                      Permanente
+                    </button>
+                    <button
+                      type="button"
+                      className={`seg-btn${form.modalidade === 'temporaria' ? ' active' : ''}`}
+                      onClick={() => setForm({ ...form, modalidade: 'temporaria' })}
+                    >
+                      Temporária (parcelas)
+                    </button>
+                  </div>
+                  {form.modalidade === 'temporaria' ? (
+                    <div className="field">
+                      <label className="field-label" htmlFor="nl-parcelas">Total de parcelas</label>
+                      <input
+                        id="nl-parcelas"
+                        type="number"
+                        inputMode="numeric"
+                        min={2}
+                        max={120}
+                        value={form.total_parcelas}
+                        onChange={(e) => setForm({ ...form, total_parcelas: e.target.value })}
+                      />
+                      <span id="nl-parc-summary" className="muted">
+                        {nParc > 0 && valorNum > 0
+                          ? `${nParc} parcelas de ${formatBRL(valorNum)} · total ${formatBRL(valorNum * nParc)}`
+                          : 'Informe valor da parcela e quantidade.'}
+                      </span>
+                    </div>
+                  ) : (
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--muted)', cursor: 'pointer' }}>
+                      <input
+                        id="nl-variavel"
+                        type="checkbox"
+                        checked={form.valor_variavel}
+                        onChange={(e) => setForm({ ...form, valor_variavel: e.target.checked })}
+                        style={{ width: 18, height: 18, minHeight: 'auto' }}
+                      />
+                      Valor variável (ex.: água, luz — confirma o real depois)
+                    </label>
+                  )}
+                </>
+              ) : null}
+            </div>
+          ) : null}
+
+          <button
+            type="submit"
+            className={`btn btn-primary${saving ? ' is-busy' : ''}`}
+            disabled={saving}
+            aria-busy={saving || undefined}
+            style={{ width: '100%' }}
+          >
+            {editItem
+              ? 'Salvar alterações'
+              : form.repetir
+                ? 'Salvar recorrente e lançamento do mês'
+                : 'Salvar lançamento'}
+          </button>
+        </form>
+
+        <aside id="nl-preview" className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <h2 className="card-title">Prévia</h2>
+          <div>
+            <div className={`kpi-val ${isSaida ? 'val-out' : 'val-in'}`}>
+              {isSaida ? '− ' : '+ '}
+              {formatBRL(valorNum)}
+            </div>
+            <div style={{ fontWeight: 600, marginTop: 4 }}>{form.descricao || 'Sem descrição'}</div>
+            <div className="muted" style={{ marginTop: 2 }}>
+              {isSaida
+                ? `${form.grupo} · ${effectiveCategoria || 'Sem categoria'} · ${formaTxt}`
+                : `Entrada · ${effectiveCategoria || 'Sem subcategoria'}`}
+              {form.status === 'previsto' ? ' · previsto' : ''}
+            </div>
+          </div>
+
+          {isSaida && grupoResumo ? (
+            <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
+              <div className="row-sub" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+                <span>
+                  Impacto em <strong>{form.grupo}</strong> ({grupoResumo.porcentagem}%)
+                </span>
+                <span className="num">Alvo {formatBRLShort(alvo)}</span>
+              </div>
+              <div className="bar-track">
+                <div
+                  className="bar-fill"
+                  style={{ width: `${Math.min(100, (depois / escala) * 100).toFixed(1)}%`, background: grupoResumo.cor }}
+                />
+                {alvo > 0 ? (
+                  <div className="bar-target" style={{ left: `${Math.min(100, (alvo / escala) * 100).toFixed(1)}%` }} />
+                ) : null}
+              </div>
+              <div style={{ fontSize: 13, marginTop: 8, color: depois > alvo && alvo > 0 ? 'var(--warn)' : 'var(--accent)' }}>
+                {alvo === 0
+                  ? 'Cadastre entradas no mês para calcular o alvo em reais.'
+                  : depois > alvo
+                    ? `Fica acima do alvo em ${formatBRLShort(depois - alvo)}`
+                    : `Ainda sobram ${formatBRLShort(alvo - depois)} no alvo do grupo`}
+              </div>
+            </div>
+          ) : null}
+        </aside>
+      </div>
+
+      <SaveSuccessPopup
+        open={Boolean(popup)}
+        title={popup?.titulo}
+        descricao={popup?.descricao}
+        valor={popup?.valor}
+        tipo={popup?.tipo}
+        dataISO={popup?.dataISO}
+        detalhe={popup?.detalhe}
+        secondaryLabel={popup?.secondaryLabel}
+        continueLabel="Adicionar outro"
+        onSecondary={() => {
+          const dest = popup?.secondaryRoute || 'lancamentos';
+          setPopup(null);
+          navigate(dest);
+        }}
+        onClose={() => {
+          setPopup(null);
+          setTimeout(() => valorInputRef.current?.focus(), 0);
+        }}
+      />
+    </>
+  );
+}

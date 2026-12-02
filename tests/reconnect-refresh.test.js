@@ -1,8 +1,8 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { createDataService } from '../js/core/data-service.js';
-import { AuthExpiredError } from '../js/core/auth.js';
-import { reconnectGoogleSession } from '../js/core/reconnect.js';
+import { createDataService } from '../src/core/data-service.ts';
+import { AuthExpiredError } from '../src/core/auth.ts';
+import { reconnectGoogleSession } from '../src/core/reconnect.ts';
 
 function makeMemoryStorage() {
   const map = new Map();
