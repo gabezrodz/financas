@@ -502,8 +502,8 @@ export function GraficosView() {
                           ) : null}
                         </div>
                         <div className="col-right num" style={{ fontSize: 13.5 }}>
-                          <strong>{formatBRLShort(v)}</strong>
-                          <span className="muted">{formatPctBR(pct)}</span>
+                          <strong>{formatBRLShort(v)}</strong>{' '}
+                          <span className="muted">· {formatPctBR(pct)}</span>
                         </div>
                       </div>
                     </button>
