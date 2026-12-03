@@ -3,7 +3,7 @@ import { calcularResumoMes, calcularVisaoAnual } from './dashboard-domain.ts';
 
 type ResumoMesAnual = ReturnType<typeof calcularVisaoAnual>[number];
 import { calcularAvisosDoDia } from './avisos-domain.ts';
-import { avaliarOrcamentoMes } from '../orcamento/orcamento-domain.ts';
+import { avaliarOrcamentoMes, detectarAlertasTetoAposMudanca } from '../orcamento/orcamento-domain.ts';
 import {
   formatBRL,
   formatBRLShort,
@@ -124,9 +124,22 @@ export function DashboardView() {
         <AvisosPanel
           avisosData={avisosData}
           onConfirmar={async (id, valorReal) => {
+            const antesLancamentos = snap.Lancamentos;
             try {
-              await data.confirmarPrevistoInline(id, valorReal, hoje);
-              showToast('Lançamento confirmado!');
+              const confirmado = await data.confirmarPrevistoInline(id, valorReal, hoje);
+              showToast('Lançamento confirmado!', 'success');
+              if (confirmado.tipo === 'saida') {
+                const depoisSnap = await data.getAllSnapshot();
+                const alertas = detectarAlertasTetoAposMudanca({
+                  mes: confirmado.data.slice(0, 7),
+                  antesLancamentos,
+                  depoisLancamentos: depoisSnap.Lancamentos,
+                  tetos: depoisSnap.Orcamento,
+                });
+                for (const alerta of alertas) {
+                  showToast(alerta.mensagem, alerta.severity);
+                }
+              }
             } catch (err) {
               handleMutationError(err, showToast, setAuthBanner);
             }

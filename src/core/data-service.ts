@@ -49,6 +49,7 @@ import {
 import { calcularPatrimonio, validarEncerramentoConta, type PatrimonioResumo } from '../features/patrimonio/patrimonio-domain.ts';
 import { avaliarConquistas } from '../features/patrimonio/conquistas-domain.ts';
 import { calcularResumoLiberdade } from '../features/liberdade/liberdade-domain.ts';
+import { selecionarTetosParaCopiar } from '../features/orcamento/orcamento-domain.ts';
 import { createEmptyState } from './adapters/local-adapter.ts';
 import { apiActivity } from './api-activity.ts';
 import type { SheetRowWarning, StorageAdapter, StorageLike } from './ports/storage-adapter.ts';
@@ -435,6 +436,14 @@ export function createDataService(
       const s = await ensureLoaded();
       const next = s.Orcamento.filter((o) => !(o.mes === mes && o.escopo === escopo && o.nome === nome));
       await commitSheet('Orcamento', next);
+    },
+
+    async copiarTetosDeMes(mesOrigem: string, mesDestino: string): Promise<number> {
+      const s = await ensureLoaded();
+      const novos = selecionarTetosParaCopiar(mesOrigem, mesDestino, s.Orcamento);
+      if (novos.length === 0) return 0;
+      await commitSheet('Orcamento', [...s.Orcamento, ...novos]);
+      return novos.length;
     },
 
     async getConfig(): Promise<ParsedConfig> {

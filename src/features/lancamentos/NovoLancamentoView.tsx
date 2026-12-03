@@ -3,12 +3,17 @@ import {
   GRUPOS,
   type FormaPagamento,
   type GrupoNome,
+  type Lancamento,
   type ModalidadeRecorrente,
   type StatusLancamento,
   type TipoLancamento,
 } from '../../core/schema.ts';
 import { parseValorBRL } from './lancamentos-domain.ts';
 import { calcularResumoMes } from '../dashboard/dashboard-domain.ts';
+import {
+  detectarAlertasTetoAposMudanca,
+  simularImpactoTetos,
+} from '../orcamento/orcamento-domain.ts';
 import { formatBRL, formatBRLInput, formatBRLShort, todayISO } from '../../shared/format.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { SaveSuccessPopup } from '../../shared/components/SaveSuccessPopup.tsx';
@@ -194,11 +199,37 @@ export function NovoLancamentoView() {
   const cardSel = cartoesDisponiveis.find((c) => c.id === form.cartao_id);
   const formaTxt = form.forma_pagamento === 'cartao' ? cardSel?.nome || 'Cartão' : 'Pix e dinheiro';
   const nParc = parseInt(form.total_parcelas, 10) || 0;
+  const mesLancamento = String(form.data || '').slice(0, 7) || mes;
+  const impactosTeto = isSaida
+    ? simularImpactoTetos({
+        mes: mesLancamento,
+        grupo: form.grupo,
+        categoria: effectiveCategoria,
+        valor: valorNum,
+        excluirId: editItem?.id,
+        lancamentos: snap.Lancamentos,
+        tetos: snap.Orcamento,
+      })
+    : [];
+
+  async function notificarAlertasTeto(mesAlvo: string, antesLancs: readonly Lancamento[]) {
+    const depoisSnap = await data.getAllSnapshot();
+    const alertas = detectarAlertasTetoAposMudanca({
+      mes: mesAlvo,
+      antesLancamentos: antesLancs,
+      depoisLancamentos: depoisSnap.Lancamentos,
+      tetos: depoisSnap.Orcamento,
+    });
+    for (const alerta of alertas) {
+      showToast(alerta.mensagem, alerta.severity);
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (saving || !form) return;
     setSaving(true);
+    const antesLancamentos = snap!.Lancamentos;
     try {
       const valor = parseValorBRL(form.valor);
       if (form.repetir && !editItem) {
@@ -245,6 +276,10 @@ export function NovoLancamentoView() {
         const savedMod =
           rec.modalidade === 'temporaria' ? `Parcela 1/${rec.total_parcelas}` : 'Recorrente mensal';
 
+        if (form.tipo === 'saida') {
+          await notificarAlertasTeto(form.data.slice(0, 7), antesLancamentos);
+        }
+
         setForm((prev) => (prev ? { ...prev, id: '', valor: '', descricao: '', createdRecId: '' } : prev));
         setPopup({
           titulo: 'Recorrente salva!',
@@ -282,8 +317,12 @@ export function NovoLancamentoView() {
         conta_id: form.conta_id,
       });
 
+      if (savedTipo === 'saida') {
+        await notificarAlertasTeto(savedData.slice(0, 7), antesLancamentos);
+      }
+
       if (editItem) {
-        showToast('Lançamento atualizado!');
+        showToast('Lançamento atualizado!', 'success');
         navigate('lancamentos');
         return;
       }
@@ -690,6 +729,51 @@ export function NovoLancamentoView() {
                     ? `Fica acima do alvo em ${formatBRLShort(depois - alvo)}`
                     : `Ainda sobram ${formatBRLShort(alvo - depois)} no alvo do grupo`}
               </div>
+            </div>
+          ) : null}
+          {isSaida && impactosTeto.length > 0 ? (
+            <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <span className="field-label">Impacto nos tetos do mês</span>
+              {impactosTeto.map((imp) => {
+                const barCor =
+                  imp.alertaDepois === 'estourado'
+                    ? 'var(--warn)'
+                    : imp.alertaDepois === 'atencao'
+                      ? 'var(--grupo-conforto)'
+                      : 'var(--accent)';
+                const msgCls =
+                  imp.alertaDepois === 'estourado'
+                    ? 'val-warn'
+                    : imp.alertaDepois === 'atencao'
+                      ? 'muted'
+                      : 'val-accent';
+                return (
+                  <div key={`${imp.escopo}:${imp.nome}`} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <div className="row-sub" style={{ justifyContent: 'space-between' }}>
+                      <span>
+                        <strong>{imp.nome}</strong>{' '}
+                        <span className="badge">{imp.escopo === 'grupo' ? 'Grupo' : 'Categoria'}</span>
+                      </span>
+                      <span className="num">
+                        {formatBRLShort(imp.depois)} / {formatBRLShort(imp.teto)} ({imp.percentualDepois.toFixed(0)}%)
+                      </span>
+                    </div>
+                    <div className="bar-track" style={{ height: 8 }}>
+                      <div
+                        className="bar-fill"
+                        style={{ width: `${Math.min(100, imp.percentualDepois).toFixed(1)}%`, background: barCor }}
+                      />
+                    </div>
+                    <div className={`small ${msgCls}`} style={{ fontWeight: imp.alertaDepois === 'estourado' ? 600 : 500 }}>
+                      {imp.restanteDepois < 0
+                        ? `Estoura o teto em ${formatBRL(Math.abs(imp.restanteDepois))}`
+                        : imp.alertaDepois === 'atencao'
+                          ? `Próximo do limite — restam ${formatBRL(imp.restanteDepois)}`
+                          : `Dentro do teto — restam ${formatBRL(imp.restanteDepois)}`}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           ) : null}
         </aside>

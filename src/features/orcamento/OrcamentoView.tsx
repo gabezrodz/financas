@@ -1,8 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { GRUPOS } from '../../core/schema.ts';
-import { avaliarOrcamentoMes } from './orcamento-domain.ts';
+import { avaliarOrcamentoMes, selecionarTetosParaCopiar } from './orcamento-domain.ts';
 import { filterLancamentos } from '../lancamentos/lancamentos-domain.ts';
-import { formatBRL, formatDataBR, formatMesLabel } from '../../shared/format.ts';
+import { formatBRL, formatDataBR, formatMesLabel, shiftMes } from '../../shared/format.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
 import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
@@ -16,7 +16,14 @@ export function OrcamentoView() {
   const [nomeSel, setNomeSel] = useState('');
   const [valorTeto, setValorTeto] = useState('');
   const [saving, setSaving] = useState(false);
+  const [copyingPrev, setCopyingPrev] = useState(false);
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
+
+  const mesAnterior = shiftMes(mes, -1);
+  const tetosParaCopiar = useMemo(
+    () => (snap ? selecionarTetosParaCopiar(mesAnterior, mes, snap.Orcamento) : []),
+    [mes, mesAnterior, snap]
+  );
 
   const avaliacoes = useMemo(
     () => (snap ? avaliarOrcamentoMes(mes, { lancamentos: snap.Lancamentos, tetos: snap.Orcamento }) : []),
@@ -84,6 +91,19 @@ export function OrcamentoView() {
     }
   }
 
+  async function handleCopyPrevMes() {
+    if (copyingPrev || tetosParaCopiar.length === 0) return;
+    setCopyingPrev(true);
+    try {
+      const qtd = await data.copiarTetosDeMes(mesAnterior, mes);
+      showToast(`${qtd} teto(s) copiado(s) de ${formatMesLabel(mesAnterior, true)}!`, 'success');
+    } catch (err) {
+      handleMutationError(err, showToast, setAuthBanner);
+    } finally {
+      setCopyingPrev(false);
+    }
+  }
+
   return (
     <>
       <div className="mobile-subnav">
@@ -96,7 +116,23 @@ export function OrcamentoView() {
         <section className="card">
           <div className="card-header">
             <h2 className="card-title">Tetos de {formatMesLabel(mes)}</h2>
-            <span className="muted">{avaliacoes.length} definido(s)</span>
+            <div className="row wrap" style={{ gap: 8 }}>
+              {tetosParaCopiar.length > 0 ? (
+                <button
+                  type="button"
+                  className={`btn btn-sm${copyingPrev ? ' is-busy' : ''}`}
+                  id="btn-copiar-tetos"
+                  disabled={copyingPrev}
+                  aria-busy={copyingPrev || undefined}
+                  data-tooltip={`Copiar ${tetosParaCopiar.length} teto(s) definidos em ${formatMesLabel(mesAnterior)} para este mês`}
+                  onClick={handleCopyPrevMes}
+                >
+                  <Icon name="copy" size={14} />
+                  Copiar de {formatMesLabel(mesAnterior, true)} ({tetosParaCopiar.length})
+                </button>
+              ) : null}
+              <span className="muted">{avaliacoes.length} definido(s)</span>
+            </div>
           </div>
           {avaliacoes.length === 0 ? (
             <div className="empty-state">
