@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { GRUPOS, type Lancamento } from '../../core/schema.ts';
 import {
   confirmarPrevisto,
@@ -12,6 +12,7 @@ import { formatBRL, formatBRLInput, formatDataBR } from '../../shared/format.ts'
 import { formatMoneyBlur, sanitizeMoneyInput } from '../../shared/validation.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog.tsx';
+import { PaginationBar } from '../../shared/components/PaginationBar.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
 import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
 import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
@@ -38,6 +39,9 @@ export function LancamentosView() {
   const [confirmVal, setConfirmVal] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Lancamento | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const resultsRef = useRef<HTMLElement | null>(null);
 
   const cartaoById = useMemo(
     () => new Map((snap?.Cartoes || []).map((c) => [c.id, c])),
@@ -64,6 +68,23 @@ export function LancamentosView() {
       busca,
     }).sort((a, b) => b.data.localeCompare(a.data));
   }, [busca, cartaoId, effectiveCat, forma, grupo, mes, snap, status, tipo]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [busca, cartaoId, effectiveCat, forma, grupo, mes, status, tipo]);
+
+  const totalPages = Math.max(1, Math.ceil(lista.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const listaPaginada = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return lista.slice(start, start + pageSize);
+  }, [lista, pageSize, safePage]);
+
+  function handlePageChange(nextPage: number) {
+    setPage(nextPage);
+    setConfirmId(null);
+    resultsRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  }
 
   const tabBar = (
     <div className="row wrap" style={{ justifyContent: 'space-between', gap: 12 }}>
@@ -300,7 +321,7 @@ export function LancamentosView() {
         </div>
       </section>
 
-      <section id="lanc-results" className="panel">
+      <section ref={resultsRef} id="lanc-results" className="panel">
         {lista.length === 0 ? (
           <div className="empty-state">
             <strong>Nenhum lançamento encontrado neste mês</strong>
@@ -323,7 +344,7 @@ export function LancamentosView() {
               <span>Valor e ações</span>
             </div>
             <div className="list">
-              {lista.map((l) => {
+              {listaPaginada.map((l) => {
                 const card = l.cartao_id ? cartaoById.get(l.cartao_id) : null;
                 const metaParts =
                   l.tipo === 'entrada'
@@ -449,6 +470,16 @@ export function LancamentosView() {
                 );
               })}
             </div>
+            <PaginationBar
+              page={safePage}
+              pageSize={pageSize}
+              totalItems={lista.length}
+              onPageChange={handlePageChange}
+              onPageSizeChange={(nextSize) => {
+                setPageSize(nextSize);
+                setPage(1);
+              }}
+            />
           </>
         )}
       </section>

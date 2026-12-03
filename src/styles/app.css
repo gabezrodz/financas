@@ -3310,6 +3310,60 @@ code, .code {
   margin-top: 4px;
 }
 
+/* Paginação de listas */
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding-top: var(--sp-3);
+  margin-top: var(--sp-2);
+  border-top: 1px solid var(--line);
+}
+
+.pagination-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+.pagination-size {
+  width: auto;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 28px 0 10px;
+  font-size: var(--fs-12);
+}
+
+.pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.pagination-indicator {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--ink-2);
+  padding: 0 var(--sp-2);
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .pagination-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .pagination-meta {
+    justify-content: space-between;
+  }
+  .pagination-controls {
+    justify-content: space-between;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .switch-track,
   .switch-thumb,

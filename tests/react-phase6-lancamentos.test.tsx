@@ -153,4 +153,71 @@ describe('Fase 6 — Lançamentos, Novo Lançamento e Vários Lançamentos em Re
       expect(snap.Lancamentos.some((l) => l.id === criado.id)).toBe(false);
     });
   });
+
+  test('LancamentosView pagina lançamentos com botões Anterior / Próxima e seletor por página', async () => {
+    const mem = new Map<string, string>();
+    const fakeStorage = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => { mem.set(k, v); },
+      removeItem: (k: string) => { mem.delete(k); },
+    };
+    const data = createDataService(createLocalAdapter({ storage: fakeStorage, seedDemo: false }), {
+      cacheStorage: fakeStorage,
+    });
+    const now = new Date();
+    const mesISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+    const lote = Array.from({ length: 13 }, (_, idx) => ({
+      data: `${mesISO}-${String(idx + 1).padStart(2, '0')}`,
+      tipo: 'saida' as const,
+      status: 'realizado' as const,
+      valor: '10',
+      descricao: `Item ${String(idx + 1).padStart(2, '0')}`,
+      forma_pagamento: 'pix_dinheiro' as const,
+      cartao_id: '',
+      grupo: 'Lazer' as const,
+      categoria: 'iFood',
+      overrides: new Set<string>(),
+      collapsed: false,
+    }));
+    await data.saveLancamentosBatch(lote);
+
+    const { container } = render(
+      <AppProvider initialData={data} initialMode="test">
+        <LancamentosView />
+      </AppProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Página 1 de 2')).toBeTruthy();
+    });
+
+    expect(container.querySelectorAll('#lanc-results .row-item')).toHaveLength(10);
+    const prevBtn = screen.getByRole('button', { name: 'Página anterior' }) as HTMLButtonElement;
+    const nextBtn = screen.getByRole('button', { name: 'Próxima página' }) as HTMLButtonElement;
+    expect(prevBtn.disabled).toBe(true);
+    expect(nextBtn.disabled).toBe(false);
+
+    // Avança para página 2
+    fireEvent.click(nextBtn);
+    await waitFor(() => {
+      expect(screen.getByText('Página 2 de 2')).toBeTruthy();
+    });
+    expect(container.querySelectorAll('#lanc-results .row-item')).toHaveLength(3);
+    expect(prevBtn.disabled).toBe(false);
+    expect(nextBtn.disabled).toBe(true);
+
+    // Volta para página 1
+    fireEvent.click(prevBtn);
+    await waitFor(() => {
+      expect(screen.getByText('Página 1 de 2')).toBeTruthy();
+    });
+
+    // Muda para 20 por página -> mostra todos os 13 na página 1
+    fireEvent.change(screen.getByLabelText('Itens por página'), { target: { value: '20' } });
+    await waitFor(() => {
+      expect(screen.getByText('Página 1 de 1')).toBeTruthy();
+    });
+    expect(container.querySelectorAll('#lanc-results .row-item')).toHaveLength(13);
+  });
 });
