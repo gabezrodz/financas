@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import { AppProvider } from '../src/app/AppProvider.tsx';
 import { LancamentosView } from '../src/features/lancamentos/LancamentosView.tsx';
 import { NovoLancamentoView } from '../src/features/lancamentos/NovoLancamentoView.tsx';
@@ -102,6 +102,55 @@ describe('Fase 6 — Lançamentos, Novo Lançamento e Vários Lançamentos em Re
     await waitFor(async () => {
       const snap = await data.getAllSnapshot();
       expect(snap.Lancamentos.length).toBe(beforeLen + 2);
+    });
+  });
+
+  test('LancamentosView abre ConfirmDialog do design system ao excluir lançamento sem usar window.confirm', async () => {
+    const data = makeTestData();
+    const mes = new Date();
+    const mesISO = `${mes.getFullYear()}-${String(mes.getMonth() + 1).padStart(2, '0')}`;
+    const criado = await data.saveLancamento({
+      data: `${mesISO}-10`,
+      tipo: 'saida',
+      status: 'realizado',
+      valor: 123.45,
+      descricao: 'Compra para excluir',
+      forma_pagamento: 'pix_dinheiro',
+      cartao_id: '',
+      grupo: 'Lazer',
+      categoria: 'iFood',
+      conta_id: '',
+    });
+
+    render(
+      <AppProvider initialData={data} initialMode="test">
+        <LancamentosView />
+      </AppProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Compra para excluir')).toBeTruthy();
+    });
+
+    const row = screen.getByText('Compra para excluir').closest('.row-item') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Excluir lançamento' }));
+
+    const dialog = await waitFor(() => screen.getByRole('alertdialog'));
+    expect(dialog.textContent).toContain('Excluir lançamento?');
+    expect(dialog.textContent).toContain('Compra para excluir');
+
+    // Cancelar mantém o lançamento
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect((await data.getAllSnapshot()).Lancamentos.some((l) => l.id === criado.id)).toBe(true);
+
+    // Abrir novamente e confirmar exclui de fato
+    fireEvent.click(within(row).getByRole('button', { name: 'Excluir lançamento' }));
+    const dialog2 = await waitFor(() => screen.getByRole('alertdialog'));
+    fireEvent.click(within(dialog2).getByRole('button', { name: 'Excluir lançamento' }));
+
+    await waitFor(async () => {
+      const snap = await data.getAllSnapshot();
+      expect(snap.Lancamentos.some((l) => l.id === criado.id)).toBe(false);
     });
   });
 });

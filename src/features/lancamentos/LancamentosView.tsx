@@ -11,6 +11,7 @@ import { detectarAlertasTetoAposMudanca } from '../orcamento/orcamento-domain.ts
 import { formatBRL, formatBRLInput, formatDataBR } from '../../shared/format.ts';
 import { formatMoneyBlur, sanitizeMoneyInput } from '../../shared/validation.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
+import { ConfirmDialog } from '../../shared/components/ConfirmDialog.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
 import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
 import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
@@ -35,6 +36,7 @@ export function LancamentosView() {
 
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [confirmVal, setConfirmVal] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<Lancamento | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const cartaoById = useMemo(
@@ -150,20 +152,18 @@ export function LancamentosView() {
     }
   }
 
-  async function handleDelete(alvo: Lancamento) {
-    if (busyId) return;
-    const msg =
-      alvo.recorrencia_id && alvo.status === 'previsto'
-        ? 'Remover este previsto apenas deste mês? (Não será recriado automaticamente neste mês.)'
-        : 'Excluir este lançamento?';
-    if (!window.confirm(msg)) return;
+  async function handleConfirmDelete() {
+    if (!deleteTarget || busyId) return;
+    const alvo = deleteTarget;
     setBusyId(alvo.id);
     try {
       await data.deleteLancamento(alvo.id);
+      setDeleteTarget(null);
       showToast(
         alvo.recorrencia_id && alvo.status === 'previsto'
           ? 'Previsto dispensado neste mês.'
-          : 'Lançamento excluído.'
+          : 'Lançamento excluído.',
+        'warning'
       );
     } catch (err) {
       handleMutationError(err, showToast, setAuthBanner);
@@ -401,7 +401,7 @@ export function LancamentosView() {
                             aria-busy={isBusy || undefined}
                             aria-label="Excluir lançamento"
                             data-tooltip="Excluir este lançamento"
-                            onClick={() => void handleDelete(l)}
+                            onClick={() => setDeleteTarget(l)}
                           >
                             <Icon name="trash" size={14} />
                           </button>
@@ -452,6 +452,50 @@ export function LancamentosView() {
           </>
         )}
       </section>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={
+          deleteTarget?.recorrencia_id && deleteTarget.status === 'previsto'
+            ? 'Remover previsto deste mês?'
+            : 'Excluir lançamento?'
+        }
+        description={
+          deleteTarget?.recorrencia_id && deleteTarget.status === 'previsto'
+            ? 'Este lançamento previsto sai apenas deste mês e não será recriado automaticamente. Os demais meses da recorrência continuam ativos.'
+            : 'Esta ação remove o lançamento da planilha e não pode ser desfeita.'
+        }
+        summary={
+          deleteTarget ? (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
+                <strong>{deleteTarget.descricao || deleteTarget.categoria || 'Sem descrição'}</strong>
+                <strong className={`num ${deleteTarget.tipo === 'entrada' ? 'val-in' : 'val-out'}`}>
+                  {deleteTarget.tipo === 'entrada' ? '+' : '−'} {formatBRL(deleteTarget.valor)}
+                </strong>
+              </div>
+              <div className="muted small">
+                {[
+                  formatDataBR(deleteTarget.data),
+                  deleteTarget.tipo === 'entrada' ? 'Entrada' : deleteTarget.grupo,
+                  deleteTarget.categoria,
+                  deleteTarget.parcela ? `Parcela ${deleteTarget.parcela}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </div>
+            </>
+          ) : null
+        }
+        confirmLabel={
+          deleteTarget?.recorrencia_id && deleteTarget.status === 'previsto'
+            ? 'Remover deste mês'
+            : 'Excluir lançamento'
+        }
+        busy={Boolean(deleteTarget && busyId === deleteTarget.id)}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </>
   );
 }
