@@ -337,7 +337,7 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
           bumpRender();
         },
       });
-      showToast('Conectado e sincronizado com o Google Sheets!', 'success');
+      showToast('Conectado e sincronizado com o Google Planilhas no seu drive pessoal!', 'success');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Não foi possível autenticar ou sincronizar.';
       showToast(msg, 'error');

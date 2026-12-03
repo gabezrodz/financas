@@ -83,7 +83,7 @@ export function AppShell({
         <div className="status-banner warn" role="status" aria-live="polite">
           <span>
             {quarantinedWarnings.length} linha(s) inválida(s) detectada(s) na planilha (
-            {[...new Set(quarantinedWarnings.map((w) => w.sheet))].join(', ')}). Elas foram isoladas com segurança — corrija no Google Sheets para liberar salvamento nessas abas.
+            {[...new Set(quarantinedWarnings.map((w) => w.sheet))].join(', ')}). Elas foram isoladas com segurança — corrija no Google Planilhas para liberar salvamento nessas abas.
           </span>
         </div>
       ) : null;
@@ -217,7 +217,7 @@ export function AppShell({
               data-tooltip={
                 authState.signedIn
                   ? 'Desconectar da conta Google atual'
-                  : 'Conectar ou reconectar para sincronizar com sua planilha no Google Sheets'
+                  : 'Conectar ou reconectar para sincronizar com o Google Planilhas no seu drive pessoal'
               }
               onClick={onAuthAction}
             >

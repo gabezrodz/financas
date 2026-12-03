@@ -1057,7 +1057,7 @@ export function ConfigView() {
     <section className="panel">
       <div className="hrow">
         <h2>Conexão, marcos e aplicativo</h2>
-        <span className="badge">{data.getMode() === 'sheets' ? 'Google Sheets' : 'Modo de teste'}</span>
+        <span className="badge">{data.getMode() === 'sheets' ? 'Google Planilhas' : 'Modo de teste'}</span>
       </div>
       <p className="note">
         {data.getMode() === 'sheets'
