@@ -3243,7 +3243,8 @@ code, .code {
 
 .option-tile {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
   padding: 11px 12px;
   border-radius: var(--r-sm);

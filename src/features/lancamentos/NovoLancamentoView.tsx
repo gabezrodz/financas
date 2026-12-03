@@ -48,6 +48,8 @@ interface NovoFormState {
   repetir: boolean;
   modalidade: ModalidadeRecorrente;
   total_parcelas: string;
+  primeira_parcela: boolean;
+  parcela_inicial: string;
   valor_variavel: boolean;
   createdRecId: string;
 }
@@ -86,6 +88,10 @@ export function NovoLancamentoView() {
   const [submitted, setSubmitted] = useState(false);
   const [touched, setTouched] = useState<{ valor?: boolean; data?: boolean; parcelas?: boolean }>({});
   const repetirPresence = usePresence(Boolean(form?.repetir), 220);
+  const parcelaAtualPresence = usePresence(
+    Boolean(form?.repetir && form?.modalidade === 'temporaria' && !form?.primeira_parcela),
+    200
+  );
 
   const editItem = useMemo(
     () => (snap && editId ? snap.Lancamentos.find((l) => l.id === editId) || null : null),
@@ -131,6 +137,8 @@ export function NovoLancamentoView() {
         repetir: true,
         modalidade: editRec.modalidade,
         total_parcelas: String(editRec.total_parcelas || 10),
+        primeira_parcela: (editRec.parcela_inicial || 1) <= 1,
+        parcela_inicial: String(Math.max(2, editRec.parcela_inicial || 2)),
         valor_variavel: Boolean(editRec.valor_variavel),
         createdRecId: editRec.id,
       });
@@ -152,6 +160,8 @@ export function NovoLancamentoView() {
         repetir: false,
         modalidade: 'temporaria',
         total_parcelas: '10',
+        primeira_parcela: true,
+        parcela_inicial: '2',
         valor_variavel: false,
         createdRecId: '',
       });
@@ -176,6 +186,8 @@ export function NovoLancamentoView() {
         repetir: paramRepetir === '1' || paramRepetir === 'true',
         modalidade: paramModalidade === 'permanente' ? 'permanente' : 'temporaria',
         total_parcelas: '10',
+        primeira_parcela: true,
+        parcela_inicial: '2',
         valor_variavel: false,
         createdRecId: '',
       });
@@ -244,6 +256,14 @@ export function NovoLancamentoView() {
   const cardSel = cartoesDisponiveis.find((c) => c.id === form.cartao_id);
   const formaTxt = form.forma_pagamento === 'cartao' ? cardSel?.nome || 'Cartão' : 'Pix e dinheiro';
   const nParc = parseInt(form.total_parcelas, 10) || 0;
+  const effectiveParcelaInicial =
+    form.primeira_parcela || nParc < 2
+      ? 1
+      : Math.min(Math.max(2, parseInt(form.parcela_inicial, 10) || 2), nParc);
+  const parcelasRestantesFrente = Math.max(0, nParc - effectiveParcelaInicial);
+  const parcelasRestantesIncluindoAtual = Math.max(0, nParc - effectiveParcelaInicial + 1);
+  const opcoesParcelaAtual =
+    nParc >= 2 ? Array.from({ length: Math.min(nParc, 120) - 1 }, (_, i) => i + 2) : [];
   const mesLancamento = String(form.data || '').slice(0, 7) || mes;
   const impactosTeto = isSaida
     ? simularImpactoTetos({
@@ -320,7 +340,7 @@ export function NovoLancamentoView() {
             dia_vencimento: dia,
             modalidade: form.modalidade,
             total_parcelas: form.modalidade === 'temporaria' ? Number(form.total_parcelas) : null,
-            parcela_inicial: form.modalidade === 'temporaria' ? editRec.parcela_inicial || 1 : 1,
+            parcela_inicial: form.modalidade === 'temporaria' ? effectiveParcelaInicial : 1,
             data_inicio: form.data,
           },
           { mesCorte: mes }
@@ -346,7 +366,7 @@ export function NovoLancamentoView() {
           dia_vencimento: dia,
           modalidade: form.modalidade,
           total_parcelas: form.modalidade === 'temporaria' ? Number(form.total_parcelas) : null,
-          parcela_inicial: 1,
+          parcela_inicial: form.modalidade === 'temporaria' ? effectiveParcelaInicial : 1,
           data_inicio: form.data,
           ativa: true,
         };
@@ -356,6 +376,9 @@ export function NovoLancamentoView() {
         if (!form.createdRecId) {
           setForm((prev) => (prev ? { ...prev, createdRecId: rec.id } : prev));
         }
+
+        const labelParcelaAtual =
+          rec.modalidade === 'temporaria' ? `${rec.parcela_inicial}/${rec.total_parcelas}` : '';
 
         await data.saveLancamento({
           data: form.data,
@@ -368,12 +391,12 @@ export function NovoLancamentoView() {
           categoria: rec.categoria,
           status: form.status,
           recorrencia_id: rec.id,
-          parcela: rec.modalidade === 'temporaria' ? `1/${rec.total_parcelas}` : '',
+          parcela: labelParcelaAtual,
           conta_id: form.conta_id,
         });
 
         const savedMod =
-          rec.modalidade === 'temporaria' ? `Parcela 1/${rec.total_parcelas}` : 'Recorrente mensal';
+          rec.modalidade === 'temporaria' ? `Parcela ${labelParcelaAtual}` : 'Recorrente mensal';
 
         if (form.tipo === 'saida') {
           await notificarAlertasTeto(form.data.slice(0, 7), antesLancamentos);
@@ -491,6 +514,8 @@ export function NovoLancamentoView() {
                     repetir: false,
                     modalidade: 'temporaria',
                     total_parcelas: '10',
+                    primeira_parcela: true,
+                    parcela_inicial: '2',
                     valor_variavel: false,
                     createdRecId: '',
                   });
@@ -831,34 +856,115 @@ export function NovoLancamentoView() {
                         </button>
                       </div>
                       {form.modalidade === 'temporaria' ? (
-                        <div className="field">
-                          <label className="field-label" htmlFor="nl-parcelas">Total de parcelas</label>
-                          <input
-                            ref={parcelasInputRef}
-                            id="nl-parcelas"
-                            type="text"
-                            inputMode="numeric"
-                            autoComplete="off"
-                            value={form.total_parcelas}
-                            aria-invalid={showParcelasError || undefined}
-                            aria-describedby={showParcelasError ? 'nl-parcelas-err' : undefined}
-                            onChange={(e) =>
-                              setForm({ ...form, total_parcelas: sanitizeIntInput(e.target.value, 3) })
-                            }
-                            onBlur={() => setTouched((prev) => ({ ...prev, parcelas: true }))}
-                          />
-                          {showParcelasError ? (
-                            <span id="nl-parcelas-err" className="field-error" role="alert">
-                              <Icon name="alert" size={13} />
-                              {parcelasError}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                          <div className="field">
+                            <label className="field-label" htmlFor="nl-parcelas">Total de parcelas</label>
+                            <input
+                              ref={parcelasInputRef}
+                              id="nl-parcelas"
+                              type="text"
+                              inputMode="numeric"
+                              autoComplete="off"
+                              value={form.total_parcelas}
+                              aria-invalid={showParcelasError || undefined}
+                              aria-describedby={showParcelasError ? 'nl-parcelas-err' : undefined}
+                              onChange={(e) => {
+                                const nextTotalStr = sanitizeIntInput(e.target.value, 3);
+                                const nextTotal = parseInt(nextTotalStr, 10) || 0;
+                                const atualNum = parseInt(form.parcela_inicial, 10) || 2;
+                                const nextInicial =
+                                  nextTotal >= 2 && atualNum > nextTotal ? String(nextTotal) : form.parcela_inicial;
+                                setForm({
+                                  ...form,
+                                  total_parcelas: nextTotalStr,
+                                  parcela_inicial: nextInicial,
+                                });
+                              }}
+                              onBlur={() => setTouched((prev) => ({ ...prev, parcelas: true }))}
+                            />
+                            {showParcelasError ? (
+                              <span id="nl-parcelas-err" className="field-error" role="alert">
+                                <Icon name="alert" size={13} />
+                                {parcelasError}
+                              </span>
+                            ) : null}
+                          </div>
+
+                          <label
+                            className="option-tile"
+                            htmlFor="nl-primeira-parcela"
+                            data-checked={form.primeira_parcela ? 'true' : 'false'}
+                          >
+                            <span>
+                              <span className="option-tile-title">É a primeira parcela?</span>
+                              <span className="option-tile-desc">
+                                {form.primeira_parcela
+                                  ? 'Sim — começa da 1ª e lança as demais nos meses seguintes'
+                                  : 'Não — informe em qual parcela você está (sem retroativos)'}
+                              </span>
                             </span>
-                          ) : (
+                            <span className="switch">
+                              <input
+                                id="nl-primeira-parcela"
+                                type="checkbox"
+                                role="switch"
+                                className="switch-input"
+                                checked={form.primeira_parcela}
+                                onChange={(e) =>
+                                  setForm({
+                                    ...form,
+                                    primeira_parcela: e.target.checked,
+                                    parcela_inicial: e.target.checked
+                                      ? '2'
+                                      : String(Math.min(Math.max(2, parseInt(form.parcela_inicial, 10) || 2), Math.max(2, nParc))),
+                                  })
+                                }
+                              />
+                              <span className="switch-track" aria-hidden="true">
+                                <span className="switch-thumb" />
+                              </span>
+                            </span>
+                          </label>
+
+                          <div
+                            className="recurrence-collapse"
+                            data-open={parcelaAtualPresence.visible ? 'true' : 'false'}
+                            aria-hidden={!parcelaAtualPresence.visible}
+                          >
+                            <div className="recurrence-collapse-inner">
+                              {parcelaAtualPresence.mounted ? (
+                                <div className="field" style={{ paddingTop: 2 }}>
+                                  <label className="field-label" htmlFor="nl-parcela-atual">
+                                    Em qual parcela você está?
+                                  </label>
+                                  <select
+                                    id="nl-parcela-atual"
+                                    value={String(effectiveParcelaInicial)}
+                                    disabled={opcoesParcelaAtual.length === 0}
+                                    onChange={(e) => setForm({ ...form, parcela_inicial: e.target.value })}
+                                  >
+                                    {opcoesParcelaAtual.map((num) => (
+                                      <option key={num} value={String(num)}>
+                                        Parcela {num} de {nParc}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          {!showParcelasError ? (
                             <span id="nl-parc-summary" className="muted">
-                              {nParc > 0 && valorNum > 0
-                                ? `${nParc} parcelas de ${formatBRL(valorNum)} · total ${formatBRL(valorNum * nParc)}`
+                              {nParc >= 2 && valorNum > 0
+                                ? form.primeira_parcela
+                                  ? `${nParc} parcelas de ${formatBRL(valorNum)} · total ${formatBRL(valorNum * nParc)}`
+                                  : parcelasRestantesFrente > 0
+                                    ? `Lança a parcela ${effectiveParcelaInicial}/${nParc} agora + ${parcelasRestantesFrente} restante(s) à frente (sem retroativos) · restante ${formatBRL(valorNum * parcelasRestantesIncluindoAtual)}`
+                                    : `Lança a última parcela (${effectiveParcelaInicial}/${nParc}) agora · nenhuma parcela futura restante`
                                 : 'Informe valor da parcela e quantidade.'}
                             </span>
-                          )}
+                          ) : null}
                         </div>
                       ) : (
                         <label
@@ -866,22 +972,23 @@ export function NovoLancamentoView() {
                           htmlFor="nl-variavel"
                           data-checked={form.valor_variavel ? 'true' : 'false'}
                         >
-                          <span className="check-control">
-                            <input
-                              id="nl-variavel"
-                              type="checkbox"
-                              className="check-input"
-                              checked={form.valor_variavel}
-                              onChange={(e) => setForm({ ...form, valor_variavel: e.target.checked })}
-                            />
-                            <span className="check-box" aria-hidden="true">
-                              <Icon name="check" size={13} />
-                            </span>
-                          </span>
                           <span>
                             <span className="option-tile-title">Valor variável</span>
                             <span className="option-tile-desc">
                               Ex.: água, luz ou fatura — você confirma o valor real depois
+                            </span>
+                          </span>
+                          <span className="switch">
+                            <input
+                              id="nl-variavel"
+                              type="checkbox"
+                              role="switch"
+                              className="switch-input"
+                              checked={form.valor_variavel}
+                              onChange={(e) => setForm({ ...form, valor_variavel: e.target.checked })}
+                            />
+                            <span className="switch-track" aria-hidden="true">
+                              <span className="switch-thumb" />
                             </span>
                           </span>
                         </label>

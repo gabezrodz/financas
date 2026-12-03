@@ -5,6 +5,7 @@ import { MONTH_SCOPED_ROUTES } from '../src/shared/nav.ts';
 import {
   calcularParcelaNoMes,
   createRecorrente,
+  gerarPrevistosDoMes,
   sincronizarPrevistosDaRecorrente,
 } from '../src/features/recorrentes/recorrentes-domain.ts';
 import { AppProvider } from '../src/app/AppProvider.tsx';
@@ -203,6 +204,118 @@ describe('Recorrentes — seletor de mês, parcelamentos futuros e edição no l
       expect(updated.descricao).toBe('Faculdade Pós');
       expect(updated.valor_estimado).toBe(350);
       expect(window.location.hash).toBe('#recorrentes');
+    });
+  });
+
+  test('parcela_inicial = 5 de 10 não gera retroativos e lança apenas as 5 parcelas restantes à frente', () => {
+    expect(() =>
+      createRecorrente(
+        {
+          descricao: 'Inválida',
+          tipo: 'saida',
+          valor_estimado: 100,
+          forma_pagamento: 'pix_dinheiro',
+          grupo: 'Conforto',
+          categoria: 'Parcelas',
+          dia_vencimento: 5,
+          modalidade: 'temporaria',
+          total_parcelas: 10,
+          parcela_inicial: 11,
+          data_inicio: '2026-12-05',
+        },
+        { id: 'r-bad' }
+      )
+    ).toThrow(/entre 1 e 10/i);
+
+    const rec = createRecorrente(
+      {
+        descricao: 'Notebook',
+        tipo: 'saida',
+        valor_estimado: 100,
+        forma_pagamento: 'cartao',
+        cartao_id: 'c1',
+        grupo: 'Conforto',
+        categoria: 'Parcelas',
+        dia_vencimento: 10,
+        modalidade: 'temporaria',
+        total_parcelas: 10,
+        parcela_inicial: 5,
+        data_inicio: '2026-12-10',
+        ativa: true,
+      },
+      { id: 'r-note-5' }
+    );
+
+    // Mês anterior: zero lançamentos retroativos
+    expect(calcularParcelaNoMes(rec, '2026-11').estado).toBe('futura');
+    expect(gerarPrevistosDoMes('2026-11', [rec], [])).toHaveLength(0);
+
+    // Mês inicial: parcela 5/10, faltam 5
+    const dez = calcularParcelaNoMes(rec, '2026-12');
+    expect(dez.estado).toBe('ativa');
+    expect(dez.labelParcela).toBe('5/10');
+    expect(dez.saldoRestante).toBe(500);
+
+    // 5 meses à frente: 6/10 até 10/10
+    const mesesFrente = ['2027-01', '2027-02', '2027-03', '2027-04', '2027-05'];
+    const labels = mesesFrente.map((m) => gerarPrevistosDoMes(m, [rec], [])[0]?.parcela);
+    expect(labels).toEqual(['6/10', '7/10', '8/10', '9/10', '10/10']);
+
+    // 6º mês à frente: concluída, nada gerado
+    expect(calcularParcelaNoMes(rec, '2027-06').estado).toBe('concluida');
+    expect(gerarPrevistosDoMes('2027-06', [rec], [])).toHaveLength(0);
+  });
+
+  test('NovoLancamentoView permite escolher parcela atual via slider, ajusta limite e salva 5/10', async () => {
+    const data = makeTestData(true);
+    const { container } = render(
+      <AppProvider initialData={data} initialMode="test">
+        <NovoLancamentoView />
+      </AppProvider>
+    );
+
+    const valorInput = await waitFor(() => screen.getByLabelText(/Valor/i));
+    fireEvent.change(valorInput, { target: { value: '100' } });
+    fireEvent.change(screen.getByLabelText(/Descrição/i), { target: { value: 'Celular' } });
+
+    // Liga "Repetir todo mês"
+    fireEvent.click(screen.getByRole('switch', { name: /Repetir todo mês/i }));
+
+    // Slider "É a primeira parcela?" começa ligado
+    const primeiraSwitch = (await waitFor(() =>
+      screen.getByRole('switch', { name: /É a primeira parcela\?/i })
+    )) as HTMLInputElement;
+    expect(primeiraSwitch.checked).toBe(true);
+    expect(screen.queryByLabelText(/Em qual parcela você está\?/i)).toBeNull();
+
+    // Desliga para informar que está na parcela 5 de 10
+    fireEvent.click(primeiraSwitch);
+    const selectParcela = (await waitFor(() =>
+      screen.getByLabelText(/Em qual parcela você está\?/i)
+    )) as HTMLSelectElement;
+    expect(selectParcela.options).toHaveLength(9); // 2 até 10
+
+    fireEvent.change(selectParcela, { target: { value: '5' } });
+    expect(screen.getByText(/parcela 5\/10 agora \+ 5 restante\(s\) à frente/i)).toBeTruthy();
+
+    // Todos os checkboxes renderizados usam role="switch"
+    const checkboxes = container.querySelectorAll('input[type="checkbox"]');
+    expect(checkboxes.length).toBeGreaterThan(0);
+    for (const cb of checkboxes) {
+      expect(cb.getAttribute('role')).toBe('switch');
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: /Salvar recorrente/i }));
+
+    await waitFor(async () => {
+      const snap = await data.getAllSnapshot();
+      const rec = snap.Recorrentes.find((r) => r.descricao === 'Celular')!;
+      expect(rec).toBeTruthy();
+      expect(rec.total_parcelas).toBe(10);
+      expect(rec.parcela_inicial).toBe(5);
+      const lanc = snap.Lancamentos.find((l) => l.recorrencia_id === rec.id)!;
+      expect(lanc.parcela).toBe('5/10');
+      expect(screen.getByText(/Parcela 5\/10/i)).toBeTruthy();
     });
   });
 });

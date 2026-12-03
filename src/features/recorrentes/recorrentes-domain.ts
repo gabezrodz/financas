@@ -81,7 +81,11 @@ export function createRecorrente(input: RecorrenteInput | null | undefined, { id
     if (!Number.isInteger(total_parcelas) || total_parcelas < 1) {
       throw new Error('Informe um número inteiro de parcelas (>= 1).');
     }
-    parcela_inicial = Math.max(1, Number(input?.parcela_inicial) || 1);
+    const rawInicial = input?.parcela_inicial === undefined || input?.parcela_inicial === '' ? 1 : Number(input?.parcela_inicial);
+    if (!Number.isInteger(rawInicial) || rawInicial < 1 || rawInicial > total_parcelas) {
+      throw new Error(`Parcela inicial deve ficar entre 1 e ${total_parcelas}.`);
+    }
+    parcela_inicial = rawInicial;
   }
 
   const isSaida = tipo === 'saida';
