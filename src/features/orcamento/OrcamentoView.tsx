@@ -1,8 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { GRUPOS } from '../../core/schema.ts';
 import { avaliarOrcamentoMes, selecionarTetosParaCopiar } from './orcamento-domain.ts';
-import { filterLancamentos } from '../lancamentos/lancamentos-domain.ts';
-import { formatBRL, formatDataBR, formatMesLabel, shiftMes } from '../../shared/format.ts';
+import { formatBRL, formatMesLabel, shiftMes } from '../../shared/format.ts';
 import { formatMoneyBlur, sanitizeMoneyInput } from '../../shared/validation.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
@@ -11,7 +10,7 @@ import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot
 import { useApp } from '../../app/AppProvider.tsx';
 
 export function OrcamentoView() {
-  const { data, mes, navigate, showToast, setAuthBanner, handleReconnect, legacyState } = useApp();
+  const { data, mes, navigate, showToast, setAuthBanner, handleReconnect } = useApp();
   const { snap, error, retry } = useSnapshot();
   const [escopoForm, setEscopoForm] = useState<'categoria' | 'grupo'>('categoria');
   const [nomeSel, setNomeSel] = useState('');
@@ -28,16 +27,6 @@ export function OrcamentoView() {
 
   const avaliacoes = useMemo(
     () => (snap ? avaliarOrcamentoMes(mes, { lancamentos: snap.Lancamentos, tetos: snap.Orcamento }) : []),
-    [mes, snap]
-  );
-
-  const planejadosPontuais = useMemo(
-    () =>
-      snap
-        ? filterLancamentos(snap.Lancamentos, { mes, tipo: 'saida', status: 'previsto' })
-            .filter((l) => !l.recorrencia_id)
-            .sort((a, b) => a.data.localeCompare(b.data))
-        : [],
     [mes, snap]
   );
 
@@ -315,51 +304,6 @@ export function OrcamentoView() {
           </form>
         </section>
       </div>
-
-      <section className="card">
-        <div className="card-header">
-          <h2 className="card-title">Gastos planejados pontuais ({formatMesLabel(mes)})</h2>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            id="btn-planejar"
-            onClick={() => {
-              legacyState.draftNovo = null;
-              navigate('novo', `status=previsto&mes=${encodeURIComponent(mes)}`);
-            }}
-          >
-            + Planejar gasto
-          </button>
-        </div>
-        {planejadosPontuais.length === 0 ? (
-          <div className="empty-state">Nenhum gasto pontual planejado para este mês (ex.: presentes, viagens).</div>
-        ) : (
-          <div className="list">
-            {planejadosPontuais.map((l) => (
-              <div key={l.id} className="row-item">
-                <div className="row-main">
-                  <div className="row-title">
-                    {l.descricao || l.categoria} <span className="badge badge-warn">Previsto</span>
-                  </div>
-                  <div className="row-sub">
-                    <span className="num">{formatDataBR(l.data)}</span> · {l.grupo} · {l.categoria}
-                  </div>
-                </div>
-                <div className="row-right">
-                  <strong className="num val-out">− {formatBRL(l.valor)}</strong>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => navigate('novo', `edit=${encodeURIComponent(l.id)}`)}
-                  >
-                    Editar
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
     </>
   );
 }
