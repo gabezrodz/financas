@@ -116,7 +116,7 @@ describe('Recorrentes — seletor de mês, parcelamentos futuros e edição no l
     expect(res.alterados).toBe(0);
   });
 
-  test('RecorrentesView não marca parcelamento futuro como Concluído e abre Editar no layout de lançamentos', async () => {
+  test('RecorrentesView não lista parcelamento futuro no mês atual, projeta nos próximos 3 meses e permite abrir o mês e editar', async () => {
     const data = makeTestData(false);
     const mes = currentMesISO();
     const proximoMes = shiftMes(mes, 1);
@@ -136,6 +136,20 @@ describe('Recorrentes — seletor de mês, parcelamentos futuros e edição no l
       ativa: true,
     });
 
+    // Item desativado fica na aba Encerradas, sem poluir a aba Ativas no mês
+    await data.saveRecorrente({
+      descricao: 'Academia antiga',
+      tipo: 'saida',
+      valor_estimado: 120,
+      forma_pagamento: 'pix_dinheiro',
+      grupo: 'Conforto',
+      categoria: 'Academia',
+      dia_vencimento: 10,
+      modalidade: 'permanente',
+      data_inicio: `${mes}-10`,
+      ativa: false,
+    });
+
     render(
       <AppProvider initialData={data} initialMode="test">
         <RecorrentesView />
@@ -143,17 +157,31 @@ describe('Recorrentes — seletor de mês, parcelamentos futuros e edição no l
     );
 
     await waitFor(() => {
-      expect(screen.getAllByText('Faculdade').length).toBeGreaterThan(0);
+      expect(screen.getByText(/Nenhum parcelamento ativo em/i)).toBeTruthy();
     });
 
-    // Não aparece como Concluído; aparece em Agendadas com selo "Começa em ..."
+    // Não exibe "Agendadas para próximos meses" nem marca como "Concluído"
+    expect(screen.queryByText(/Agendadas para próximos meses/i)).toBeNull();
     expect(screen.queryByText('Concluído')).toBeNull();
-    expect(screen.getByText(/Agendadas para próximos meses/i)).toBeTruthy();
-    expect(screen.getByText(new RegExp(`Começa em ${formatMesLabel(proximoMes, true)}`, 'i'))).toBeTruthy();
+    expect(screen.queryByText('Academia antiga')).toBeNull();
+
+    // Aparece na Projeção dos próximos 3 meses; clicar no mês abre o próximo mês
+    expect(screen.getByText(/Faculdade \(1\/8\)/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: formatMesLabel(proximoMes) }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Parcela 1/8')).toBeTruthy();
+    });
 
     // Clicar em Editar redireciona para #novo?editRec=<id>
     fireEvent.click(screen.getByRole('button', { name: /^Editar$/i }));
     expect(window.location.hash).toBe(`#novo?editRec=${encodeURIComponent(rec.id)}`);
+
+    // Aba Encerradas (1) mostra o item desativado
+    fireEvent.click(screen.getByRole('tab', { name: /Encerradas \(1\)/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Academia antiga')).toBeTruthy();
+    });
   });
 
   test('NovoLancamentoView em modo editRec carrega a recorrente completa e salva alterações', async () => {

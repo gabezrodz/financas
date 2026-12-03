@@ -1,18 +1,23 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Recorrente } from '../../core/schema.ts';
 import { roundMoney } from '../lancamentos/lancamentos-domain.ts';
 import { calcularParcelaNoMes, projetarRecorrentesNoMes } from './recorrentes-domain.ts';
 import { currentMesISO, formatBRL, formatMesLabel, shiftMes } from '../../shared/format.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { ConfirmDeleteBox } from '../../shared/components/ConfirmDeleteBox.tsx';
+import { PaginationBar } from '../../shared/components/PaginationBar.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
 import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
 import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
 import { useApp } from '../../app/AppProvider.tsx';
 
 export function RecorrentesView() {
-  const { data, mes, navigate, showToast, setAuthBanner, handleReconnect } = useApp();
+  const { data, mes, changeMes, navigate, showToast, setAuthBanner, handleReconnect } = useApp();
   const { snap, error, retry } = useSnapshot();
+  const [aba, setAba] = useState<'ativas' | 'encerradas'>('ativas');
+  const [buscaEnc, setBuscaEnc] = useState('');
+  const [pageEnc, setPageEnc] = useState(1);
+  const [pageSizeEnc, setPageSizeEnc] = useState(10);
   const [deleteRecId, setDeleteRecId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -28,8 +33,7 @@ export function RecorrentesView() {
     () =>
       ativas.filter((r) => {
         if (r.modalidade !== 'permanente') return false;
-        const info = calcularParcelaNoMes(r, mes);
-        return info.estado === 'ativa';
+        return calcularParcelaNoMes(r, mes).estado === 'ativa';
       }),
     [ativas, mes]
   );
@@ -38,28 +42,35 @@ export function RecorrentesView() {
     () =>
       ativas.filter((r) => {
         if (r.modalidade !== 'temporaria') return false;
-        const info = calcularParcelaNoMes(r, mes);
-        return info.estado === 'ativa';
+        return calcularParcelaNoMes(r, mes).estado === 'ativa';
       }),
-    [ativas, mes]
-  );
-
-  const agendadas = useMemo(
-    () =>
-      ativas
-        .filter((r) => calcularParcelaNoMes(r, mes).estado === 'futura')
-        .sort((a, b) => a.data_inicio.localeCompare(b.data_inicio)),
     [ativas, mes]
   );
 
   const concluidas = useMemo(
-    () =>
-      ativas.filter((r) => {
-        const info = calcularParcelaNoMes(r, mes);
-        return info.estado === 'concluida';
-      }),
+    () => ativas.filter((r) => calcularParcelaNoMes(r, mes).estado === 'concluida'),
     [ativas, mes]
   );
+
+  const encerradasTodas = useMemo(() => {
+    const lista = [...concluidas, ...inativas];
+    const q = buscaEnc.trim().toLowerCase();
+    if (!q) return lista;
+    return lista.filter((r) =>
+      `${r.descricao} ${r.categoria} ${r.grupo}`.toLowerCase().includes(q)
+    );
+  }, [buscaEnc, concluidas, inativas]);
+
+  useEffect(() => {
+    setPageEnc(1);
+  }, [buscaEnc, mes, aba]);
+
+  const totalPagesEnc = Math.max(1, Math.ceil(encerradasTodas.length / pageSizeEnc));
+  const safePageEnc = Math.min(pageEnc, totalPagesEnc);
+  const encerradasPaginadas = useMemo(() => {
+    const start = (safePageEnc - 1) * pageSizeEnc;
+    return encerradasTodas.slice(start, start + pageSizeEnc);
+  }, [encerradasTodas, pageSizeEnc, safePageEnc]);
 
   const projecaoMeses = useMemo(() => {
     if (!snap) return [];
@@ -67,7 +78,7 @@ export function RecorrentesView() {
       const m = shiftMes(mes, offset);
       const itens = projetarRecorrentesNoMes(m, snap.Recorrentes, snap.Lancamentos);
       const total = roundMoney(itens.reduce((acc, i) => acc + (i.tipo === 'saida' ? i.valor : 0), 0));
-      return { mes: m, itens, total };
+      return { offset, mes: m, itens, total };
     });
   }, [mes, snap]);
 
@@ -83,6 +94,8 @@ export function RecorrentesView() {
 
   if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
   if (!snap) return <SkeletonView />;
+
+  const totalEncerradas = concluidas.length + inativas.length;
 
   async function handleToggle(rec: Recorrente) {
     if (busyId) return;
@@ -131,16 +144,14 @@ export function RecorrentesView() {
     const card = r.cartao_id ? cartaoById.get(r.cartao_id) : null;
     const isConfirmingDel = deleteRecId === r.id;
     const isBusy = busyId === r.id;
-    const futura = info.estado === 'futura';
     const concluido = info.estado === 'concluida';
+    const desativada = r.ativa === false;
     const mesInicioLabel = r.data_inicio ? formatMesLabel(r.data_inicio.slice(0, 7), true) : '';
     const pctParc = concluido
       ? 100
-      : futura
-        ? 0
-        : info.totalParcelas
-          ? Math.min(100, Math.round(((info.numeroParcela || 0) / info.totalParcelas) * 100))
-          : 0;
+      : info.totalParcelas
+        ? Math.min(100, Math.round(((info.numeroParcela || 0) / info.totalParcelas) * 100))
+        : 0;
 
     return (
       <div
@@ -161,13 +172,8 @@ export function RecorrentesView() {
                 </span>
               ) : null}{' '}
               {info.labelParcela ? <span className="badge badge-ok">Parcela {info.labelParcela}</span> : null}{' '}
-              {futura && mesInicioLabel ? (
-                <span className="badge">Começa em {mesInicioLabel}</span>
-              ) : null}{' '}
-              {futura && r.modalidade === 'temporaria' && info.totalParcelas ? (
-                <span className="badge">{info.totalParcelas} parcelas</span>
-              ) : null}{' '}
-              {concluido ? <span className="badge">Concluído</span> : null}
+              {concluido ? <span className="badge">Concluído</span> : null}{' '}
+              {desativada ? <span className="badge">Desativada</span> : null}
             </div>
             <div className="row-sub meta-items">
               <span>Dia {r.dia_vencimento}</span>
@@ -188,10 +194,8 @@ export function RecorrentesView() {
             <strong className={`num row-amount ${r.tipo === 'entrada' ? 'val-in' : 'val-out'}`}>
               {r.tipo === 'entrada' ? '+' : '−'} {formatBRL(r.valor_estimado)}
             </strong>
-            {r.modalidade === 'temporaria' && (info.ativaNoMes || futura) ? (
-              <span className="muted num">
-                {futura ? `Total: ${formatBRL(info.saldoRestante)}` : `Restante: ${formatBRL(info.saldoRestante)}`}
-              </span>
+            {r.modalidade === 'temporaria' && info.ativaNoMes ? (
+              <span className="muted num">Restante: {formatBRL(info.saldoRestante)}</span>
             ) : null}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               <button
@@ -252,165 +256,218 @@ export function RecorrentesView() {
 
   return (
     <>
-      <div className="mobile-subnav">
-        <button type="button" className="chip" onClick={() => navigate('lancamentos')}>Lançamentos</button>
-        <button type="button" className="chip active" onClick={() => navigate('recorrentes')}>Recorrentes</button>
-        <button type="button" className="chip" onClick={() => navigate('orcamento')}>Orçamento</button>
-      </div>
-
-      <div className="grid-2">
-        <div className="card">
-          <div className="kpi-label">
-            Custos fixos permanentes / mês
-            <span
-              className="info-hint"
-              tabIndex={0}
-              data-tooltip="Contas mensais contínuas ativas no mês selecionado (aluguel, internet, assinaturas)."
-            >
-              ?
-            </span>
-          </div>
-          <div className="kpi-val val-out">{formatBRL(totalPermanentes)}</div>
-          <div className="muted">
-            {permanentes.length} conta(s) ativa(s) em {formatMesLabel(mes, true)}
-          </div>
-        </div>
-        <div className="card">
-          <div className="kpi-label">
-            Parcelamentos e temporárias / mês
-            <span
-              className="info-hint"
-              tabIndex={0}
-              data-tooltip="Parcelamentos ativos no mês selecionado com número finito de parcelas e saldo restante."
-            >
-              ?
-            </span>
-          </div>
-          <div className="kpi-val val-out">{formatBRL(totalTemporarias)}</div>
-          <div className="muted">
-            {temporarias.length} compromisso(s) ativo(s) em {formatMesLabel(mes, true)}
-          </div>
-        </div>
-      </div>
-
-      <section className="card">
-        <div className="card-header">
-          <h2 className="card-title">Custos fixos permanentes</h2>
+      <div className="row wrap" style={{ justifyContent: 'space-between', gap: 12 }}>
+        <div className="seg" role="tablist" aria-label="Filtro de recorrentes">
           <button
             type="button"
-            className="btn btn-primary btn-sm"
-            id="btn-nova-rec"
-            data-tooltip="Criar nova conta recorrente ou parcelamento"
-            onClick={() => {
-              const q = new URLSearchParams({
-                tipo: 'saida',
-                status: 'previsto',
-                mes,
-                repetir: '1',
-                modalidade: 'permanente',
-              });
-              navigate('novo', q.toString());
-            }}
+            role="tab"
+            className={`seg-btn${aba === 'ativas' ? ' active' : ''}`}
+            aria-selected={aba === 'ativas'}
+            onClick={() => setAba('ativas')}
           >
-            + Nova recorrente
+            <Icon name="repeat" size={15} />
+            Ativas no mês
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className={`seg-btn${aba === 'encerradas' ? ' active' : ''}`}
+            aria-selected={aba === 'encerradas'}
+            onClick={() => setAba('encerradas')}
+          >
+            <Icon name="clock" size={15} />
+            Encerradas ({totalEncerradas})
           </button>
         </div>
-        {permanentes.length === 0 ? (
-          <div className="empty-state">
-            Nenhuma recorrente permanente ativa em {formatMesLabel(mes)}.
-          </div>
-        ) : (
-          <>
-            <div className="table-list-head">
-              <span>Descrição e vencimento</span>
-              <span>Valor mensal e ações</span>
-            </div>
-            <div className="list">{permanentes.map(renderRecRow)}</div>
-          </>
-        )}
-      </section>
-
-      <section className="card">
-        <div className="card-header">
-          <h2 className="card-title">Parcelamentos e compromissos temporários</h2>
+        <div className="mobile-subnav" style={{ paddingBottom: 0 }}>
+          <button type="button" className="chip" onClick={() => navigate('lancamentos')}>Lançamentos</button>
+          <button type="button" className="chip active" onClick={() => navigate('recorrentes')}>Recorrentes</button>
+          <button type="button" className="chip" onClick={() => navigate('orcamento')}>Orçamento</button>
         </div>
-        {temporarias.length === 0 ? (
-          <div className="empty-state">
-            Nenhum parcelamento ativo em {formatMesLabel(mes)}.
-          </div>
-        ) : (
-          <>
-            <div className="table-list-head">
-              <span>Descrição, progresso e vencimento</span>
-              <span>Parcela, saldo restante e ações</span>
-            </div>
-            <div className="list">{temporarias.map(renderRecRow)}</div>
-          </>
-        )}
-      </section>
+      </div>
 
-      {agendadas.length > 0 ? (
+      {aba === 'encerradas' ? (
         <section className="card">
           <div className="card-header">
-            <h2 className="card-title">Agendadas para próximos meses ({agendadas.length})</h2>
-            <span className="muted">Começam depois de {formatMesLabel(mes, true)}</span>
+            <div>
+              <h2 className="card-title">Concluídas e desativadas</h2>
+              <p className="note" style={{ marginTop: 2 }}>
+                Parcelamentos já finalizados até {formatMesLabel(mes, true)} e contas desativadas.
+              </p>
+            </div>
+            <span className="muted num">{encerradasTodas.length} item(ns)</span>
           </div>
-          <div className="list">{agendadas.map(renderRecRow)}</div>
-        </section>
-      ) : null}
 
-      <section className="card">
-        <div className="card-header">
-          <h2 className="card-title">Projeção dos próximos 3 meses</h2>
-          <span className="muted">Permanentes + parcelamentos</span>
-        </div>
-        <div className="grid-2">
-          {projecaoMeses.map((pm) => (
-            <div key={pm.mes} style={{ border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)', padding: 14 }}>
-              <div className="row-sub" style={{ justifyContent: 'space-between', marginBottom: 8, fontSize: 15 }}>
-                <strong style={{ color: 'var(--text)' }}>{formatMesLabel(pm.mes)}</strong>
-                <strong className="num val-out">{formatBRL(pm.total)}</strong>
+          {totalEncerradas > 0 ? (
+            <input
+              type="search"
+              enterKeyHint="search"
+              placeholder="Buscar encerradas por descrição ou categoria..."
+              value={buscaEnc}
+              onChange={(e) => setBuscaEnc(e.target.value)}
+            />
+          ) : null}
+
+          {encerradasTodas.length === 0 ? (
+            <div className="empty-state">
+              {totalEncerradas === 0
+                ? 'Nenhuma recorrente concluída ou desativada.'
+                : 'Nenhum item encontrado para essa busca.'}
+            </div>
+          ) : (
+            <>
+              <div className="list">{encerradasPaginadas.map(renderRecRow)}</div>
+              <PaginationBar
+                page={safePageEnc}
+                pageSize={pageSizeEnc}
+                totalItems={encerradasTodas.length}
+                onPageChange={setPageEnc}
+                onPageSizeChange={(nextSize) => {
+                  setPageSizeEnc(nextSize);
+                  setPageEnc(1);
+                }}
+              />
+            </>
+          )}
+        </section>
+      ) : (
+        <>
+          <div className="grid-2">
+            <div className="card">
+              <div className="kpi-label">
+                Custos fixos permanentes / mês
+                <span
+                  className="info-hint"
+                  tabIndex={0}
+                  data-tooltip="Contas mensais contínuas ativas no mês selecionado (aluguel, internet, assinaturas)."
+                >
+                  ?
+                </span>
               </div>
-              {pm.itens.length === 0 ? (
-                <div className="muted">Sem compromissos projetados.</div>
-              ) : (
-                pm.itens.map((it, idx) => (
-                  <div
-                    key={`${it.recorrencia_id}-${idx}`}
-                    className="row-sub"
-                    style={{ justifyContent: 'space-between', padding: '6px 0', borderTop: '1px solid var(--line)' }}
-                  >
-                    <span>
-                      {it.descricao} {it.labelParcela ? `(${it.labelParcela})` : ''} {it.valor_variavel ? '· est.' : ''}
-                    </span>
-                    <span className={`num ${it.tipo === 'entrada' ? 'val-in' : ''}`}>
-                      {it.tipo === 'entrada' ? '+' : '−'} {formatBRL(it.valor)}
-                    </span>
-                  </div>
-                ))
-              )}
+              <div className="kpi-val val-out">{formatBRL(totalPermanentes)}</div>
+              <div className="muted">
+                {permanentes.length} conta(s) ativa(s) em {formatMesLabel(mes, true)}
+              </div>
             </div>
-          ))}
-        </div>
-      </section>
-
-      {concluidas.length > 0 ? (
-        <section className="card">
-          <div className="card-header">
-            <h2 className="card-title">Concluídos ({concluidas.length})</h2>
+            <div className="card">
+              <div className="kpi-label">
+                Parcelamentos e temporárias / mês
+                <span
+                  className="info-hint"
+                  tabIndex={0}
+                  data-tooltip="Parcelamentos ativos no mês selecionado com número finito de parcelas e saldo restante."
+                >
+                  ?
+                </span>
+              </div>
+              <div className="kpi-val val-out">{formatBRL(totalTemporarias)}</div>
+              <div className="muted">
+                {temporarias.length} compromisso(s) ativo(s) em {formatMesLabel(mes, true)}
+              </div>
+            </div>
           </div>
-          <div className="list">{concluidas.map(renderRecRow)}</div>
-        </section>
-      ) : null}
 
-      {inativas.length > 0 ? (
-        <section className="card">
-          <div className="card-header">
-            <h2 className="card-title">Desativadas ({inativas.length})</h2>
-          </div>
-          <div className="list">{inativas.map(renderRecRow)}</div>
-        </section>
-      ) : null}
+          <section className="card">
+            <div className="card-header">
+              <h2 className="card-title">Custos fixos permanentes</h2>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                id="btn-nova-rec"
+                data-tooltip="Criar nova conta recorrente ou parcelamento"
+                onClick={() => {
+                  const q = new URLSearchParams({
+                    tipo: 'saida',
+                    status: 'previsto',
+                    mes,
+                    repetir: '1',
+                    modalidade: 'permanente',
+                  });
+                  navigate('novo', q.toString());
+                }}
+              >
+                + Nova recorrente
+              </button>
+            </div>
+            {permanentes.length === 0 ? (
+              <div className="empty-state">
+                Nenhuma recorrente permanente ativa em {formatMesLabel(mes)}.
+              </div>
+            ) : (
+              <>
+                <div className="table-list-head">
+                  <span>Descrição e vencimento</span>
+                  <span>Valor mensal e ações</span>
+                </div>
+                <div className="list">{permanentes.map(renderRecRow)}</div>
+              </>
+            )}
+          </section>
+
+          <section className="card">
+            <div className="card-header">
+              <h2 className="card-title">Parcelamentos e compromissos temporários</h2>
+            </div>
+            {temporarias.length === 0 ? (
+              <div className="empty-state">
+                Nenhum parcelamento ativo em {formatMesLabel(mes)}.
+              </div>
+            ) : (
+              <>
+                <div className="table-list-head">
+                  <span>Descrição, progresso e vencimento</span>
+                  <span>Parcela, saldo restante e ações</span>
+                </div>
+                <div className="list">{temporarias.map(renderRecRow)}</div>
+              </>
+            )}
+          </section>
+
+          <section className="card">
+            <div className="card-header">
+              <h2 className="card-title">Projeção dos próximos 3 meses</h2>
+              <span className="muted">Clique no mês para abrir</span>
+            </div>
+            <div className="grid-2">
+              {projecaoMeses.map((pm) => (
+                <div key={pm.mes} style={{ border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)', padding: 14 }}>
+                  <div className="row-sub" style={{ justifyContent: 'space-between', marginBottom: 8, fontSize: 15 }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      style={{ padding: '0 6px', minHeight: 32, marginLeft: -6 }}
+                      data-tooltip={`Abrir ${formatMesLabel(pm.mes)}`}
+                      onClick={() => changeMes(pm.offset)}
+                    >
+                      <strong style={{ color: 'var(--text)' }}>{formatMesLabel(pm.mes)}</strong>
+                      <Icon name="right" size={14} />
+                    </button>
+                    <strong className="num val-out">{formatBRL(pm.total)}</strong>
+                  </div>
+                  {pm.itens.length === 0 ? (
+                    <div className="muted">Sem compromissos projetados.</div>
+                  ) : (
+                    pm.itens.map((it, idx) => (
+                      <div
+                        key={`${it.recorrencia_id}-${idx}`}
+                        className="row-sub"
+                        style={{ justifyContent: 'space-between', padding: '6px 0', borderTop: '1px solid var(--line)' }}
+                      >
+                        <span>
+                          {it.descricao} {it.labelParcela ? `(${it.labelParcela})` : ''} {it.valor_variavel ? '· est.' : ''}
+                        </span>
+                        <span className={`num ${it.tipo === 'entrada' ? 'val-in' : ''}`}>
+                          {it.tipo === 'entrada' ? '+' : '−'} {formatBRL(it.valor)}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
     </>
   );
 }
