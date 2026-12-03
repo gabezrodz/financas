@@ -158,6 +158,7 @@ describe('Recorrentes — seletor de mês, parcelamentos futuros e edição no l
 
     await waitFor(() => {
       expect(screen.getByText(/Nenhum parcelamento ativo em/i)).toBeTruthy();
+      expect(screen.getByText(/Total de custo recorrente do mês atual/i)).toBeTruthy();
     });
 
     // Não exibe "Agendadas para próximos meses" nem marca como "Concluído"

@@ -92,6 +92,8 @@ export function RecorrentesView() {
     [temporarias]
   );
 
+  const totalRecorrenteMes = roundMoney(totalPermanentes + totalTemporarias);
+
   if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
   if (!snap) return <SkeletonView />;
 
@@ -332,7 +334,7 @@ export function RecorrentesView() {
         </section>
       ) : (
         <>
-          <div className="grid-2">
+          <div className="grid-3">
             <div className="card">
               <div className="kpi-label">
                 Custos fixos permanentes / mês
@@ -363,6 +365,22 @@ export function RecorrentesView() {
               <div className="kpi-val val-out">{formatBRL(totalTemporarias)}</div>
               <div className="muted">
                 {temporarias.length} compromisso(s) ativo(s) em {formatMesLabel(mes, true)}
+              </div>
+            </div>
+            <div className="card">
+              <div className="kpi-label">
+                Total de custo recorrente do mês atual
+                <span
+                  className="info-hint"
+                  tabIndex={0}
+                  data-tooltip="Soma dos custos fixos permanentes com os parcelamentos e compromissos temporários ativos neste mês."
+                >
+                  ?
+                </span>
+              </div>
+              <div className="kpi-val val-out">{formatBRL(totalRecorrenteMes)}</div>
+              <div className="muted">
+                {permanentes.length + temporarias.length} compromisso(s) no total em {formatMesLabel(mes, true)}
               </div>
             </div>
           </div>
