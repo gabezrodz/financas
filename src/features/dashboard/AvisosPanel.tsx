@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { formatBRL, formatBRLInput, formatDataBR, formatMesLabel } from '../../shared/format.ts';
+import { formatMoneyBlur, sanitizeMoneyInput } from '../../shared/validation.ts';
 import type { AvisoItem, AvisosDoDiaResult } from './avisos-domain.ts';
 
 function ClockSvg() {
@@ -261,7 +262,8 @@ export function AvisosPanel({
                     id={`av-val-${item.ref_id}`}
                     inputMode="decimal"
                     value={inline.value}
-                    onChange={(e) => setInline({ ...inline, value: e.target.value })}
+                    onChange={(e) => setInline({ ...inline, value: sanitizeMoneyInput(e.target.value) })}
+                    onBlur={() => setInline((prev) => (prev ? { ...prev, value: formatMoneyBlur(prev.value) } : prev))}
                     style={{ maxWidth: 160 }}
                     required
                   />

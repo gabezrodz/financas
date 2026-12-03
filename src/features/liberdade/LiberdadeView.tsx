@@ -9,6 +9,7 @@ import {
   formatMesLabel,
   todayISO,
 } from '../../shared/format.ts';
+import { formatMoneyBlur, sanitizeMoneyInput } from '../../shared/validation.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
 import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
@@ -229,7 +230,8 @@ export function LiberdadeView() {
               type="text"
               inputMode="decimal"
               value={metaLibVal}
-              onChange={(e) => setMetaLibVal(e.target.value)}
+              onChange={(e) => setMetaLibVal(sanitizeMoneyInput(e.target.value))}
+              onBlur={() => setMetaLibVal((v) => formatMoneyBlur(v, { allowZero: true }))}
               placeholder="Ex.: 1.500.000,00"
               style={{ flex: 1, minWidth: 160 }}
               required
@@ -451,7 +453,8 @@ export function LiberdadeView() {
                         type="text"
                         inputMode="decimal"
                         value={catValInput}
-                        onChange={(e) => setCatValInput(e.target.value)}
+                        onChange={(e) => setCatValInput(sanitizeMoneyInput(e.target.value))}
+                        onBlur={() => setCatValInput((v) => formatMoneyBlur(v, { allowZero: true }))}
                         placeholder="Valor hoje (R$)"
                         style={{ flex: 1, minWidth: 140 }}
                         required
@@ -532,7 +535,8 @@ export function LiberdadeView() {
                     inputMode="decimal"
                     placeholder="Ex.: 50000"
                     value={novaMetaAlvo}
-                    onChange={(e) => setNovaMetaAlvo(e.target.value)}
+                    onChange={(e) => setNovaMetaAlvo(sanitizeMoneyInput(e.target.value))}
+                    onBlur={() => setNovaMetaAlvo((v) => formatMoneyBlur(v))}
                     required
                   />
                 </div>

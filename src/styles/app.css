@@ -2001,6 +2001,30 @@ textarea {
   outline-offset: 1px;
 }
 
+.big-input.is-invalid,
+input[aria-invalid="true"],
+select[aria-invalid="true"],
+textarea[aria-invalid="true"] {
+  border-color: var(--warn);
+}
+
+.big-input.is-invalid:focus-within,
+input[aria-invalid="true"]:focus-visible,
+select[aria-invalid="true"]:focus-visible {
+  outline: 2px solid var(--warn);
+  outline-offset: 1px;
+}
+
+.field-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-12);
+  font-weight: 500;
+  color: var(--warn);
+  line-height: 1.35;
+}
+
 .big-input input:focus-visible {
   outline: none;
 }

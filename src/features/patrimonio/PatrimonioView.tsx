@@ -8,6 +8,7 @@ import {
   type PatrimonioResumo,
 } from './patrimonio-domain.ts';
 import { calcularProximoMarco } from './conquistas-domain.ts';
+import { formatMoneyBlur, sanitizeMoneyInput } from '../../shared/validation.ts';
 import {
   formatBRL,
   formatBRLInput,
@@ -385,7 +386,8 @@ export function PatrimonioView() {
                           type="text"
                           inputMode="decimal"
                           value={saldoValor}
-                          onChange={(e) => setSaldoValor(e.target.value)}
+                          onChange={(e) => setSaldoValor(sanitizeMoneyInput(e.target.value))}
+                          onBlur={() => setSaldoValor((v) => formatMoneyBlur(v, { allowZero: true }))}
                           placeholder="Saldo atual"
                           required
                           style={{ flex: '1 1 130px', minWidth: 0 }}
@@ -452,7 +454,8 @@ export function PatrimonioView() {
                 inputMode="decimal"
                 placeholder="Saldo inicial (R$)"
                 value={novaSaldo}
-                onChange={(e) => setNovaSaldo(e.target.value)}
+                onChange={(e) => setNovaSaldo(sanitizeMoneyInput(e.target.value))}
+                onBlur={() => setNovaSaldo((v) => formatMoneyBlur(v, { allowZero: true }))}
                 required
               />
               <button

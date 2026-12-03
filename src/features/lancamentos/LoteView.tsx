@@ -16,6 +16,7 @@ import {
 import { clearLoteDraft, loadLoteDraft, saveLoteDraft } from './lote-storage.ts';
 import { detectarAlertasTetoAposMudanca } from '../orcamento/orcamento-domain.ts';
 import { formatBRL, todayISO } from '../../shared/format.ts';
+import { sanitizeMoneyInput } from '../../shared/validation.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
 import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
@@ -612,7 +613,7 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
                     inputMode="decimal"
                     className="num"
                     value={ui.modelo.valor}
-                    onChange={(e) => updateModeloField('valor', e.target.value)}
+                    onChange={(e) => updateModeloField('valor', sanitizeMoneyInput(e.target.value))}
                     placeholder="Opcional"
                   />
                 </div>
@@ -660,7 +661,7 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
                     aria-label={`Valor da linha ${idx + 1}`}
                     className={`num ${campoCls(l, 'valor')} ${err && !String(l.valor || '').trim() ? 'need' : ''}`}
                     value={l.valor}
-                    onChange={(e) => updateLinhaField(idx, 'valor', e.target.value)}
+                    onChange={(e) => updateLinhaField(idx, 'valor', sanitizeMoneyInput(e.target.value))}
                     placeholder="0,00"
                   />
                   <input

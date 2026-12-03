@@ -9,6 +9,7 @@ import {
 import { loadLoteDraft } from './lote-storage.ts';
 import { detectarAlertasTetoAposMudanca } from '../orcamento/orcamento-domain.ts';
 import { formatBRL, formatBRLInput, formatDataBR } from '../../shared/format.ts';
+import { formatMoneyBlur, sanitizeMoneyInput } from '../../shared/validation.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
 import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
@@ -427,7 +428,8 @@ export function LancamentosView() {
                           type="text"
                           inputMode="decimal"
                           value={confirmVal}
-                          onChange={(e) => setConfirmVal(e.target.value)}
+                          onChange={(e) => setConfirmVal(sanitizeMoneyInput(e.target.value))}
+                          onBlur={() => setConfirmVal((v) => formatMoneyBlur(v))}
                           required
                           style={{ flex: 1, minWidth: 120 }}
                         />

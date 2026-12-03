@@ -15,6 +15,14 @@ import {
   simularImpactoTetos,
 } from '../orcamento/orcamento-domain.ts';
 import { formatBRL, formatBRLInput, formatBRLShort, todayISO } from '../../shared/format.ts';
+import {
+  formatMoneyBlur,
+  sanitizeIntInput,
+  sanitizeMoneyInput,
+  validateDateField,
+  validateIntRangeField,
+  validateMoneyField,
+} from '../../shared/validation.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { SaveSuccessPopup } from '../../shared/components/SaveSuccessPopup.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
@@ -59,6 +67,8 @@ export function NovoLancamentoView() {
   const { data, mes, params, navigate, showToast, setAuthBanner, handleReconnect } = useApp();
   const { snap, error, retry } = useSnapshot();
   const valorInputRef = useRef<HTMLInputElement | null>(null);
+  const dataInputRef = useRef<HTMLInputElement | null>(null);
+  const parcelasInputRef = useRef<HTMLInputElement | null>(null);
 
   const editId = params.get('edit');
   const paramTipo = params.get('tipo');
@@ -72,6 +82,8 @@ export function NovoLancamentoView() {
   const [initKey, setInitKey] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [popup, setPopup] = useState<PopupData | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+  const [touched, setTouched] = useState<{ valor?: boolean; data?: boolean; parcelas?: boolean }>({});
   const repetirPresence = usePresence(Boolean(form?.repetir), 220);
 
   const editItem = useMemo(
@@ -141,6 +153,8 @@ export function NovoLancamentoView() {
       });
     }
     setInitKey(key);
+    setSubmitted(false);
+    setTouched({});
   }, [cartoesDisponiveis, editId, editItem, form, initKey, paramGrupo, paramMes, paramModalidade, paramRepetir, paramStatus, paramTipo, snap]);
 
   const resumoMes = useMemo(() => {
@@ -227,9 +241,36 @@ export function NovoLancamentoView() {
     }
   }
 
+  const valorError = validateMoneyField(form.valor, {
+    label: form.repetir && form.modalidade === 'temporaria' ? 'valor da parcela' : 'valor',
+  });
+  const dataError = validateDateField(form.data);
+  const cartaoError =
+    isSaida && form.forma_pagamento === 'cartao' && !form.cartao_id
+      ? 'Selecione um cartão para este lançamento.'
+      : null;
+  const parcelasError =
+    !editItem && form.repetir && form.modalidade === 'temporaria'
+      ? validateIntRangeField(form.total_parcelas, { min: 2, max: 120, label: 'Total de parcelas' })
+      : null;
+
+  const showValorError = Boolean((submitted || touched.valor) && valorError);
+  const showDataError = Boolean((submitted || touched.data) && dataError);
+  const showCartaoError = Boolean(submitted && cartaoError);
+  const showParcelasError = Boolean((submitted || touched.parcelas) && parcelasError);
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (saving || !form) return;
+    setSubmitted(true);
+
+    if (valorError || dataError || cartaoError || parcelasError) {
+      if (valorError) valorInputRef.current?.focus();
+      else if (dataError) dataInputRef.current?.focus();
+      else if (parcelasError) parcelasInputRef.current?.focus();
+      return;
+    }
+
     setSaving(true);
     const antesLancamentos = snap!.Lancamentos;
     try {
@@ -283,6 +324,8 @@ export function NovoLancamentoView() {
         }
 
         setForm((prev) => (prev ? { ...prev, id: '', valor: '', descricao: '', createdRecId: '' } : prev));
+        setSubmitted(false);
+        setTouched({});
         setPopup({
           titulo: 'Recorrente salva!',
           descricao: rec.descricao,
@@ -330,6 +373,8 @@ export function NovoLancamentoView() {
       }
 
       setForm((prev) => (prev ? { ...prev, id: '', valor: '', descricao: '', createdRecId: '' } : prev));
+      setSubmitted(false);
+      setTouched({});
       setPopup({
         titulo: 'Lançamento salvo!',
         descricao: savedDesc,
@@ -354,7 +399,7 @@ export function NovoLancamentoView() {
   return (
     <>
       <div className="grid-form">
-        <form id="form-lancamento" className="panel" style={{ gap: 14 }} onSubmit={handleSubmit}>
+        <form id="form-lancamento" className="panel" style={{ gap: 14 }} onSubmit={handleSubmit} noValidate>
           <div className="hrow">
             <h2>{editItem ? 'Editar lançamento' : 'Novo lançamento'}</h2>
             {editItem ? (
@@ -388,6 +433,8 @@ export function NovoLancamentoView() {
                     valor_variavel: false,
                     createdRecId: '',
                   });
+                  setSubmitted(false);
+                  setTouched({});
                   showToast('Formulário limpo.');
                 }}
               >
@@ -447,7 +494,10 @@ export function NovoLancamentoView() {
               <label className="field-label" htmlFor="nl-valor">
                 {form.repetir && form.modalidade === 'temporaria' ? 'Valor da parcela (R$)' : 'Valor (R$)'}
               </label>
-              <div className="big-input" style={{ color: isSaida ? 'var(--ink)' : 'var(--pos)' }}>
+              <div
+                className={`big-input${showValorError ? ' is-invalid' : ''}`}
+                style={{ color: isSaida ? 'var(--ink)' : 'var(--pos)' }}
+              >
                 <span>R$</span>
                 <input
                   ref={valorInputRef}
@@ -455,25 +505,48 @@ export function NovoLancamentoView() {
                   className="num"
                   type="text"
                   inputMode="decimal"
+                  autoComplete="off"
                   placeholder="0,00"
                   value={form.valor}
-                  onChange={(e) => setForm({ ...form, valor: e.target.value })}
+                  aria-invalid={showValorError || undefined}
+                  aria-describedby={showValorError ? 'nl-valor-err' : undefined}
+                  onChange={(e) => setForm({ ...form, valor: sanitizeMoneyInput(e.target.value) })}
+                  onBlur={() => {
+                    setTouched((prev) => ({ ...prev, valor: true }));
+                    setForm((prev) => (prev ? { ...prev, valor: formatMoneyBlur(prev.valor) } : prev));
+                  }}
                   required
                 />
               </div>
+              {showValorError ? (
+                <span id="nl-valor-err" className="field-error" role="alert">
+                  <Icon name="alert" size={13} />
+                  {valorError}
+                </span>
+              ) : null}
             </div>
             <div className="field">
               <label className="field-label" htmlFor="nl-data">
                 Data {isSaida && form.forma_pagamento === 'cartao' ? '(data da compra)' : ''}
               </label>
               <input
+                ref={dataInputRef}
                 id="nl-data"
                 type="date"
                 value={form.data}
+                aria-invalid={showDataError || undefined}
+                aria-describedby={showDataError ? 'nl-data-err' : undefined}
                 onChange={(e) => setForm({ ...form, data: e.target.value })}
+                onBlur={() => setTouched((prev) => ({ ...prev, data: true }))}
                 required
                 style={{ height: 56 }}
               />
+              {showDataError ? (
+                <span id="nl-data-err" className="field-error" role="alert">
+                  <Icon name="alert" size={13} />
+                  {dataError}
+                </span>
+              ) : null}
             </div>
           </div>
 
@@ -482,6 +555,7 @@ export function NovoLancamentoView() {
             <input
               id="nl-desc"
               type="text"
+              maxLength={120}
               placeholder="Ex.: Mercado, iFood, Salário"
               value={form.descricao}
               onChange={(e) => setForm({ ...form, descricao: e.target.value })}
@@ -537,6 +611,12 @@ export function NovoLancamentoView() {
                       ))}
                     </div>
                   )}
+                  {showCartaoError ? (
+                    <span className="field-error" role="alert">
+                      <Icon name="alert" size={13} />
+                      {cartaoError}
+                    </span>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -673,19 +753,31 @@ export function NovoLancamentoView() {
                         <div className="field">
                           <label className="field-label" htmlFor="nl-parcelas">Total de parcelas</label>
                           <input
+                            ref={parcelasInputRef}
                             id="nl-parcelas"
-                            type="number"
+                            type="text"
                             inputMode="numeric"
-                            min={2}
-                            max={120}
+                            autoComplete="off"
                             value={form.total_parcelas}
-                            onChange={(e) => setForm({ ...form, total_parcelas: e.target.value })}
+                            aria-invalid={showParcelasError || undefined}
+                            aria-describedby={showParcelasError ? 'nl-parcelas-err' : undefined}
+                            onChange={(e) =>
+                              setForm({ ...form, total_parcelas: sanitizeIntInput(e.target.value, 3) })
+                            }
+                            onBlur={() => setTouched((prev) => ({ ...prev, parcelas: true }))}
                           />
-                          <span id="nl-parc-summary" className="muted">
-                            {nParc > 0 && valorNum > 0
-                              ? `${nParc} parcelas de ${formatBRL(valorNum)} · total ${formatBRL(valorNum * nParc)}`
-                              : 'Informe valor da parcela e quantidade.'}
-                          </span>
+                          {showParcelasError ? (
+                            <span id="nl-parcelas-err" className="field-error" role="alert">
+                              <Icon name="alert" size={13} />
+                              {parcelasError}
+                            </span>
+                          ) : (
+                            <span id="nl-parc-summary" className="muted">
+                              {nParc > 0 && valorNum > 0
+                                ? `${nParc} parcelas de ${formatBRL(valorNum)} · total ${formatBRL(valorNum * nParc)}`
+                                : 'Informe valor da parcela e quantidade.'}
+                            </span>
+                          )}
                         </div>
                       ) : (
                         <label

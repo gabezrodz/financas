@@ -3,6 +3,7 @@ import { GRUPOS, type Recorrente } from '../../core/schema.ts';
 import { roundMoney } from '../lancamentos/lancamentos-domain.ts';
 import { calcularParcelaNoMes, projetarRecorrentesNoMes } from './recorrentes-domain.ts';
 import { currentMesISO, formatBRL, formatMesLabel, shiftMes } from '../../shared/format.ts';
+import { formatMoneyBlur, sanitizeIntInput, sanitizeMoneyInput } from '../../shared/validation.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { ConfirmDeleteBox } from '../../shared/components/ConfirmDeleteBox.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
@@ -256,17 +257,16 @@ export function RecorrentesView() {
               type="text"
               inputMode="decimal"
               value={editValor}
-              onChange={(e) => setEditValor(e.target.value)}
+              onChange={(e) => setEditValor(sanitizeMoneyInput(e.target.value))}
+              onBlur={() => setEditValor((v) => formatMoneyBlur(v))}
               placeholder="Valor"
               required
             />
             <input
-              type="number"
+              type="text"
               inputMode="numeric"
-              min={1}
-              max={31}
               value={editDia}
-              onChange={(e) => setEditDia(e.target.value)}
+              onChange={(e) => setEditDia(sanitizeIntInput(e.target.value, 2))}
               placeholder="Dia"
             />
             <div style={{ display: 'flex', gap: 8 }}>

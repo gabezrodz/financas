@@ -3,6 +3,7 @@ import { GRUPOS } from '../../core/schema.ts';
 import { avaliarOrcamentoMes, selecionarTetosParaCopiar } from './orcamento-domain.ts';
 import { filterLancamentos } from '../lancamentos/lancamentos-domain.ts';
 import { formatBRL, formatDataBR, formatMesLabel, shiftMes } from '../../shared/format.ts';
+import { formatMoneyBlur, sanitizeMoneyInput } from '../../shared/validation.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
 import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
@@ -298,7 +299,8 @@ export function OrcamentoView() {
                 inputMode="decimal"
                 placeholder="Ex.: 300,00"
                 value={valorTeto}
-                onChange={(e) => setValorTeto(e.target.value)}
+                onChange={(e) => setValorTeto(sanitizeMoneyInput(e.target.value))}
+                onBlur={() => setValorTeto((v) => formatMoneyBlur(v))}
                 required
               />
             </div>
