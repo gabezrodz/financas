@@ -296,7 +296,7 @@ describe('Recorrentes — seletor de mês, parcelamentos futuros e edição no l
     expect(selectParcela.options).toHaveLength(9); // 2 até 10
 
     fireEvent.change(selectParcela, { target: { value: '5' } });
-    expect(screen.getByText(/parcela 5\/10 agora \+ 5 restante\(s\) à frente/i)).toBeTruthy();
+    expect(screen.getByText(/Lança 5\/10 em .* \+ 5 restante\(s\)/i)).toBeTruthy();
 
     // Todos os checkboxes renderizados usam role="switch"
     const checkboxes = container.querySelectorAll('input[type="checkbox"]');
@@ -316,6 +316,66 @@ describe('Recorrentes — seletor de mês, parcelamentos futuros e edição no l
       const lanc = snap.Lancamentos.find((l) => l.recorrencia_id === rec.id)!;
       expect(lanc.parcela).toBe('5/10');
       expect(screen.getByText(/Parcela 5\/10/i)).toBeTruthy();
+    });
+  });
+
+  test('data em mês passado (ex.: Julho) ajusta automaticamente para o mês atual ao marcar parcela em andamento (5/5)', async () => {
+    const data = makeTestData(true);
+    const mesHoje = currentMesISO();
+    const cincoMesesAtras = shiftMes(mesHoje, -5);
+    const dataPassada = `${cincoMesesAtras}-05`;
+
+    render(
+      <AppProvider initialData={data} initialMode="test">
+        <NovoLancamentoView />
+      </AppProvider>
+    );
+
+    const valorInput = await waitFor(() => screen.getByLabelText(/Valor/i));
+    const dataInput = screen.getByLabelText(/Data/i) as HTMLInputElement;
+
+    fireEvent.change(valorInput, { target: { value: '200' } });
+    fireEvent.change(dataInput, { target: { value: dataPassada } });
+    fireEvent.change(screen.getByLabelText(/Descrição/i), { target: { value: 'Compra antiga' } });
+
+    // Liga recorrência temporária de 5 parcelas
+    fireEvent.click(screen.getByRole('switch', { name: /Repetir todo mês/i }));
+    const parcelasInput = await waitFor(() => screen.getByLabelText(/Total de parcelas/i));
+    fireEvent.change(parcelasInput, { target: { value: '5' } });
+
+    // Desliga "É a primeira parcela?" -> data deve ajustar automaticamente de 5 meses atrás para o mês atual mantendo dia 05
+    const primeiraSwitch = await waitFor(() =>
+      screen.getByRole('switch', { name: /É a primeira parcela\?/i })
+    );
+    fireEvent.click(primeiraSwitch);
+    expect(dataInput.value).toBe(`${mesHoje}-05`);
+
+    const selectParcela = (await waitFor(() =>
+      screen.getByLabelText(/Em qual parcela você está\?/i)
+    )) as HTMLSelectElement;
+    fireEvent.change(selectParcela, { target: { value: '5' } });
+    expect(screen.getByLabelText(/Data desta parcela \(5\/5\)/i)).toBeTruthy();
+
+    // Se o usuário digitar mês passado manualmente depois, aparece aviso + botão "Usar <mês atual>"
+    fireEvent.change(dataInput, { target: { value: dataPassada } });
+    const usarAtualBtn = await waitFor(() =>
+      screen.getByRole('button', { name: new RegExp(`Usar ${formatMesLabel(mesHoje, true)}`, 'i') })
+    );
+    fireEvent.click(usarAtualBtn);
+    expect(dataInput.value).toBe(`${mesHoje}-05`);
+
+    // Salvar lança a parcela 5/5 no mês atual e nada no mês passado
+    fireEvent.click(screen.getByRole('button', { name: /Salvar recorrente/i }));
+    await waitFor(async () => {
+      const snap = await data.getAllSnapshot();
+      const rec = snap.Recorrentes.find((r) => r.descricao === 'Compra antiga')!;
+      expect(rec).toBeTruthy();
+      expect(rec.data_inicio).toBe(`${mesHoje}-05`);
+      expect(rec.parcela_inicial).toBe(5);
+      const lancsDaRec = snap.Lancamentos.filter((l) => l.recorrencia_id === rec.id);
+      expect(lancsDaRec).toHaveLength(1);
+      expect(lancsDaRec[0].data).toBe(`${mesHoje}-05`);
+      expect(lancsDaRec[0].parcela).toBe('5/5');
     });
   });
 });

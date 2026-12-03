@@ -14,7 +14,16 @@ import {
   detectarAlertasTetoAposMudanca,
   simularImpactoTetos,
 } from '../orcamento/orcamento-domain.ts';
-import { formatBRL, formatBRLInput, formatBRLShort, todayISO } from '../../shared/format.ts';
+import { ajustarDataParaMes, descreverPeriodoParcelas } from '../recorrentes/recorrentes-domain.ts';
+import {
+  currentMesISO,
+  formatBRL,
+  formatBRLInput,
+  formatBRLShort,
+  formatDataCompletaBR,
+  formatMesLabel,
+  todayISO,
+} from '../../shared/format.ts';
 import {
   formatMoneyBlur,
   sanitizeIntInput,
@@ -87,6 +96,7 @@ export function NovoLancamentoView() {
   const [popup, setPopup] = useState<PopupData | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [touched, setTouched] = useState<{ valor?: boolean; data?: boolean; parcelas?: boolean }>({});
+  const [autoAdjustedDateNote, setAutoAdjustedDateNote] = useState<string | null>(null);
   const repetirPresence = usePresence(Boolean(form?.repetir), 220);
   const parcelaAtualPresence = usePresence(
     Boolean(form?.repetir && form?.modalidade === 'temporaria' && !form?.primeira_parcela),
@@ -195,6 +205,7 @@ export function NovoLancamentoView() {
     setInitKey(key);
     setSubmitted(false);
     setTouched({});
+    setAutoAdjustedDateNote(null);
   }, [cartoesDisponiveis, editId, editItem, editRec, editRecId, form, initKey, paramGrupo, paramMes, paramModalidade, paramRepetir, paramStatus, paramTipo, snap]);
 
   const resumoMes = useMemo(() => {
@@ -256,6 +267,7 @@ export function NovoLancamentoView() {
   const cardSel = cartoesDisponiveis.find((c) => c.id === form.cartao_id);
   const formaTxt = form.forma_pagamento === 'cartao' ? cardSel?.nome || 'Cartão' : 'Pix e dinheiro';
   const nParc = parseInt(form.total_parcelas, 10) || 0;
+  const isTempRec = Boolean((form.repetir || editRec) && form.modalidade === 'temporaria');
   const effectiveParcelaInicial =
     form.primeira_parcela || nParc < 2
       ? 1
@@ -264,6 +276,19 @@ export function NovoLancamentoView() {
   const parcelasRestantesIncluindoAtual = Math.max(0, nParc - effectiveParcelaInicial + 1);
   const opcoesParcelaAtual =
     nParc >= 2 ? Array.from({ length: Math.min(nParc, 120) - 1 }, (_, i) => i + 2) : [];
+  const periodoParcelas = isTempRec && nParc >= 2
+    ? descreverPeriodoParcelas({
+        dataISO: form.data,
+        parcelaInicial: effectiveParcelaInicial,
+        totalParcelas: nParc,
+      })
+    : null;
+  const mesHoje = currentMesISO();
+  const isPastMonthOngoing =
+    isTempRec &&
+    !form.primeira_parcela &&
+    /^\d{4}-\d{2}-\d{2}$/.test(form.data) &&
+    form.data.slice(0, 7) < mesHoje;
   const mesLancamento = String(form.data || '').slice(0, 7) || mes;
   const impactosTeto = isSaida
     ? simularImpactoTetos({
@@ -346,6 +371,10 @@ export function NovoLancamentoView() {
           { mesCorte: mes }
         );
         await data.gerarPrevistos(mes);
+        const mesInicioNovo = form.data.slice(0, 7);
+        if (mesInicioNovo && mesInicioNovo !== mes) {
+          await data.gerarPrevistos(mesInicioNovo);
+        }
         showToast('Recorrente atualizada (histórico realizado preservado).', 'success');
         navigate('recorrentes');
         return;
@@ -521,6 +550,7 @@ export function NovoLancamentoView() {
                   });
                   setSubmitted(false);
                   setTouched({});
+                  setAutoAdjustedDateNote(null);
                   showToast('Formulário limpo.');
                 }}
               >
@@ -615,9 +645,13 @@ export function NovoLancamentoView() {
             </div>
             <div className="field">
               <label className="field-label" htmlFor="nl-data">
-                {editRec
-                  ? 'Data de início (mês e dia)'
-                  : `Data ${isSaida && form.forma_pagamento === 'cartao' ? '(data da compra)' : ''}`}
+                {isTempRec && !form.primeira_parcela && nParc >= 2
+                  ? `Data desta parcela (${effectiveParcelaInicial}/${nParc})`
+                  : isTempRec
+                    ? 'Data da 1ª parcela'
+                    : editRec || form.repetir
+                      ? 'Data do 1º lançamento'
+                      : `Data ${isSaida && form.forma_pagamento === 'cartao' ? '(data da compra)' : ''}`}
               </label>
               <input
                 ref={dataInputRef}
@@ -626,7 +660,10 @@ export function NovoLancamentoView() {
                 value={form.data}
                 aria-invalid={showDataError || undefined}
                 aria-describedby={showDataError ? 'nl-data-err' : undefined}
-                onChange={(e) => setForm({ ...form, data: e.target.value })}
+                onChange={(e) => {
+                  setAutoAdjustedDateNote(null);
+                  setForm({ ...form, data: e.target.value });
+                }}
                 onBlur={() => setTouched((prev) => ({ ...prev, data: true }))}
                 required
                 style={{ height: 56 }}
@@ -635,6 +672,32 @@ export function NovoLancamentoView() {
                 <span id="nl-data-err" className="field-error" role="alert">
                   <Icon name="alert" size={13} />
                   {dataError}
+                </span>
+              ) : isPastMonthOngoing ? (
+                <div className="muted small" style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 2 }}>
+                  <span className="val-warn">
+                    A parcela {effectiveParcelaInicial}/{nParc} será lançada em {formatMesLabel(form.data.slice(0, 7), true)}, e não em {formatMesLabel(mesHoje, true)}.
+                  </span>
+                  <div>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      id="btn-usar-mes-atual"
+                      onClick={() => {
+                        const ajustada = ajustarDataParaMes(form.data, mesHoje);
+                        setForm({ ...form, data: ajustada });
+                        setAutoAdjustedDateNote(
+                          `Data ajustada para ${formatDataCompletaBR(ajustada)} (${formatMesLabel(mesHoje, true)}).`
+                        );
+                      }}
+                    >
+                      Usar {formatMesLabel(mesHoje, true)}
+                    </button>
+                  </div>
+                </div>
+              ) : autoAdjustedDateNote ? (
+                <span id="nl-data-note" className="muted small">
+                  {autoAdjustedDateNote}
                 </span>
               ) : null}
             </div>
@@ -910,15 +973,33 @@ export function NovoLancamentoView() {
                                 role="switch"
                                 className="switch-input"
                                 checked={form.primeira_parcela}
-                                onChange={(e) =>
+                                onChange={(e) => {
+                                  const isFirst = e.target.checked;
+                                  const nextParcela = isFirst
+                                    ? '2'
+                                    : String(
+                                        Math.min(
+                                          Math.max(2, parseInt(form.parcela_inicial, 10) || 2),
+                                          Math.max(2, nParc)
+                                        )
+                                      );
+                                  let nextData = form.data;
+                                  if (!isFirst && /^\d{4}-\d{2}-\d{2}$/.test(form.data) && form.data.slice(0, 7) < mesHoje) {
+                                    const mesAntigo = form.data.slice(0, 7);
+                                    nextData = ajustarDataParaMes(form.data, mesHoje);
+                                    setAutoAdjustedDateNote(
+                                      `Data ajustada para ${formatDataCompletaBR(nextData)} — lançada neste mês, sem retroativos em ${formatMesLabel(mesAntigo, true)}.`
+                                    );
+                                  } else {
+                                    setAutoAdjustedDateNote(null);
+                                  }
                                   setForm({
                                     ...form,
-                                    primeira_parcela: e.target.checked,
-                                    parcela_inicial: e.target.checked
-                                      ? '2'
-                                      : String(Math.min(Math.max(2, parseInt(form.parcela_inicial, 10) || 2), Math.max(2, nParc))),
-                                  })
-                                }
+                                    data: nextData,
+                                    primeira_parcela: isFirst,
+                                    parcela_inicial: nextParcela,
+                                  });
+                                }}
                               />
                               <span className="switch-track" aria-hidden="true">
                                 <span className="switch-thumb" />
@@ -956,12 +1037,12 @@ export function NovoLancamentoView() {
 
                           {!showParcelasError ? (
                             <span id="nl-parc-summary" className="muted">
-                              {nParc >= 2 && valorNum > 0
+                              {nParc >= 2 && valorNum > 0 && periodoParcelas
                                 ? form.primeira_parcela
-                                  ? `${nParc} parcelas de ${formatBRL(valorNum)} · total ${formatBRL(valorNum * nParc)}`
+                                  ? `${nParc} parcelas de ${formatBRL(valorNum)} (${formatMesLabel(periodoParcelas.mesAtual, true)} a ${formatMesLabel(periodoParcelas.mesFinal, true)}) · total ${formatBRL(valorNum * nParc)}`
                                   : parcelasRestantesFrente > 0
-                                    ? `Lança a parcela ${effectiveParcelaInicial}/${nParc} agora + ${parcelasRestantesFrente} restante(s) à frente (sem retroativos) · restante ${formatBRL(valorNum * parcelasRestantesIncluindoAtual)}`
-                                    : `Lança a última parcela (${effectiveParcelaInicial}/${nParc}) agora · nenhuma parcela futura restante`
+                                    ? `Lança ${effectiveParcelaInicial}/${nParc} em ${formatDataCompletaBR(form.data)} + ${parcelasRestantesFrente} restante(s) (${formatMesLabel(periodoParcelas.mesProxima!, true)} a ${formatMesLabel(periodoParcelas.mesFinal, true)}) · sem retroativos · restante ${formatBRL(valorNum * parcelasRestantesIncluindoAtual)}`
+                                    : `Lança a última parcela (${effectiveParcelaInicial}/${nParc}) em ${formatDataCompletaBR(form.data)} · nenhuma parcela futura restante`
                                 : 'Informe valor da parcela e quantidade.'}
                             </span>
                           ) : null}

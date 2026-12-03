@@ -33,6 +33,52 @@ export function dataNoMes(mes: string, diaVencimento: number | string): string {
   return `${String(ano).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
 }
 
+export function addMeses(mes: string, delta: number): string {
+  const { ano, m } = parseMes(mes);
+  const total = ano * 12 + (m - 1) + delta;
+  const novoAno = Math.floor(total / 12);
+  const novoMes = ((total % 12) + 12) % 12 + 1;
+  return `${String(novoAno).padStart(4, '0')}-${String(novoMes).padStart(2, '0')}`;
+}
+
+/** Mantém o dia de `dataISO` (com clamp válido no mês) ao mover para `mesAlvo` (AAAA-MM). */
+export function ajustarDataParaMes(dataISO: string, mesAlvo: string): string {
+  parseMes(mesAlvo);
+  const dia = /^\d{4}-\d{2}-\d{2}/.test(String(dataISO || ''))
+    ? Number(String(dataISO).slice(8, 10)) || 1
+    : 1;
+  return dataNoMes(mesAlvo, dia);
+}
+
+export interface PeriodoParcelasResumo {
+  mesAtual: string;
+  mesProxima: string | null;
+  mesFinal: string;
+  restantesFrente: number;
+}
+
+export function descreverPeriodoParcelas({
+  dataISO,
+  parcelaInicial,
+  totalParcelas,
+}: {
+  dataISO: string;
+  parcelaInicial: number;
+  totalParcelas: number;
+}): PeriodoParcelasResumo | null {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(String(dataISO || ''))) return null;
+  if (!Number.isInteger(totalParcelas) || totalParcelas < 1) return null;
+  const inicial = Math.min(Math.max(1, Math.trunc(parcelaInicial) || 1), totalParcelas);
+  const mesAtual = dataISO.slice(0, 7);
+  const restantesFrente = Math.max(0, totalParcelas - inicial);
+  return {
+    mesAtual,
+    mesProxima: restantesFrente > 0 ? addMeses(mesAtual, 1) : null,
+    mesFinal: addMeses(mesAtual, restantesFrente),
+    restantesFrente,
+  };
+}
+
 export interface RecorrenteInput {
   id?: string;
   descricao?: string;
