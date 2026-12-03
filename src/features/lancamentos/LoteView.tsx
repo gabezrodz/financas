@@ -407,21 +407,27 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
     <>
       <section className="panel">
         <div className="hrow">
-          <label className="row" style={{ cursor: 'pointer', fontWeight: 600 }}>
-            <input
-              type="checkbox"
-              id="lote-toggle-pre"
-              checked={ui.preencher}
-              onChange={(e) => {
-                const checked = e.target.checked;
-                updateUI((prev) => ({
-                  ...prev,
-                  preencher: checked,
-                  linhas: checked ? aplicarModeloLote(prev.linhas, prev.modelo, prev.campos) : prev.linhas,
-                }));
-              }}
-              style={{ width: 20, height: 20, minHeight: 'auto' }}
-            />
+          <label className="row" htmlFor="lote-toggle-pre" style={{ cursor: 'pointer', fontWeight: 600, gap: 10 }}>
+            <span className="switch">
+              <input
+                type="checkbox"
+                role="switch"
+                id="lote-toggle-pre"
+                className="switch-input"
+                checked={ui.preencher}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  updateUI((prev) => ({
+                    ...prev,
+                    preencher: checked,
+                    linhas: checked ? aplicarModeloLote(prev.linhas, prev.modelo, prev.campos) : prev.linhas,
+                  }));
+                }}
+              />
+              <span className="switch-track" aria-hidden="true">
+                <span className="switch-thumb" />
+              </span>
+            </span>
             <span>Pré-preencher linhas (linha-modelo)</span>
           </label>
           <div className="row wrap">

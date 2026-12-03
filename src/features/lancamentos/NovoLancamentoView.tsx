@@ -20,6 +20,7 @@ import { SaveSuccessPopup } from '../../shared/components/SaveSuccessPopup.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
 import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
 import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
+import { usePresence } from '../../shared/hooks/usePresence.ts';
 import { useApp } from '../../app/AppProvider.tsx';
 
 interface NovoFormState {
@@ -71,6 +72,7 @@ export function NovoLancamentoView() {
   const [initKey, setInitKey] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [popup, setPopup] = useState<PopupData | null>(null);
+  const repetirPresence = usePresence(Boolean(form?.repetir), 220);
 
   const editItem = useMemo(
     () => (snap && editId ? snap.Lancamentos.find((l) => l.id === editId) || null : null),
@@ -609,74 +611,118 @@ export function NovoLancamentoView() {
           ) : null}
 
           {!editItem ? (
-            <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', minHeight: 44 }}>
-                <span style={{ fontWeight: 600, fontSize: 14 }}>Repetir todo mês</span>
-                <input
-                  id="nl-repetir"
-                  type="checkbox"
-                  checked={form.repetir}
-                  onChange={(e) => setForm({ ...form, repetir: e.target.checked })}
-                  style={{ width: 22, height: 22, minHeight: 'auto' }}
-                />
+            <div className="recurrence-box" data-active={form.repetir ? 'true' : 'false'}>
+              <label className="recurrence-head" htmlFor="nl-repetir">
+                <span className="recurrence-head-main">
+                  <span className="recurrence-icon" aria-hidden="true">
+                    <Icon name="repeat" size={16} />
+                  </span>
+                  <span>
+                    <span className="recurrence-title">Repetir todo mês</span>
+                    <span className="recurrence-sub">
+                      {form.repetir
+                        ? form.modalidade === 'temporaria'
+                          ? 'Gera as próximas parcelas automaticamente'
+                          : 'Cria recorrência fixa e lança este mês'
+                        : 'Ative para assinaturas, contas fixas ou parcelas'}
+                    </span>
+                  </span>
+                </span>
+                <span className="switch">
+                  <input
+                    id="nl-repetir"
+                    type="checkbox"
+                    role="switch"
+                    className="switch-input"
+                    checked={form.repetir}
+                    onChange={(e) => setForm({ ...form, repetir: e.target.checked })}
+                  />
+                  <span className="switch-track" aria-hidden="true">
+                    <span className="switch-thumb" />
+                  </span>
+                </span>
               </label>
 
-              {form.repetir ? (
-                <>
-                  <div className="seg">
-                    <button
-                      type="button"
-                      className={`seg-btn${form.modalidade === 'permanente' ? ' active' : ''}`}
-                      onClick={() => setForm({ ...form, modalidade: 'permanente' })}
-                    >
-                      Permanente
-                    </button>
-                    <button
-                      type="button"
-                      className={`seg-btn${form.modalidade === 'temporaria' ? ' active' : ''}`}
-                      onClick={() => setForm({ ...form, modalidade: 'temporaria' })}
-                    >
-                      Temporária (parcelas)
-                    </button>
-                  </div>
-                  {form.modalidade === 'temporaria' ? (
-                    <div className="field">
-                      <label className="field-label" htmlFor="nl-parcelas">Total de parcelas</label>
-                      <input
-                        id="nl-parcelas"
-                        type="number"
-                        inputMode="numeric"
-                        min={2}
-                        max={120}
-                        value={form.total_parcelas}
-                        onChange={(e) => setForm({ ...form, total_parcelas: e.target.value })}
-                      />
-                      <span id="nl-parc-summary" className="muted">
-                        {nParc > 0 && valorNum > 0
-                          ? `${nParc} parcelas de ${formatBRL(valorNum)} · total ${formatBRL(valorNum * nParc)}`
-                          : 'Informe valor da parcela e quantidade.'}
-                      </span>
+              <div
+                className="recurrence-collapse"
+                data-open={repetirPresence.visible ? 'true' : 'false'}
+                aria-hidden={!repetirPresence.visible}
+              >
+                <div className="recurrence-collapse-inner">
+                  {repetirPresence.mounted ? (
+                    <div className="recurrence-body">
+                      <div className="seg full" role="group" aria-label="Modalidade da recorrência">
+                        <button
+                          type="button"
+                          className={`seg-btn${form.modalidade === 'permanente' ? ' active' : ''}`}
+                          aria-pressed={form.modalidade === 'permanente'}
+                          onClick={() => setForm({ ...form, modalidade: 'permanente' })}
+                        >
+                          Permanente
+                        </button>
+                        <button
+                          type="button"
+                          className={`seg-btn${form.modalidade === 'temporaria' ? ' active' : ''}`}
+                          aria-pressed={form.modalidade === 'temporaria'}
+                          onClick={() => setForm({ ...form, modalidade: 'temporaria' })}
+                        >
+                          Temporária (parcelas)
+                        </button>
+                      </div>
+                      {form.modalidade === 'temporaria' ? (
+                        <div className="field">
+                          <label className="field-label" htmlFor="nl-parcelas">Total de parcelas</label>
+                          <input
+                            id="nl-parcelas"
+                            type="number"
+                            inputMode="numeric"
+                            min={2}
+                            max={120}
+                            value={form.total_parcelas}
+                            onChange={(e) => setForm({ ...form, total_parcelas: e.target.value })}
+                          />
+                          <span id="nl-parc-summary" className="muted">
+                            {nParc > 0 && valorNum > 0
+                              ? `${nParc} parcelas de ${formatBRL(valorNum)} · total ${formatBRL(valorNum * nParc)}`
+                              : 'Informe valor da parcela e quantidade.'}
+                          </span>
+                        </div>
+                      ) : (
+                        <label
+                          className="option-tile"
+                          htmlFor="nl-variavel"
+                          data-checked={form.valor_variavel ? 'true' : 'false'}
+                        >
+                          <span className="check-control">
+                            <input
+                              id="nl-variavel"
+                              type="checkbox"
+                              className="check-input"
+                              checked={form.valor_variavel}
+                              onChange={(e) => setForm({ ...form, valor_variavel: e.target.checked })}
+                            />
+                            <span className="check-box" aria-hidden="true">
+                              <Icon name="check" size={13} />
+                            </span>
+                          </span>
+                          <span>
+                            <span className="option-tile-title">Valor variável</span>
+                            <span className="option-tile-desc">
+                              Ex.: água, luz ou fatura — você confirma o valor real depois
+                            </span>
+                          </span>
+                        </label>
+                      )}
                     </div>
-                  ) : (
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--muted)', cursor: 'pointer' }}>
-                      <input
-                        id="nl-variavel"
-                        type="checkbox"
-                        checked={form.valor_variavel}
-                        onChange={(e) => setForm({ ...form, valor_variavel: e.target.checked })}
-                        style={{ width: 18, height: 18, minHeight: 'auto' }}
-                      />
-                      Valor variável (ex.: água, luz — confirma o real depois)
-                    </label>
-                  )}
-                </>
-              ) : null}
+                  ) : null}
+                </div>
+              </div>
             </div>
           ) : null}
 
           <button
             type="submit"
-            className={`btn btn-primary${saving ? ' is-busy' : ''}`}
+            className={`btn btn-primary submit-cta${saving ? ' is-busy' : ''}`}
             disabled={saving}
             aria-busy={saving || undefined}
             style={{ width: '100%' }}

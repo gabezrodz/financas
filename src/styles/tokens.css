@@ -223,8 +223,9 @@ html {
   color: var(--ink);
 }
 
-input, textarea {
+input, textarea, select {
   caret-color: var(--accent);
+  accent-color: var(--accent);
 }
 
 body {
