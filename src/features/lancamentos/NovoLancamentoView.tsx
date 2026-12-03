@@ -71,6 +71,7 @@ export function NovoLancamentoView() {
   const parcelasInputRef = useRef<HTMLInputElement | null>(null);
 
   const editId = params.get('edit');
+  const editRecId = params.get('editRec');
   const paramTipo = params.get('tipo');
   const paramStatus = params.get('status');
   const paramMes = params.get('mes');
@@ -91,22 +92,49 @@ export function NovoLancamentoView() {
     [editId, snap]
   );
 
+  const editRec = useMemo(
+    () => (snap && editRecId ? snap.Recorrentes.find((r) => r.id === editRecId) || null : null),
+    [editRecId, snap]
+  );
+
   const cartoesDisponiveis = useMemo(() => {
     if (!snap) return [];
     const ativos = snap.Cartoes.filter((c) => c.ativo !== false);
-    if (editItem?.cartao_id && !ativos.some((c) => c.id === editItem.cartao_id)) {
-      const inativo = snap.Cartoes.find((c) => c.id === editItem.cartao_id);
+    const refCardId = editItem?.cartao_id || editRec?.cartao_id;
+    if (refCardId && !ativos.some((c) => c.id === refCardId)) {
+      const inativo = snap.Cartoes.find((c) => c.id === refCardId);
       if (inativo) return [...ativos, inativo];
     }
     return ativos;
-  }, [editItem, snap]);
+  }, [editItem, editRec, snap]);
 
   useEffect(() => {
     if (!snap) return;
-    const key = `${editId || ''}|${paramTipo || ''}|${paramStatus || ''}|${paramMes || ''}|${paramGrupo || ''}|${paramRepetir || ''}|${paramModalidade || ''}`;
+    const key = `${editId || ''}|${editRecId || ''}|${paramTipo || ''}|${paramStatus || ''}|${paramMes || ''}|${paramGrupo || ''}|${paramRepetir || ''}|${paramModalidade || ''}`;
     if (initKey === key && form) return;
 
-    if (editItem) {
+    if (editRec) {
+      setForm({
+        id: editRec.id,
+        tipo: editRec.tipo,
+        status: 'previsto',
+        valor: formatBRLInput(editRec.valor_estimado),
+        data: editRec.data_inicio,
+        descricao: editRec.descricao,
+        forma_pagamento: (editRec.forma_pagamento || 'pix_dinheiro') as FormaPagamento,
+        cartao_id: editRec.cartao_id || cartoesDisponiveis[0]?.id || '',
+        grupo: (editRec.grupo || GRUPOS[0].nome) as GrupoNome,
+        categoria: editRec.categoria || '',
+        conta_id: '',
+        recorrencia_id: editRec.id,
+        parcela: '',
+        repetir: true,
+        modalidade: editRec.modalidade,
+        total_parcelas: String(editRec.total_parcelas || 10),
+        valor_variavel: Boolean(editRec.valor_variavel),
+        createdRecId: editRec.id,
+      });
+    } else if (editItem) {
       setForm({
         id: editItem.id,
         tipo: editItem.tipo,
@@ -155,7 +183,7 @@ export function NovoLancamentoView() {
     setInitKey(key);
     setSubmitted(false);
     setTouched({});
-  }, [cartoesDisponiveis, editId, editItem, form, initKey, paramGrupo, paramMes, paramModalidade, paramRepetir, paramStatus, paramTipo, snap]);
+  }, [cartoesDisponiveis, editId, editItem, editRec, editRecId, form, initKey, paramGrupo, paramMes, paramModalidade, paramRepetir, paramStatus, paramTipo, snap]);
 
   const resumoMes = useMemo(() => {
     if (!snap) return null;
@@ -182,14 +210,15 @@ export function NovoLancamentoView() {
             .filter((c) => c.tipo === 'saida' && c.grupo === form.grupo)
             .map((c) => ({ nome: c.categoria, ativa: true }));
 
+    const refEdit = editItem || editRec;
     if (
-      editItem &&
-      editItem.categoria &&
-      editItem.tipo === form.tipo &&
-      (form.tipo === 'entrada' || editItem.grupo === form.grupo) &&
-      !base.some((c) => c.nome === editItem.categoria)
+      refEdit &&
+      refEdit.categoria &&
+      refEdit.tipo === form.tipo &&
+      (form.tipo === 'entrada' || refEdit.grupo === form.grupo) &&
+      !base.some((c) => c.nome === refEdit.categoria)
     ) {
-      base.push({ nome: editItem.categoria, ativa: false });
+      base.push({ nome: refEdit.categoria, ativa: false });
     }
     return base;
   })();
@@ -275,6 +304,33 @@ export function NovoLancamentoView() {
     const antesLancamentos = snap!.Lancamentos;
     try {
       const valor = parseValorBRL(form.valor);
+      if (editRec) {
+        const dia = Number(form.data.slice(8, 10)) || editRec.dia_vencimento || 1;
+        await data.saveRecorrente(
+          {
+            ...editRec,
+            descricao: form.descricao.trim() || effectiveCategoria || 'Recorrente',
+            tipo: form.tipo,
+            valor_estimado: valor,
+            valor_variavel: form.modalidade === 'permanente' ? form.valor_variavel : false,
+            forma_pagamento: (form.tipo === 'saida' ? form.forma_pagamento : '') as FormaPagamento | '',
+            cartao_id: form.tipo === 'saida' && form.forma_pagamento === 'cartao' ? form.cartao_id : '',
+            grupo: (form.tipo === 'saida' ? form.grupo : '') as GrupoNome | '',
+            categoria: effectiveCategoria,
+            dia_vencimento: dia,
+            modalidade: form.modalidade,
+            total_parcelas: form.modalidade === 'temporaria' ? Number(form.total_parcelas) : null,
+            parcela_inicial: form.modalidade === 'temporaria' ? editRec.parcela_inicial || 1 : 1,
+            data_inicio: form.data,
+          },
+          { mesCorte: mes }
+        );
+        await data.gerarPrevistos(mes);
+        showToast('Recorrente atualizada (histórico realizado preservado).', 'success');
+        navigate('recorrentes');
+        return;
+      }
+
       if (form.repetir && !editItem) {
         const dia = Number(form.data.slice(8, 10)) || 1;
         const recPayload = {
@@ -401,9 +457,14 @@ export function NovoLancamentoView() {
       <div className="grid-form">
         <form id="form-lancamento" className="panel" style={{ gap: 14 }} onSubmit={handleSubmit} noValidate>
           <div className="hrow">
-            <h2>{editItem ? 'Editar lançamento' : 'Novo lançamento'}</h2>
-            {editItem ? (
-              <button type="button" className="btn btn-sm" id="btn-cancel-edit" onClick={() => navigate('lancamentos')}>
+            <h2>{editRec ? 'Editar recorrente' : editItem ? 'Editar lançamento' : 'Novo lançamento'}</h2>
+            {editItem || editRec ? (
+              <button
+                type="button"
+                className="btn btn-sm"
+                id="btn-cancel-edit"
+                onClick={() => navigate(editRec ? 'recorrentes' : 'lancamentos')}
+              >
                 Cancelar
               </button>
             ) : (
@@ -444,7 +505,7 @@ export function NovoLancamentoView() {
             )}
           </div>
 
-          <div className="grid-2" style={{ gap: 10 }}>
+          <div className={editRec ? undefined : 'grid-2'} style={{ gap: 10 }}>
             <div className="field">
               <span className="field-label">Tipo</span>
               <div className="seg full">
@@ -466,27 +527,29 @@ export function NovoLancamentoView() {
                 </button>
               </div>
             </div>
-            <div className="field">
-              <span className="field-label">Status</span>
-              <div className="seg full">
-                <button
-                  type="button"
-                  className={`seg-btn${form.status === 'realizado' ? ' active' : ''}`}
-                  aria-pressed={form.status === 'realizado'}
-                  onClick={() => setForm({ ...form, status: 'realizado' })}
-                >
-                  Realizado
-                </button>
-                <button
-                  type="button"
-                  className={`seg-btn${form.status === 'previsto' ? ' active' : ''}`}
-                  aria-pressed={form.status === 'previsto'}
-                  onClick={() => setForm({ ...form, status: 'previsto' })}
-                >
-                  Previsto
-                </button>
+            {!editRec ? (
+              <div className="field">
+                <span className="field-label">Status</span>
+                <div className="seg full">
+                  <button
+                    type="button"
+                    className={`seg-btn${form.status === 'realizado' ? ' active' : ''}`}
+                    aria-pressed={form.status === 'realizado'}
+                    onClick={() => setForm({ ...form, status: 'realizado' })}
+                  >
+                    Realizado
+                  </button>
+                  <button
+                    type="button"
+                    className={`seg-btn${form.status === 'previsto' ? ' active' : ''}`}
+                    aria-pressed={form.status === 'previsto'}
+                    onClick={() => setForm({ ...form, status: 'previsto' })}
+                  >
+                    Previsto
+                  </button>
+                </div>
               </div>
-            </div>
+            ) : null}
           </div>
 
           <div className="grid-2" style={{ gap: 10 }}>
@@ -527,7 +590,9 @@ export function NovoLancamentoView() {
             </div>
             <div className="field">
               <label className="field-label" htmlFor="nl-data">
-                Data {isSaida && form.forma_pagamento === 'cartao' ? '(data da compra)' : ''}
+                {editRec
+                  ? 'Data de início (mês e dia)'
+                  : `Data ${isSaida && form.forma_pagamento === 'cartao' ? '(data da compra)' : ''}`}
               </label>
               <input
                 ref={dataInputRef}
@@ -674,7 +739,7 @@ export function NovoLancamentoView() {
             )}
           </div>
 
-          {contasAtivas.length > 0 ? (
+          {!editRec && contasAtivas.length > 0 ? (
             <div className="field">
               <label className="field-label" htmlFor="nl-conta">Conta (opcional)</label>
               <select
@@ -692,36 +757,52 @@ export function NovoLancamentoView() {
 
           {!editItem ? (
             <div className="recurrence-box" data-active={form.repetir ? 'true' : 'false'}>
-              <label className="recurrence-head" htmlFor="nl-repetir">
-                <span className="recurrence-head-main">
-                  <span className="recurrence-icon" aria-hidden="true">
-                    <Icon name="repeat" size={16} />
-                  </span>
-                  <span>
-                    <span className="recurrence-title">Repetir todo mês</span>
-                    <span className="recurrence-sub">
-                      {form.repetir
-                        ? form.modalidade === 'temporaria'
-                          ? 'Gera as próximas parcelas automaticamente'
-                          : 'Cria recorrência fixa e lança este mês'
-                        : 'Ative para assinaturas, contas fixas ou parcelas'}
+              {editRec ? (
+                <div className="recurrence-head" style={{ cursor: 'default' }}>
+                  <span className="recurrence-head-main">
+                    <span className="recurrence-icon" aria-hidden="true">
+                      <Icon name="repeat" size={16} />
+                    </span>
+                    <span>
+                      <span className="recurrence-title">Configuração da recorrência</span>
+                      <span className="recurrence-sub">
+                        Alterações atualizam lançamentos previstos sem mexer nos já pagos
+                      </span>
                     </span>
                   </span>
-                </span>
-                <span className="switch">
-                  <input
-                    id="nl-repetir"
-                    type="checkbox"
-                    role="switch"
-                    className="switch-input"
-                    checked={form.repetir}
-                    onChange={(e) => setForm({ ...form, repetir: e.target.checked })}
-                  />
-                  <span className="switch-track" aria-hidden="true">
-                    <span className="switch-thumb" />
+                </div>
+              ) : (
+                <label className="recurrence-head" htmlFor="nl-repetir">
+                  <span className="recurrence-head-main">
+                    <span className="recurrence-icon" aria-hidden="true">
+                      <Icon name="repeat" size={16} />
+                    </span>
+                    <span>
+                      <span className="recurrence-title">Repetir todo mês</span>
+                      <span className="recurrence-sub">
+                        {form.repetir
+                          ? form.modalidade === 'temporaria'
+                            ? 'Gera as próximas parcelas automaticamente'
+                            : 'Cria recorrência fixa e lança este mês'
+                          : 'Ative para assinaturas, contas fixas ou parcelas'}
+                      </span>
+                    </span>
                   </span>
-                </span>
-              </label>
+                  <span className="switch">
+                    <input
+                      id="nl-repetir"
+                      type="checkbox"
+                      role="switch"
+                      className="switch-input"
+                      checked={form.repetir}
+                      onChange={(e) => setForm({ ...form, repetir: e.target.checked })}
+                    />
+                    <span className="switch-track" aria-hidden="true">
+                      <span className="switch-thumb" />
+                    </span>
+                  </span>
+                </label>
+              )}
 
               <div
                 className="recurrence-collapse"
@@ -819,7 +900,7 @@ export function NovoLancamentoView() {
             aria-busy={saving || undefined}
             style={{ width: '100%' }}
           >
-            {editItem
+            {editItem || editRec
               ? 'Salvar alterações'
               : form.repetir
                 ? 'Salvar recorrente e lançamento do mês'

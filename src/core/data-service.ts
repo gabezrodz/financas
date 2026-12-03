@@ -42,7 +42,7 @@ import { buildAvisoKey } from '../features/dashboard/avisos-domain.ts';
 import {
   createRecorrente,
   gerarPrevistosDoMes,
-  aplicarEdicaoRecorrenteEmPrevistos,
+  sincronizarPrevistosDaRecorrente,
   removerPrevistosDaRecorrente,
   type RecorrenteInput,
 } from '../features/recorrentes/recorrentes-domain.ts';
@@ -366,10 +366,12 @@ export function createDataService(
           await commitSheet('Lancamentos', nextLancs);
         }
       } else if (idx >= 0 && mesCorte) {
-        const atualizados = aplicarEdicaoRecorrenteEmPrevistos(record, s.Lancamentos, mesCorte);
-        if (atualizados.length > 0) {
-          const byId = new Map(atualizados.map((l) => [l.id, l]));
-          const nextLancs = s.Lancamentos.map((l) => byId.get(l.id) || l);
+        const { lancamentos: nextLancs, alterados } = sincronizarPrevistosDaRecorrente(
+          record,
+          s.Lancamentos,
+          mesCorte
+        );
+        if (alterados > 0) {
           await commitSheet('Lancamentos', nextLancs);
         }
       }

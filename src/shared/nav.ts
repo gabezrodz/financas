@@ -33,7 +33,7 @@ export const ROUTES: readonly RouteMeta[] = Object.freeze([
   { id: 'ajuda', label: 'Ajuda', short: 'Ajuda', icon: 'info', tip: 'Passo a passo para começar no app, guia das telas e dúvidas frequentes' },
 ]);
 
-export const MONTH_SCOPED_ROUTES = new Set<RouteId>(['dashboard', 'graficos', 'lancamentos', 'orcamento']);
+export const MONTH_SCOPED_ROUTES = new Set<RouteId>(['dashboard', 'graficos', 'lancamentos', 'recorrentes', 'orcamento']);
 export const MOBILE_BOTTOM_IDS: readonly RouteMeta['id'][] = Object.freeze([
   'dashboard',
   'lancamentos',

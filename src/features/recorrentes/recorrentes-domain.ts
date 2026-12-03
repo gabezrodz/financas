@@ -122,8 +122,11 @@ export function createRecorrente(input: RecorrenteInput | null | undefined, { id
   };
 }
 
+export type EstadoRecorrenteNoMes = 'ativa' | 'futura' | 'concluida' | 'inativa';
+
 export interface ParcelaNoMesInfo {
   ativaNoMes: boolean;
+  estado: EstadoRecorrenteNoMes;
   numeroParcela: number | null;
   totalParcelas: number | null;
   labelParcela: string;
@@ -133,15 +136,40 @@ export interface ParcelaNoMesInfo {
 export function calcularParcelaNoMes(recorrente: Recorrente | null | undefined, mes: string): ParcelaNoMesInfo {
   parseMes(mes);
   if (!recorrente?.ativa) {
-    return { ativaNoMes: false, numeroParcela: null, totalParcelas: null, labelParcela: '', saldoRestante: 0 };
+    return {
+      ativaNoMes: false,
+      estado: 'inativa',
+      numeroParcela: null,
+      totalParcelas: null,
+      labelParcela: '',
+      saldoRestante: 0,
+    };
   }
   const mesInicio = mesDeData(recorrente.data_inicio);
   const delta = diffMeses(mesInicio, mes);
   if (delta < 0) {
-    return { ativaNoMes: false, numeroParcela: null, totalParcelas: null, labelParcela: '', saldoRestante: 0 };
+    const isTemp = recorrente.modalidade === 'temporaria';
+    const total = isTemp ? Number(recorrente.total_parcelas) || 0 : null;
+    const inicial = isTemp ? Number(recorrente.parcela_inicial) || 1 : 1;
+    const qtdRestante = total ? Math.max(0, total - inicial + 1) : 0;
+    return {
+      ativaNoMes: false,
+      estado: 'futura',
+      numeroParcela: null,
+      totalParcelas: total,
+      labelParcela: '',
+      saldoRestante: isTemp ? roundMoney(qtdRestante * Number(recorrente.valor_estimado)) : 0,
+    };
   }
   if (recorrente.data_fim && diffMeses(mesDeData(recorrente.data_fim), mes) > 0) {
-    return { ativaNoMes: false, numeroParcela: null, totalParcelas: null, labelParcela: '', saldoRestante: 0 };
+    return {
+      ativaNoMes: false,
+      estado: 'concluida',
+      numeroParcela: null,
+      totalParcelas: recorrente.modalidade === 'temporaria' ? Number(recorrente.total_parcelas) || null : null,
+      labelParcela: '',
+      saldoRestante: 0,
+    };
   }
 
   if (recorrente.modalidade === 'temporaria') {
@@ -149,11 +177,19 @@ export function calcularParcelaNoMes(recorrente: Recorrente | null | undefined, 
     const inicial = Number(recorrente.parcela_inicial) || 1;
     const numeroParcela = inicial + delta;
     if (numeroParcela > total) {
-      return { ativaNoMes: false, numeroParcela: null, totalParcelas: total, labelParcela: '', saldoRestante: 0 };
+      return {
+        ativaNoMes: false,
+        estado: 'concluida',
+        numeroParcela: null,
+        totalParcelas: total,
+        labelParcela: '',
+        saldoRestante: 0,
+      };
     }
     const restantes = Math.max(0, total - numeroParcela);
     return {
       ativaNoMes: true,
+      estado: 'ativa',
       numeroParcela,
       totalParcelas: total,
       labelParcela: `${numeroParcela}/${total}`,
@@ -163,6 +199,7 @@ export function calcularParcelaNoMes(recorrente: Recorrente | null | undefined, 
 
   return {
     ativaNoMes: true,
+    estado: 'ativa',
     numeroParcela: null,
     totalParcelas: null,
     labelParcela: '',
@@ -308,6 +345,71 @@ export function aplicarEdicaoRecorrenteEmPrevistos(
     });
   }
   return atualizados;
+}
+
+export function sincronizarPrevistosDaRecorrente(
+  recorrenteAtualizada: Recorrente,
+  lancamentosExistentes: readonly Lancamento[],
+  mesCorte: string
+): { lancamentos: Lancamento[]; alterados: number } {
+  parseMes(mesCorte);
+  const mesInicio = mesDeData(recorrenteAtualizada.data_inicio);
+  const corteEfetivo = mesInicio < mesCorte ? mesInicio : mesCorte;
+  const next: Lancamento[] = [];
+  let alterados = 0;
+
+  for (const l of lancamentosExistentes || []) {
+    if (l.recorrencia_id !== recorrenteAtualizada.id || l.status !== 'previsto') {
+      next.push(l);
+      continue;
+    }
+    const mesLanc = l.data?.slice(0, 7);
+    if (!mesLanc) {
+      next.push(l);
+      continue;
+    }
+
+    const info = calcularParcelaNoMes(recorrenteAtualizada, mesLanc);
+    // Remove previstos que ficaram fora da janela ativa (ex.: data_inicio adiada para mês futuro ou parcelas reduzidas)
+    if (!info.ativaNoMes) {
+      alterados += 1;
+      continue;
+    }
+
+    if (mesLanc < corteEfetivo) {
+      next.push(l);
+      continue;
+    }
+
+    const atualizado: Lancamento = {
+      ...l,
+      data: dataNoMes(mesLanc, recorrenteAtualizada.dia_vencimento),
+      tipo: recorrenteAtualizada.tipo,
+      descricao: recorrenteAtualizada.descricao,
+      valor: roundMoney(recorrenteAtualizada.valor_estimado),
+      forma_pagamento: recorrenteAtualizada.forma_pagamento,
+      cartao_id: recorrenteAtualizada.cartao_id,
+      grupo: recorrenteAtualizada.grupo,
+      categoria: recorrenteAtualizada.categoria,
+      parcela: info.labelParcela,
+    };
+
+    const mudou =
+      atualizado.data !== l.data ||
+      atualizado.tipo !== l.tipo ||
+      atualizado.descricao !== l.descricao ||
+      atualizado.valor !== l.valor ||
+      atualizado.forma_pagamento !== l.forma_pagamento ||
+      atualizado.cartao_id !== l.cartao_id ||
+      atualizado.grupo !== l.grupo ||
+      atualizado.categoria !== l.categoria ||
+      atualizado.parcela !== l.parcela;
+
+    if (mudou) alterados += 1;
+    next.push(atualizado);
+  }
+
+  return { lancamentos: next, alterados };
 }
 
 export function removerPrevistosDaRecorrente(

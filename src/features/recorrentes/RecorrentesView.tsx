@@ -1,9 +1,8 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { GRUPOS, type Recorrente } from '../../core/schema.ts';
+import { useMemo, useState } from 'react';
+import type { Recorrente } from '../../core/schema.ts';
 import { roundMoney } from '../lancamentos/lancamentos-domain.ts';
 import { calcularParcelaNoMes, projetarRecorrentesNoMes } from './recorrentes-domain.ts';
 import { currentMesISO, formatBRL, formatMesLabel, shiftMes } from '../../shared/format.ts';
-import { formatMoneyBlur, sanitizeIntInput, sanitizeMoneyInput } from '../../shared/validation.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { ConfirmDeleteBox } from '../../shared/components/ConfirmDeleteBox.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
@@ -14,17 +13,9 @@ import { useApp } from '../../app/AppProvider.tsx';
 export function RecorrentesView() {
   const { data, mes, navigate, showToast, setAuthBanner, handleReconnect } = useApp();
   const { snap, error, retry } = useSnapshot();
-  const [editRecId, setEditRecId] = useState<string | null>(null);
-  const [editDesc, setEditDesc] = useState('');
-  const [editValor, setEditValor] = useState('');
-  const [editDia, setEditDia] = useState('1');
   const [deleteRecId, setDeleteRecId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const cartoesAtivos = useMemo(
-    () => (snap ? snap.Cartoes.filter((c) => c.ativo !== false) : []),
-    [snap]
-  );
   const cartaoById = useMemo(
     () => new Map((snap?.Cartoes || []).map((c) => [c.id, c])),
     [snap]
@@ -32,8 +23,43 @@ export function RecorrentesView() {
 
   const ativas = useMemo(() => (snap ? snap.Recorrentes.filter((r) => r.ativa !== false) : []), [snap]);
   const inativas = useMemo(() => (snap ? snap.Recorrentes.filter((r) => r.ativa === false) : []), [snap]);
-  const permanentes = useMemo(() => ativas.filter((r) => r.modalidade === 'permanente'), [ativas]);
-  const temporarias = useMemo(() => ativas.filter((r) => r.modalidade === 'temporaria'), [ativas]);
+
+  const permanentes = useMemo(
+    () =>
+      ativas.filter((r) => {
+        if (r.modalidade !== 'permanente') return false;
+        const info = calcularParcelaNoMes(r, mes);
+        return info.estado === 'ativa';
+      }),
+    [ativas, mes]
+  );
+
+  const temporarias = useMemo(
+    () =>
+      ativas.filter((r) => {
+        if (r.modalidade !== 'temporaria') return false;
+        const info = calcularParcelaNoMes(r, mes);
+        return info.estado === 'ativa';
+      }),
+    [ativas, mes]
+  );
+
+  const agendadas = useMemo(
+    () =>
+      ativas
+        .filter((r) => calcularParcelaNoMes(r, mes).estado === 'futura')
+        .sort((a, b) => a.data_inicio.localeCompare(b.data_inicio)),
+    [ativas, mes]
+  );
+
+  const concluidas = useMemo(
+    () =>
+      ativas.filter((r) => {
+        const info = calcularParcelaNoMes(r, mes);
+        return info.estado === 'concluida';
+      }),
+    [ativas, mes]
+  );
 
   const projecaoMeses = useMemo(() => {
     if (!snap) return [];
@@ -51,49 +77,12 @@ export function RecorrentesView() {
   );
 
   const totalTemporarias = useMemo(
-    () =>
-      roundMoney(
-        temporarias.reduce((acc, r) => {
-          const info = calcularParcelaNoMes(r, mes);
-          return acc + (r.tipo === 'saida' && info.ativaNoMes ? r.valor_estimado : 0);
-        }, 0)
-      ),
-    [mes, temporarias]
+    () => roundMoney(temporarias.reduce((acc, r) => acc + (r.tipo === 'saida' ? r.valor_estimado : 0), 0)),
+    [temporarias]
   );
 
   if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
   if (!snap) return <SkeletonView />;
-
-  function startEdit(r: Recorrente) {
-    setEditRecId(r.id);
-    setDeleteRecId(null);
-    setEditDesc(r.descricao);
-    setEditValor(String(r.valor_estimado).replace('.', ','));
-    setEditDia(String(r.dia_vencimento));
-  }
-
-  async function handleSaveEdit(e: FormEvent, rec: Recorrente) {
-    e.preventDefault();
-    if (busyId) return;
-    setBusyId(rec.id);
-    try {
-      await data.saveRecorrente(
-        {
-          ...rec,
-          descricao: editDesc.trim(),
-          valor_estimado: editValor,
-          dia_vencimento: Number(editDia) || rec.dia_vencimento,
-        },
-        { mesCorte: mes }
-      );
-      setEditRecId(null);
-      showToast('Recorrente atualizada (histórico realizado preservado).');
-    } catch (err) {
-      handleMutationError(err, showToast, setAuthBanner);
-    } finally {
-      setBusyId(null);
-    }
-  }
 
   async function handleToggle(rec: Recorrente) {
     if (busyId) return;
@@ -106,11 +95,15 @@ export function RecorrentesView() {
         { ...rec, ativa: !desativando },
         desativando ? { mesCorte } : {}
       );
+      if (!desativando) {
+        await data.gerarPrevistos(mes);
+      }
       setDeleteRecId(null);
       showToast(
         desativando
           ? 'Recorrente desativada e lançamentos previstos futuros removidos.'
-          : 'Recorrente reativada.'
+          : 'Recorrente reativada.',
+        desativando ? 'warning' : 'success'
       );
     } catch (err) {
       handleMutationError(err, showToast, setAuthBanner);
@@ -125,7 +118,7 @@ export function RecorrentesView() {
     try {
       await data.deleteRecorrente(rec.id);
       setDeleteRecId(null);
-      showToast(`Recorrente "${rec.descricao}" excluída (histórico realizado mantido).`);
+      showToast(`Recorrente "${rec.descricao}" excluída (histórico realizado mantido).`, 'warning');
     } catch (err) {
       handleMutationError(err, showToast, setAuthBanner);
     } finally {
@@ -136,15 +129,18 @@ export function RecorrentesView() {
   function renderRecRow(r: Recorrente) {
     const info = calcularParcelaNoMes(r, mes);
     const card = r.cartao_id ? cartaoById.get(r.cartao_id) : null;
-    const isEditing = editRecId === r.id;
     const isConfirmingDel = deleteRecId === r.id;
     const isBusy = busyId === r.id;
-    const concluido = r.modalidade === 'temporaria' && !info.ativaNoMes && r.ativa;
+    const futura = info.estado === 'futura';
+    const concluido = info.estado === 'concluida';
+    const mesInicioLabel = r.data_inicio ? formatMesLabel(r.data_inicio.slice(0, 7), true) : '';
     const pctParc = concluido
       ? 100
-      : info.totalParcelas
-        ? Math.min(100, Math.round(((info.numeroParcela || 0) / info.totalParcelas) * 100))
-        : 0;
+      : futura
+        ? 0
+        : info.totalParcelas
+          ? Math.min(100, Math.round(((info.numeroParcela || 0) / info.totalParcelas) * 100))
+          : 0;
 
     return (
       <div
@@ -165,10 +161,17 @@ export function RecorrentesView() {
                 </span>
               ) : null}{' '}
               {info.labelParcela ? <span className="badge badge-ok">Parcela {info.labelParcela}</span> : null}{' '}
+              {futura && mesInicioLabel ? (
+                <span className="badge">Começa em {mesInicioLabel}</span>
+              ) : null}{' '}
+              {futura && r.modalidade === 'temporaria' && info.totalParcelas ? (
+                <span className="badge">{info.totalParcelas} parcelas</span>
+              ) : null}{' '}
               {concluido ? <span className="badge">Concluído</span> : null}
             </div>
             <div className="row-sub meta-items">
               <span>Dia {r.dia_vencimento}</span>
+              {mesInicioLabel ? <span>Início: {mesInicioLabel}</span> : null}
               <span>{r.grupo || 'Entrada'}</span>
               {r.categoria ? <span>{r.categoria}</span> : null}
               {card ? (
@@ -185,16 +188,18 @@ export function RecorrentesView() {
             <strong className={`num row-amount ${r.tipo === 'entrada' ? 'val-in' : 'val-out'}`}>
               {r.tipo === 'entrada' ? '+' : '−'} {formatBRL(r.valor_estimado)}
             </strong>
-            {r.modalidade === 'temporaria' && info.ativaNoMes ? (
-              <span className="muted num">Restante: {formatBRL(info.saldoRestante)}</span>
+            {r.modalidade === 'temporaria' && (info.ativaNoMes || futura) ? (
+              <span className="muted num">
+                {futura ? `Total: ${formatBRL(info.saldoRestante)}` : `Restante: ${formatBRL(info.saldoRestante)}`}
+              </span>
             ) : null}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               <button
                 type="button"
                 className="btn btn-sm"
-                data-tooltip="Editar descrição, valor estimado ou dia de vencimento (preserva meses já realizados)"
+                data-tooltip="Abrir no formulário completo para editar valor, data de início, parcelas, categoria ou pagamento"
                 disabled={isBusy}
-                onClick={() => startEdit(r)}
+                onClick={() => navigate('novo', `editRec=${encodeURIComponent(r.id)}`)}
               >
                 Editar
               </button>
@@ -217,10 +222,7 @@ export function RecorrentesView() {
                 className="btn btn-danger btn-sm"
                 disabled={isBusy}
                 data-tooltip="Excluir esta recorrente e seus lançamentos previstos pendentes (mantém o histórico pago)"
-                onClick={() => {
-                  setDeleteRecId(isConfirmingDel ? null : r.id);
-                  setEditRecId(null);
-                }}
+                onClick={() => setDeleteRecId(isConfirmingDel ? null : r.id)}
               >
                 <Icon name="trash" size={14} /> Excluir
               </button>
@@ -229,60 +231,9 @@ export function RecorrentesView() {
         </div>
 
         {r.modalidade === 'temporaria' && (info.totalParcelas || concluido) ? (
-          <div className="bar-track" style={{ height: 6 }}>
+          <div className="bar-track">
             <div className="bar-fill" style={{ width: `${pctParc}%`, background: 'var(--accent)' }} />
           </div>
-        ) : null}
-
-        {isEditing ? (
-          <form
-            onSubmit={(e) => handleSaveEdit(e, r)}
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))',
-              gap: 8,
-              background: 'var(--surface2)',
-              padding: 12,
-              borderRadius: 'var(--radius-sm)',
-            }}
-          >
-            <input
-              type="text"
-              value={editDesc}
-              onChange={(e) => setEditDesc(e.target.value)}
-              placeholder="Descrição"
-              required
-            />
-            <input
-              type="text"
-              inputMode="decimal"
-              value={editValor}
-              onChange={(e) => setEditValor(sanitizeMoneyInput(e.target.value))}
-              onBlur={() => setEditValor((v) => formatMoneyBlur(v))}
-              placeholder="Valor"
-              required
-            />
-            <input
-              type="text"
-              inputMode="numeric"
-              value={editDia}
-              onChange={(e) => setEditDia(sanitizeIntInput(e.target.value, 2))}
-              placeholder="Dia"
-            />
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                type="submit"
-                className={`btn btn-primary btn-sm${isBusy ? ' is-busy' : ''}`}
-                disabled={isBusy}
-                aria-busy={isBusy || undefined}
-              >
-                Salvar
-              </button>
-              <button type="button" className="btn btn-sm" onClick={() => setEditRecId(null)}>
-                Cancelar
-              </button>
-            </div>
-          </form>
         ) : null}
 
         {isConfirmingDel ? (
@@ -314,13 +265,15 @@ export function RecorrentesView() {
             <span
               className="info-hint"
               tabIndex={0}
-              data-tooltip="Contas mensais contínuas sem data de término (aluguel, internet, assinaturas)."
+              data-tooltip="Contas mensais contínuas ativas no mês selecionado (aluguel, internet, assinaturas)."
             >
               ?
             </span>
           </div>
           <div className="kpi-val val-out">{formatBRL(totalPermanentes)}</div>
-          <div className="muted">{permanentes.length} conta(s) sem data de fim</div>
+          <div className="muted">
+            {permanentes.length} conta(s) ativa(s) em {formatMesLabel(mes, true)}
+          </div>
         </div>
         <div className="card">
           <div className="kpi-label">
@@ -328,13 +281,15 @@ export function RecorrentesView() {
             <span
               className="info-hint"
               tabIndex={0}
-              data-tooltip="Parcelamentos ativos neste mês com número finito de parcelas e saldo restante."
+              data-tooltip="Parcelamentos ativos no mês selecionado com número finito de parcelas e saldo restante."
             >
               ?
             </span>
           </div>
           <div className="kpi-val val-out">{formatBRL(totalTemporarias)}</div>
-          <div className="muted">{temporarias.length} compromisso(s) temporário(s)</div>
+          <div className="muted">
+            {temporarias.length} compromisso(s) ativo(s) em {formatMesLabel(mes, true)}
+          </div>
         </div>
       </div>
 
@@ -361,7 +316,9 @@ export function RecorrentesView() {
           </button>
         </div>
         {permanentes.length === 0 ? (
-          <div className="empty-state">Nenhuma recorrente permanente cadastrada.</div>
+          <div className="empty-state">
+            Nenhuma recorrente permanente ativa em {formatMesLabel(mes)}.
+          </div>
         ) : (
           <>
             <div className="table-list-head">
@@ -378,7 +335,9 @@ export function RecorrentesView() {
           <h2 className="card-title">Parcelamentos e compromissos temporários</h2>
         </div>
         {temporarias.length === 0 ? (
-          <div className="empty-state">Nenhum parcelamento ativo.</div>
+          <div className="empty-state">
+            Nenhum parcelamento ativo em {formatMesLabel(mes)}.
+          </div>
         ) : (
           <>
             <div className="table-list-head">
@@ -389,6 +348,16 @@ export function RecorrentesView() {
           </>
         )}
       </section>
+
+      {agendadas.length > 0 ? (
+        <section className="card">
+          <div className="card-header">
+            <h2 className="card-title">Agendadas para próximos meses ({agendadas.length})</h2>
+            <span className="muted">Começam depois de {formatMesLabel(mes, true)}</span>
+          </div>
+          <div className="list">{agendadas.map(renderRecRow)}</div>
+        </section>
+      ) : null}
 
       <section className="card">
         <div className="card-header">
@@ -424,6 +393,15 @@ export function RecorrentesView() {
           ))}
         </div>
       </section>
+
+      {concluidas.length > 0 ? (
+        <section className="card">
+          <div className="card-header">
+            <h2 className="card-title">Concluídos ({concluidas.length})</h2>
+          </div>
+          <div className="list">{concluidas.map(renderRecRow)}</div>
+        </section>
+      ) : null}
 
       {inativas.length > 0 ? (
         <section className="card">
