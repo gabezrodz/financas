@@ -21,6 +21,7 @@ export interface StorageAdapter {
   ensureSpreadsheet?(): Promise<string>;
   ensureSchemaUpToDate?(id: string): Promise<SheetName[]>;
   getQuarantinedWarnings?(): SheetRowWarning[];
+  isSheetQuarantined?(sheetName: SheetName): boolean;
   resetDemo?(): AppState;
   clear?(): void;
 }

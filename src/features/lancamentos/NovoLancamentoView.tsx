@@ -399,9 +399,7 @@ export function NovoLancamentoView() {
           data_inicio: form.data,
           ativa: true,
         };
-        const rec = form.createdRecId
-          ? { ...recPayload, id: form.createdRecId }
-          : await data.saveRecorrente(recPayload);
+        const rec = await data.saveRecorrente(recPayload);
         if (!form.createdRecId) {
           setForm((prev) => (prev ? { ...prev, createdRecId: rec.id } : prev));
         }

@@ -6,7 +6,6 @@ import {
   type SheetName,
 } from '../schema.ts';
 import { calcularAbasFaltantes, migrarEstadoV1ParaV2 } from '../migrations.ts';
-import { parseValorBRL } from '../../features/lancamentos/lancamentos-domain.ts';
 import { APP_CONFIG } from '../../config.ts';
 import { createEmptyState } from './local-adapter.ts';
 import { AuthExpiredError } from '../auth.ts';
@@ -166,14 +165,44 @@ export function buildAlertFormattingRequests(sheetsMeta: readonly SheetMetaLike[
 }
 
 function parseSheetNumber(raw: unknown): number {
-  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
-  const direct = Number(raw);
-  if (Number.isFinite(direct)) return direct;
-  try {
-    return parseValorBRL(String(raw), { allowZero: true });
-  } catch {
-    return 0;
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : Number.NaN;
+  const str = String(raw ?? '').trim().replace(/^R\$\s*/i, '').replace(/\s+/g, '');
+  if (!str) return Number.NaN;
+
+  const neg = str.startsWith('-');
+  const absStr = neg ? str.slice(1) : str;
+  if (!absStr) return Number.NaN;
+
+  // Rejeita formato misto americano "1,234.56"
+  if (absStr.includes(',') && absStr.includes('.') && absStr.lastIndexOf('.') > absStr.lastIndexOf(',')) {
+    return Number.NaN;
   }
+
+  // Formato PT-BR com vírgula decimal ou separador de milhar "1.500" / "1.500,50"
+  if (absStr.includes(',') || /^\d{1,3}(?:\.\d{3})+$/.test(absStr)) {
+    const normalized = absStr.replace(/\./g, '').replace(',', '.');
+    if (!/^\d+(?:\.\d+)?$/.test(normalized)) return Number.NaN;
+    const num = Number(normalized);
+    return Number.isFinite(num) ? (neg ? -num : num) : Number.NaN;
+  }
+
+  if (/^\d+(?:\.\d+)?$/.test(absStr)) {
+    const num = Number(absStr);
+    return Number.isFinite(num) ? (neg ? -num : num) : Number.NaN;
+  }
+
+  return Number.NaN;
+}
+
+function parseSheetBoolean(raw: unknown): unknown {
+  if (typeof raw === 'boolean') return raw;
+  if (raw === 1) return true;
+  if (raw === 0) return false;
+  const str = String(raw ?? '').trim().toLowerCase();
+  if (str === 'true' || str === '1') return true;
+  if (str === 'false' || str === '0' || str === '') return false;
+  // Valor inválido (ex.: "sim", "INVALID") passa cru para o Zod acionar quarentena
+  return raw;
 }
 
 export function rowToObject<K extends SheetName>(sheetName: K, row: readonly unknown[] = []): AppState[K][number] {
@@ -183,7 +212,7 @@ export function rowToObject<K extends SheetName>(sheetName: K, row: readonly unk
   cols.forEach((col, i) => {
     const raw = row[i] ?? '';
     if (BOOL_COLS.has(col)) {
-      obj[col] = raw === true || raw === 1 || String(raw).toLowerCase() === 'true' || raw === '1';
+      obj[col] = parseSheetBoolean(raw);
     } else if (NUMERIC_COLS.has(col) && !(sheetName === 'Config' && col === 'valor')) {
       if (raw === '' || raw === null || raw === undefined) {
         obj[col] = col === 'total_parcelas' ? null : col === 'dia_fechamento' ? '' : 0;
@@ -254,6 +283,7 @@ export function createGoogleSheetsAdapter({
   let ensurePromise: Promise<string> | null = null;
   let quarantinedWarnings: SheetRowWarning[] = [];
   let quarantinedSheets = new Set<SheetName>();
+  const lastRowCountBySheet = new Map<SheetName, number>();
 
   async function apiFetch<T = Record<string, unknown>>(
     url: string,
@@ -411,7 +441,7 @@ export function createGoogleSheetsAdapter({
     await applyAlertFormatting(id, sheetsToFormat);
   }
 
-  async function loadAll(): Promise<AppState> {
+  async function loadAll(retried404 = false): Promise<AppState> {
     const id = await ensureSpreadsheet();
     const ranges = SHEET_NAMES.map((n) => `ranges=${encodeURIComponent(n)}`).join('&');
     const url = `https://sheets.googleapis.com/v4/spreadsheets/${id}/values:batchGet?${ranges}&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`;
@@ -419,6 +449,17 @@ export function createGoogleSheetsAdapter({
     try {
       res = await apiFetch(url);
     } catch (err) {
+      if (err instanceof GoogleApiError && err.status === 404 && !retried404) {
+        spreadsheetId = null;
+        ensurePromise = null;
+        lastRowCountBySheet.clear();
+        try {
+          storage?.removeItem(spreadsheetKey);
+        } catch {
+          // ignora
+        }
+        return loadAll(true);
+      }
       if (err instanceof GoogleApiError && err.status === 400) {
         const added = await ensureSchemaUpToDate(id);
         if (added.length > 0) {
@@ -439,6 +480,7 @@ export function createGoogleSheetsAdapter({
 
     SHEET_NAMES.forEach((name, idx) => {
       const rows = valueRanges[idx]?.values || [];
+      lastRowCountBySheet.set(name, rows.length);
       const dataRows = extractDataRows(name, rows);
       const validItems: unknown[] = [];
       const offset = isAlertRow(rows[0]) ? 3 : 2;
@@ -480,6 +522,28 @@ export function createGoogleSheetsAdapter({
     }
     const id = await ensureSpreadsheet();
     const values = buildSheetValues(sheetName, items);
+    const activeRowCount = values.length;
+    const prevRowCount = lastRowCountBySheet.get(sheetName);
+
+    // Se conhecemos o total de linhas anterior, preenchemos linhas excedentes com '' no MESMO PUT (1 requisição atômica)
+    if (prevRowCount !== undefined) {
+      const payloadValues = values.slice();
+      if (prevRowCount > activeRowCount) {
+        const emptyRow = SHEET_SCHEMAS[sheetName].map(() => '');
+        for (let i = activeRowCount; i < prevRowCount; i += 1) {
+          payloadValues.push(emptyRow);
+        }
+      }
+      await apiFetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(`${sheetName}!A1`)}?valueInputOption=RAW`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ values: payloadValues }),
+        }
+      );
+      lastRowCountBySheet.set(sheetName, activeRowCount);
+      return;
+    }
 
     await apiFetch(
       `https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(`${sheetName}!A1`)}?valueInputOption=RAW`,
@@ -488,7 +552,7 @@ export function createGoogleSheetsAdapter({
         body: JSON.stringify({ values }),
       }
     );
-    const clearRange = `${sheetName}!A${values.length + 1}:Z`;
+    const clearRange = `${sheetName}!A${activeRowCount + 1}:Z`;
     await apiFetch(
       `https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(clearRange)}:clear`,
       {
@@ -496,12 +560,14 @@ export function createGoogleSheetsAdapter({
         body: '{}',
       }
     );
+    lastRowCountBySheet.set(sheetName, activeRowCount);
   }
 
   return {
     mode: 'sheets',
     getSpreadsheetId: () => spreadsheetId,
     getQuarantinedWarnings: () => quarantinedWarnings.slice(),
+    isSheetQuarantined: (sheetName: SheetName) => quarantinedSheets.has(sheetName),
     ensureSpreadsheet,
     ensureSchemaUpToDate,
     loadAll,
