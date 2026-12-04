@@ -88,6 +88,13 @@ export function SistemaSection({
           <button type="submit" className="btn btn-sm">Salvar marcos</button>
         </div>
       </form>
+      <div
+        className="small mut num"
+        style={{ paddingTop: 10, borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+      >
+        <span>Minhas Finanças</span>
+        <span>Versão v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0'}</span>
+      </div>
     </section>
   );
 }

@@ -1,6 +1,6 @@
 {
   "name": "financas-app",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "PWA pessoal de controle financeiro com front-end estático e backend no Google Sheets.",
