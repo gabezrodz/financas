@@ -38,6 +38,11 @@ const THEME_KEY = 'financas_app_theme_v1';
 const MODE_KEY = 'financas_app_mode_v1';
 const MES_KEY = 'financas_app_mes_v1';
 
+export interface ToastContextValue {
+  toasts: readonly ToastItem[];
+  dismissToast: (id: number) => void;
+}
+
 export interface AppContextValue {
   route: RouteId;
   params: URLSearchParams;
@@ -52,10 +57,8 @@ export interface AppContextValue {
   pwaInstaller: PwaInstaller;
   showInstallBanner: boolean;
   authBanner: string | null;
-  toasts: readonly ToastItem[];
   snapshotVersion: number;
   adapterVersion: number;
-  renderTick: number;
   legacyState: Record<string, unknown>;
   navigate: (route: string, query?: string) => void;
   changeMes: (delta: number) => void;
@@ -63,7 +66,6 @@ export interface AppContextValue {
   toggleTheme: () => void;
   showToast: (msg: string, type?: ToastType, duration?: number) => void;
   dismissToast: (id: number) => void;
-  bumpRender: () => void;
   setAuthBanner: (msg: string | null) => void;
   handleReconnect: () => Promise<void>;
   handleAuthAction: () => Promise<void>;
@@ -74,10 +76,17 @@ export interface AppContextValue {
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
+const ToastContext = createContext<ToastContextValue | null>(null);
 
 export function useApp(): AppContextValue {
   const ctx = useContext(AppContext);
   if (!ctx) throw new Error('useApp deve ser usado dentro de <AppProvider>.');
+  return ctx;
+}
+
+export function useToasts(): ToastContextValue {
+  const ctx = useContext(ToastContext);
+  if (!ctx) throw new Error('useToasts deve ser usado dentro de <AppProvider>.');
   return ctx;
 }
 
@@ -130,7 +139,6 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
   const [authBanner, setAuthBanner] = useState<string | null>(null);
   const [showInstallBanner, setShowInstallBanner] = useState(() => pwaInstaller.shouldShowTopBanner());
   const [snapshotVersion, setSnapshotVersion] = useState(0);
-  const [renderTick, setRenderTick] = useState(0);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastIdRef = useRef(0);
   const reconnectingRef = useRef(false);
@@ -205,10 +213,6 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
   }
   const data = dataRef.current;
 
-  const bumpRender = useCallback(() => {
-    setRenderTick((t) => t + 1);
-  }, []);
-
   const dismissToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
@@ -269,35 +273,26 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
           .then(() => {
             resetViewUIState();
             setSnapshotVersion((v) => v + 1);
-            bumpRender();
           })
           .catch((err: unknown) => {
             const msg = err instanceof Error ? err.message : 'Não foi possível atualizar os dados da planilha.';
             showToast(msg, 'error');
-            bumpRender();
           });
         return;
       }
 
       selectAdapter();
-      bumpRender();
     });
-  }, [auth, bumpRender, localAdapter, resetViewUIState, selectAdapter, showToast]);
+  }, [auth, localAdapter, resetViewUIState, selectAdapter, showToast]);
 
   // Re-sincroniza ao voltar online
   useEffect(() => {
     const onOnline = () => {
-      dataRef.current
-        ?.refresh()
-        .then(() => {
-          setSnapshotVersion((v) => v + 1);
-          bumpRender();
-        })
-        .catch(() => {});
+      dataRef.current?.refresh().catch(() => {});
     };
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
-  }, [bumpRender]);
+  }, []);
 
   // Escape global para modais legados montados fora do React
   useEffect(() => {
@@ -335,18 +330,16 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
           setAuthState(auth.getState());
           setSavedMode(localStorage.getItem(MODE_KEY));
           setSnapshotVersion((v) => v + 1);
-          bumpRender();
         },
       });
       showToast('Conectado e sincronizado com o Google Planilhas no seu drive pessoal!', 'success');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Não foi possível autenticar ou sincronizar.';
       showToast(msg, 'error');
-      bumpRender();
     } finally {
       reconnectingRef.current = false;
     }
-  }, [auth, bumpRender, localAdapter, resetViewUIState, selectAdapter, showToast]);
+  }, [auth, localAdapter, resetViewUIState, selectAdapter, showToast]);
 
   const handleAuthAction = useCallback(async () => {
     if (auth.getState().signedIn) {
@@ -369,8 +362,7 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
     setSavedMode('test');
     selectAdapter();
     showToast('Modo de teste ativado com dados de exemplo.');
-    bumpRender();
-  }, [bumpRender, selectAdapter, showToast]);
+  }, [selectAdapter, showToast]);
 
   const handleExitTestMode = useCallback(() => {
     discardTestModeStorage({ localAdapter, storage: localStorage });
@@ -379,8 +371,7 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
     setSavedMode(null);
     resetViewUIState();
     showToast('Você saiu do modo de teste.');
-    bumpRender();
-  }, [bumpRender, localAdapter, resetViewUIState, showToast]);
+  }, [localAdapter, resetViewUIState, showToast]);
 
   const handleInstallApp = useCallback(async () => {
     const result = await pwaInstaller.triggerInstall();
@@ -437,6 +428,11 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
     data.gerarPrevistos(mes).catch(() => {});
   }, [data, mes, startup]);
 
+  const toastValue = useMemo<ToastContextValue>(
+    () => ({ toasts, dismissToast }),
+    [toasts, dismissToast]
+  );
+
   const value = useMemo<AppContextValue>(
     () => ({
       route,
@@ -452,10 +448,8 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
       pwaInstaller,
       showInstallBanner,
       authBanner,
-      toasts,
       snapshotVersion,
       adapterVersion,
-      renderTick,
       legacyState: legacyStateRef.current,
       navigate,
       changeMes,
@@ -463,7 +457,6 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
       toggleTheme,
       showToast,
       dismissToast,
-      bumpRender,
       setAuthBanner,
       handleReconnect,
       handleAuthAction,
@@ -486,17 +479,14 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
       pwaInstaller,
       showInstallBanner,
       authBanner,
-      toasts,
       snapshotVersion,
       adapterVersion,
-      renderTick,
       navigate,
       changeMes,
       selectMes,
       toggleTheme,
       showToast,
       dismissToast,
-      bumpRender,
       handleReconnect,
       handleAuthAction,
       handleStartTestMode,
@@ -506,7 +496,11 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
     ]
   );
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return (
+    <AppContext.Provider value={value}>
+      <ToastContext.Provider value={toastValue}>{children}</ToastContext.Provider>
+    </AppContext.Provider>
+  );
 }
 
 export { RECONNECT_SYNC_MESSAGE };

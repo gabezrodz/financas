@@ -5,7 +5,7 @@ import { SkeletonView } from '../shared/components/SkeletonView.tsx';
 import { ToastViewport } from '../shared/components/ToastViewport.tsx';
 import { TooltipPortal } from '../shared/components/TooltipPortal.tsx';
 import { WelcomeView } from '../features/welcome/WelcomeView.tsx';
-import { AppProvider, useApp, type AppProviderProps } from './AppProvider.tsx';
+import { AppProvider, useApp, useToasts, type AppProviderProps } from './AppProvider.tsx';
 
 const DashboardView = lazy(() =>
   import('../features/dashboard/DashboardView.tsx').then((m) => ({ default: m.DashboardView }))
@@ -71,6 +71,11 @@ function ActiveRouteView() {
   }
 }
 
+function ConnectedToastViewport() {
+  const { toasts, dismissToast } = useToasts();
+  return <ToastViewport toasts={toasts} onDismiss={dismissToast} />;
+}
+
 function AppContent() {
   const {
     route,
@@ -81,9 +86,7 @@ function AppContent() {
     data,
     authBanner,
     showInstallBanner,
-    toasts,
     adapterVersion,
-    dismissToast,
     navigate,
     changeMes,
     selectMes,
@@ -131,7 +134,7 @@ function AppContent() {
           </Suspense>
         </AppShell>
       )}
-      <ToastViewport toasts={toasts} onDismiss={dismissToast} />
+      <ConnectedToastViewport />
     </>
   );
 }

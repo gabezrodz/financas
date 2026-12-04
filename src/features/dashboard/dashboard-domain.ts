@@ -264,15 +264,56 @@ export function calcularVisaoAnual(
   ano: number | string,
   { lancamentos = [], recorrentes = [] }: { lancamentos?: readonly Lancamento[]; recorrentes?: readonly Recorrente[] } = {}
 ): VisaoAnualMes[] {
+  const prefix = `${ano}-`;
+  const porMes = new Map<string, Lancamento[]>();
+  for (const l of lancamentos || []) {
+    if (!l || !l.data || !l.data.startsWith(prefix)) continue;
+    const mes = l.data.slice(0, 7);
+    const bucket = porMes.get(mes);
+    if (bucket) bucket.push(l);
+    else porMes.set(mes, [l]);
+  }
+
   const meses: VisaoAnualMes[] = [];
   for (let m = 1; m <= 12; m += 1) {
     const mes = `${ano}-${String(m).padStart(2, '0')}`;
-    const res = calcularResumoMes(mes, { lancamentos, recorrentes });
+    const rawMes = porMes.get(mes) || [];
+    const projNaoMat = projetarRecorrentesNoMes(mes, recorrentes, rawMes).filter((p) => !p.materializado);
+
+    let entradasRealizadas = 0;
+    let entradasPrevistas = 0;
+    let saidasRealizadas = 0;
+    let saidasPrevistas = 0;
+
+    for (const l of rawMes) {
+      if (l.status === 'dispensado') continue;
+      const val = Number(l.valor) || 0;
+      if (l.tipo === 'entrada') {
+        if (l.status === 'realizado') entradasRealizadas += val;
+        else entradasPrevistas += val;
+      } else {
+        if (l.status === 'realizado') saidasRealizadas += val;
+        else saidasPrevistas += val;
+      }
+    }
+    for (const p of projNaoMat) {
+      const val = Number(p.valor) || 0;
+      if (p.tipo === 'entrada') {
+        if (p.status === 'realizado') entradasRealizadas += val;
+        else entradasPrevistas += val;
+      } else {
+        if (p.status === 'realizado') saidasRealizadas += val;
+        else saidasPrevistas += val;
+      }
+    }
+
+    const entradas = roundMoney(roundMoney(entradasRealizadas) + roundMoney(entradasPrevistas));
+    const saidas = roundMoney(roundMoney(saidasRealizadas) + roundMoney(saidasPrevistas));
     meses.push({
       mes,
-      entradas: res.entradasBase,
-      saidas: res.saidasTotal,
-      saldo: res.saldoProjetado,
+      entradas,
+      saidas,
+      saldo: roundMoney(entradas - saidas),
     });
   }
   return meses;

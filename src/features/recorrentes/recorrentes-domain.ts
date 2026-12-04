@@ -116,7 +116,12 @@ export function createRecorrente(input: RecorrenteInput | null | undefined, { id
   const data_inicio = String(input?.data_inicio || '').slice(0, 10);
   mesDeData(data_inicio);
   const data_fim = input?.data_fim ? String(input.data_fim).slice(0, 10) : '';
-  if (data_fim) mesDeData(data_fim);
+  if (data_fim) {
+    mesDeData(data_fim);
+    if (data_fim < data_inicio) {
+      throw new Error('Data de término não pode ser anterior à data de início.');
+    }
+  }
 
   const dia_vencimento = Math.max(1, Math.min(31, Number(input?.dia_vencimento) || Number(data_inicio.slice(8, 10)) || 1));
 
@@ -403,8 +408,6 @@ export function sincronizarPrevistosDaRecorrente(
   mesCorte: string
 ): { lancamentos: Lancamento[]; alterados: number } {
   parseMes(mesCorte);
-  const mesInicio = mesDeData(recorrenteAtualizada.data_inicio);
-  const corteEfetivo = mesInicio < mesCorte ? mesInicio : mesCorte;
   const next: Lancamento[] = [];
   let alterados = 0;
 
@@ -426,7 +429,7 @@ export function sincronizarPrevistosDaRecorrente(
       continue;
     }
 
-    if (mesLanc < corteEfetivo) {
+    if (mesLanc < mesCorte) {
       next.push(l);
       continue;
     }

@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import type { HistoricoContaEvento, HistoricoMetaEvento, Meta, TipoConta } from '../../core/schema.ts';
+import { useMemo, useState, type FormEvent } from 'react';
+import type { Meta, TipoConta } from '../../core/schema.ts';
 import {
   FRASE_CONFIRMACAO_EXCLUSAO_CONTA,
-  calcularPatrimonio,
   calcularProgressoMetas,
   type ContaComSaldo,
   type PatrimonioResumo,
@@ -88,10 +87,8 @@ type ModalState =
   | { type: 'hist-metas' };
 
 export function PatrimonioView() {
-  const { data, navigate, showToast, setAuthBanner, handleReconnect, snapshotVersion } = useApp();
+  const { data, navigate, showToast, setAuthBanner, handleReconnect } = useApp();
   const { snap, error, retry } = useSnapshot();
-  const [historicoContas, setHistoricoContas] = useState<HistoricoContaEvento[]>([]);
-  const [historicoMetas, setHistoricoMetas] = useState<HistoricoMetaEvento[]>([]);
 
   const [saldoContaId, setSaldoContaId] = useState<string | null>(null);
   const [saldoValor, setSaldoValor] = useState('');
@@ -104,24 +101,16 @@ export function PatrimonioView() {
   const [modal, setModal] = useState<ModalState>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([data.listHistoricoContas(), data.listHistoricoMetas()])
-      .then(([hc, hm]) => {
-        if (!active) return;
-        setHistoricoContas(hc);
-        setHistoricoMetas(hm);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [data, snapshotVersion]);
-
-  const pat = useMemo(
-    () => (snap ? calcularPatrimonio({ contas: snap.Contas, saldos: snap.Saldos }) : null),
+  const historicoContas = useMemo(
+    () => (snap ? snap.config.historico_contas.slice().reverse() : []),
     [snap]
   );
+  const historicoMetas = useMemo(
+    () => (snap ? snap.config.historico_metas.slice().reverse() : []),
+    [snap]
+  );
+
+  const pat = snap?.patrimonio ?? null;
   const metas = useMemo(() => (snap ? calcularProgressoMetas(snap.Metas) : []), [snap]);
   const contasInativas = useMemo(() => (snap ? snap.Contas.filter((c) => c.ativa === false) : []), [snap]);
   const metasArquivadas = useMemo(() => (snap ? snap.Metas.filter((m) => m.ativa === false) : []), [snap]);

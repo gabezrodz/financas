@@ -1,8 +1,6 @@
 import {
-  SUBCATEGORIAS_ENTRADA_INICIAIS,
   RESERVA_NOME,
-  RESERVA_PADRAO,
-  getDefaultPorcentagens,
+  createEmptyState,
   type AppState,
   type GrupoNome,
   type SheetName,
@@ -10,56 +8,7 @@ import {
 import { migrarEstadoV1ParaV2 } from '../migrations.ts';
 import type { StorageAdapter, StorageLike } from '../ports/storage-adapter.ts';
 
-export function createEmptyState(): AppState {
-  return {
-    Lancamentos: [],
-    Categorias: [
-      ...SUBCATEGORIAS_ENTRADA_INICIAIS.map((categoria, i) => ({
-        tipo: 'entrada' as const,
-        grupo: '',
-        categoria,
-        ordem: i + 1,
-        ativa: true,
-        tipo_investimento: '' as const,
-        obrigatoria: false,
-      })),
-      {
-        tipo: 'saida' as const,
-        grupo: 'Liberdade financeira',
-        categoria: RESERVA_NOME,
-        ordem: SUBCATEGORIAS_ENTRADA_INICIAIS.length + 1,
-        ativa: true,
-        tipo_investimento: 'reserva' as const,
-        obrigatoria: true,
-      },
-    ],
-    Cartoes: [],
-    Recorrentes: [],
-    Orcamento: [],
-    Metas: [
-      {
-        id: 'meta-reserva-obrigatoria',
-        nome: RESERVA_NOME,
-        valor_alvo: RESERVA_PADRAO.ideal,
-        prazo: '',
-        valor_atual: 0,
-        ativa: true,
-        categoria: RESERVA_NOME,
-        obrigatoria: true,
-      },
-    ],
-    Contas: [],
-    Saldos: [],
-    Config: [
-      { chave: 'porcentagens', valor: JSON.stringify(getDefaultPorcentagens()) },
-      { chave: 'moeda', valor: 'BRL' },
-      { chave: 'nome', valor: '' },
-    ],
-    Avisos: [],
-    Conquistas: [],
-    ValoresInvestimento: [],
-  };
-}
+export { createEmptyState };
 
 export function createDemoSeed(): AppState {
   const base = createEmptyState();
@@ -172,22 +121,33 @@ export function createLocalAdapter({
   function readRaw(): AppState {
     const raw = storage?.getItem(storageKey);
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<Record<SheetName, unknown[]>>;
-      const { state, changedSheets } = migrarEstadoV1ParaV2(parsed);
-      if (changedSheets.length > 0) {
-        storage?.setItem(storageKey, JSON.stringify(state));
+      try {
+        const parsed = JSON.parse(raw) as Partial<Record<SheetName, unknown[]>>;
+        if (parsed && typeof parsed === 'object') {
+          const { state, changedSheets } = migrarEstadoV1ParaV2(parsed);
+          if (changedSheets.length > 0) {
+            storage?.setItem(storageKey, JSON.stringify(state));
+          }
+          return state;
+        }
+      } catch {
+        // Storage local corrompido: reinicializa com estado limpo/demo sem travar o app
       }
-      return state;
     }
     const initial = seedDemo ? createDemoSeed() : createEmptyState();
-    storage?.setItem(storageKey, JSON.stringify(initial));
+    try {
+      storage?.setItem(storageKey, JSON.stringify(initial));
+    } catch {
+      // ignora erro de quota
+    }
     return initial;
   }
 
   return {
     mode: 'local',
     async loadAll() {
-      return structuredClone(readRaw());
+      // readRaw já cria um objeto novo a partir de JSON.parse / createEmptyState
+      return readRaw();
     },
     async saveAll(state) {
       storage?.setItem(storageKey, JSON.stringify(state));

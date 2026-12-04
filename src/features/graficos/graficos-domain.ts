@@ -182,6 +182,7 @@ export function calcularDadosGraficosMes({
   const todosDoMes = [...doMes, ...proj];
 
   let entradas = 0;
+  let saidasTotal = 0;
   let temRealizado = false;
   let temPrevisto = false;
   const grupoTotais = new Map<string, number>(GRUPOS.map((g) => [g.nome, 0]));
@@ -197,12 +198,15 @@ export function calcularDadosGraficosMes({
       continue;
     }
 
+    saidasTotal += val;
     if (grupoTotais.has(item.grupo)) {
       grupoTotais.set(item.grupo, (grupoTotais.get(item.grupo) || 0) + val);
     }
 
     const catNome = item.categoria || 'Sem categoria';
-    const prev = catMap.get(catNome) || { nome: catNome, grupo: item.grupo || '', pix: 0, cartao: 0, total: 0, itens: [] };
+    const grupoKey = item.grupo || '';
+    const catKey = `${grupoKey}::${catNome}`;
+    const prev = catMap.get(catKey) || { nome: catNome, grupo: grupoKey, pix: 0, cartao: 0, total: 0, itens: [] };
     if (item.forma_pagamento === 'cartao') prev.cartao += val;
     else prev.pix += val;
     prev.total += val;
@@ -214,7 +218,7 @@ export function calcularDadosGraficosMes({
       forma_pagamento: item.forma_pagamento || 'pix_dinheiro',
       status: item.status || 'realizado',
     });
-    catMap.set(catNome, prev);
+    catMap.set(catKey, prev);
   }
 
   entradas = roundMoney(entradas);
@@ -249,7 +253,7 @@ export function calcularDadosGraficosMes({
       categorias: catsDoGrupo,
     };
   });
-  const saidas = roundMoney(fluxoPorGrupo.reduce((acc, g) => acc + g.valor, 0));
+  const saidas = roundMoney(saidasTotal);
   for (const g of fluxoPorGrupo) {
     g.pct = saidas > 0 ? roundMoney((g.valor / saidas) * 100) : 0;
   }
@@ -259,7 +263,7 @@ export function calcularDadosGraficosMes({
   );
   const balanco = roundMoney(entradas - saidas);
 
-  const pat = calcularPatrimonio({ contas, saldos });
+  const pat = calcularPatrimonio({ contas, saldos, incluirEvolucao: false });
   const saldoEmConta = roundMoney(
     pat.porConta
       .filter((c) => c.tipo === 'conta_corrente' || c.tipo === 'carteira')

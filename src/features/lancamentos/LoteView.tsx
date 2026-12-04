@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { GRUPOS, type FormaPagamento, type GrupoNome, type StatusLancamento, type TipoLancamento } from '../../core/schema.ts';
 import {
   CAMPOS_REPLICAVEIS_LOTE,
@@ -48,6 +48,40 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
 
   const [ui, setUi] = useState<LoteUIState | null>(null);
   const [qtdRaw, setQtdRaw] = useState<string | null>(null);
+  const [draftRev, setDraftRev] = useState(0);
+  const pendingDraftRef = useRef<LoteUIState | null>(null);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+
+  useEffect(() => {
+    if (!ui || draftRev === 0) return;
+    pendingDraftRef.current = ui;
+    const timer = window.setTimeout(() => {
+      if (pendingDraftRef.current) {
+        saveLoteDraft(pendingDraftRef.current, { mode: modeRef.current });
+        pendingDraftRef.current = null;
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [draftRev, ui]);
+
+  useEffect(() => {
+    return () => {
+      if (pendingDraftRef.current) {
+        saveLoteDraft(pendingDraftRef.current, { mode: modeRef.current });
+        pendingDraftRef.current = null;
+      }
+    };
+  }, []);
+
+  const cartoesAtivos = useMemo(
+    () => (snap ? snap.Cartoes.filter((c) => c.ativo !== false) : []),
+    [snap]
+  );
+  const entradasCats = useMemo(
+    () => (snap ? snap.Categorias.filter((c) => c.tipo === 'entrada' && c.ativa !== false).map((c) => c.categoria) : []),
+    [snap]
+  );
 
   useEffect(() => {
     if (!snap || ui !== null) return;
@@ -96,9 +130,6 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
   if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
   if (!snap || !ui) return <SkeletonView />;
 
-  const cartoesAtivos = snap.Cartoes.filter((c) => c.ativo !== false);
-  const entradasCats = snap.Categorias.filter((c) => c.tipo === 'entrada' && c.ativa !== false).map((c) => c.categoria);
-
   function catsPorGrupo(grupo: string): string[] {
     return snap!.Categorias.filter((c) => c.tipo === 'saida' && c.grupo === grupo && c.ativa !== false).map(
       (c) => c.categoria
@@ -112,13 +143,14 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
   function updateUI(updater: (prev: LoteUIState) => LoteUIState, shouldPersist = true) {
     setUi((prev) => {
       if (!prev) return prev;
-      const next = updater(prev);
-      if (shouldPersist) saveLoteDraft(next, { mode });
-      return next;
+      return updater(prev);
     });
+    if (shouldPersist) setDraftRev((r) => r + 1);
   }
 
   function resetLote() {
+    pendingDraftRef.current = null;
+    setDraftRev(0);
     clearLoteDraft({ mode });
     setQtdRaw(null);
     setUi({
@@ -363,6 +395,8 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
     const linhasParaSalvar = ui!.linhas.slice();
     try {
       const salvos = await data.saveLancamentosBatch(linhasParaSalvar);
+      pendingDraftRef.current = null;
+      setDraftRev(0);
       clearLoteDraft({ mode });
       showToast(`${salvos.length} lançamento(s) salvo(s) na planilha!`, 'success');
       const depoisSnap = await data.getAllSnapshot();

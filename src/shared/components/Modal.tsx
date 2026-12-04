@@ -47,7 +47,7 @@ export function Modal({
   useEffect(() => {
     if (!open || !sheet || !panelRef.current) return;
     return attachSheetDragDismiss(panelRef.current, () => onCloseRef.current());
-  }, [open, sheet]);
+  }, [open, sheet, mounted]);
 
   if (!mounted) return null;
 

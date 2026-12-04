@@ -45,10 +45,25 @@ export function parseValorBRL(input: unknown, { allowZero = false }: { allowZero
 }
 
 export function mesDeData(isoDate: unknown): string {
-  if (typeof isoDate !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(isoDate)) {
+  if (typeof isoDate !== 'string') {
     throw new Error(`Data inválida: "${String(isoDate)}". Use AAAA-MM-DD.`);
   }
-  return isoDate.slice(0, 7);
+  const str = isoDate.trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/.exec(str);
+  if (!m) {
+    throw new Error(`Data inválida: "${String(isoDate)}". Use AAAA-MM-DD.`);
+  }
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) {
+    throw new Error(`Data inválida: "${String(isoDate)}". Use AAAA-MM-DD.`);
+  }
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) {
+    throw new Error(`Data inexistente no calendário: "${String(isoDate)}".`);
+  }
+  return `${m[1]}-${m[2]}`;
 }
 
 function normalizeSearch(text: unknown): string {

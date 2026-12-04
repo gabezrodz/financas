@@ -1,13 +1,13 @@
 import {
   SHEET_SCHEMAS,
   SHEET_NAMES,
-  SHEET_ROW_SCHEMAS,
+  createEmptyState,
+  validateSheetRowObject,
   type AppState,
   type SheetName,
 } from '../schema.ts';
 import { calcularAbasFaltantes, migrarEstadoV1ParaV2 } from '../migrations.ts';
 import { APP_CONFIG } from '../../config.ts';
-import { createEmptyState } from './local-adapter.ts';
 import { AuthExpiredError } from '../auth.ts';
 import { apiActivity } from '../api-activity.ts';
 import type { AuthProvider } from '../ports/auth-provider.ts';
@@ -88,7 +88,7 @@ export function extractDataRows(sheetName: SheetName, rows: readonly unknown[][]
 export function buildSheetValues<K extends SheetName>(sheetName: K, items: readonly AppState[K][number][] = []): unknown[][] {
   const header = SHEET_SCHEMAS[sheetName];
   if (!header) throw new Error(`Aba desconhecida: ${String(sheetName)}`);
-  return [[SHEET_ALERT_TEXT], [...header], ...(items || []).map((item) => objectToRow(sheetName, item as Record<string, unknown>))];
+  return [[SHEET_ALERT_TEXT], [...header], ...(items || []).map((item) => objectToRow(sheetName, item as unknown as Record<string, unknown>))];
 }
 
 export interface SheetMetaLike {
@@ -223,7 +223,7 @@ export function rowToObject<K extends SheetName>(sheetName: K, row: readonly unk
       obj[col] = String(raw);
     }
   });
-  return obj as AppState[K][number];
+  return obj as unknown as AppState[K][number];
 }
 
 export function validateSheetRow<K extends SheetName>(
@@ -231,17 +231,7 @@ export function validateSheetRow<K extends SheetName>(
   rawRow: readonly unknown[]
 ): { ok: true; data: AppState[K][number] } | { ok: false; reason: string } {
   const coerced = rowToObject(sheetName, rawRow);
-  const schema = SHEET_ROW_SCHEMAS[sheetName];
-  const parsed = schema.safeParse(coerced);
-  if (parsed.success) {
-    return { ok: true, data: parsed.data as AppState[K][number] };
-  }
-  const firstIssue = parsed.error.issues[0];
-  const pathStr = firstIssue?.path?.length ? firstIssue.path.join('.') : 'linha';
-  return {
-    ok: false,
-    reason: `${pathStr}: ${firstIssue?.message || 'valor inválido'}`,
-  };
+  return validateSheetRowObject(sheetName, coerced);
 }
 
 export function objectToRow(sheetName: SheetName, obj: Record<string, unknown> = {}): unknown[] {

@@ -1,9 +1,13 @@
 import {
   ESCOPOS_ORCAMENTO,
+  GRUPO_NOMES,
   MARCOS_PATRIMONIO_PADRAO,
   RESERVA_NOME,
   RESERVA_PADRAO,
+  TIPOS,
+  TIPOS_CONTA,
   TIPOS_INVESTIMENTO,
+  createEmptyState,
   getDefaultPorcentagens,
   validatePorcentagens,
   type AppState,
@@ -33,6 +37,7 @@ import {
   confirmarPrevisto,
   dispensarLancamento,
   filterLancamentos,
+  mesDeData,
   parseValorBRL,
   type LancamentoFiltros,
   type LancamentoInput,
@@ -50,7 +55,6 @@ import { calcularPatrimonio, validarEncerramentoConta, type PatrimonioResumo } f
 import { avaliarConquistas } from '../features/patrimonio/conquistas-domain.ts';
 import { calcularResumoLiberdade } from '../features/liberdade/liberdade-domain.ts';
 import { selecionarTetosParaCopiar } from '../features/orcamento/orcamento-domain.ts';
-import { createEmptyState } from './adapters/local-adapter.ts';
 import { AuthExpiredError } from './auth.ts';
 import { apiActivity } from './api-activity.ts';
 import type { SheetRowWarning, StorageAdapter, StorageLike } from './ports/storage-adapter.ts';
@@ -143,6 +147,8 @@ export function createDataService(
 ) {
   const effectiveCacheKey = cacheKey || `financas_app_cache_${adapter.mode || 'local'}_v1`;
   let state: AppState | null = null;
+  let cachedSnapshot: FullSnapshot | null = null;
+  let cachedStateRef: AppState | null = null;
   let loadPromise: Promise<AppState> | null = null;
   let loadGeneration = 0;
   let offlineReadOnly = false;
@@ -187,6 +193,8 @@ export function createDataService(
   }
 
   function writeCache(snapshot: AppState) {
+    // No modo local o próprio adapter já persiste em localStorage — evita dupla serialização JSON
+    if (adapter.mode === 'local') return;
     try {
       cacheStorage?.setItem(effectiveCacheKey, JSON.stringify({ snapshot, savedAt: new Date().toISOString() }));
     } catch {
@@ -214,6 +222,7 @@ export function createDataService(
         const loaded = await adapter.loadAll();
         if (gen !== loadGeneration) return state || { ...createEmptyState(), ...loaded };
         state = { ...createEmptyState(), ...loaded };
+        cachedSnapshot = null;
         offlineReadOnly = false;
         authRequired = false;
         lastSyncAt = new Date().toISOString();
@@ -230,6 +239,7 @@ export function createDataService(
         if (cached?.snapshot) {
           if (gen === loadGeneration) {
             state = { ...createEmptyState(), ...cached.snapshot };
+            cachedSnapshot = null;
             offlineReadOnly = true;
             authRequired = isAuth;
             lastSyncAt = cached.savedAt || lastSyncAt;
@@ -258,7 +268,8 @@ export function createDataService(
         await adapter.saveAll({ ...(state || createEmptyState()), [sheetName]: nextRows });
       }
       if (!state) state = createEmptyState();
-      state[sheetName] = nextRows;
+      state = { ...state, [sheetName]: nextRows };
+      cachedSnapshot = null;
       offlineReadOnly = false;
       authRequired = false;
       lastSyncAt = new Date().toISOString();
@@ -308,18 +319,21 @@ export function createDataService(
     },
 
     async refresh(): Promise<AppState> {
-      const loaded = await ensureLoaded(true);
-      notify();
-      return loaded;
+      return ensureLoaded(true);
     },
 
     async getAllSnapshot(): Promise<FullSnapshot> {
-      const s = await ensureLoaded();
-      return {
-        ...structuredClone(s),
-        config: parseConfigRows(s.Config),
-        patrimonio: calcularPatrimonio({ contas: s.Contas, saldos: s.Saldos }),
-      };
+      const loaded = await ensureLoaded();
+      const s = state || loaded;
+      if (!cachedSnapshot || cachedStateRef !== s) {
+        cachedStateRef = s;
+        cachedSnapshot = {
+          ...s,
+          config: parseConfigRows(s.Config),
+          patrimonio: calcularPatrimonio({ contas: s.Contas, saldos: s.Saldos }),
+        };
+      }
+      return cachedSnapshot;
     },
 
     async listLancamentos(mes?: string, filtros: LancamentoFiltros = {}): Promise<Lancamento[]> {
@@ -558,25 +572,46 @@ export function createDataService(
     ): Promise<Categoria> {
       return enqueueWrite(async () => {
         const s = await ensureLoaded();
+        if (!(TIPOS as readonly string[]).includes(cat.tipo)) {
+          throw new Error(`Tipo de categoria inválido: "${String(cat.tipo)}".`);
+        }
+        const grupoFinal = cat.tipo === 'saida' ? (cat.grupo || '') : '';
+        if (cat.tipo === 'saida' && !(GRUPO_NOMES as readonly string[]).includes(grupoFinal)) {
+          throw new Error(`Grupo inválido para categoria de saída: "${grupoFinal}".`);
+        }
+        const nomeLimpo = String(cat.categoria || '').trim();
+        if (!nomeLimpo) throw new Error('Nome da categoria é obrigatório.');
+
+        const normCat = (txt: string) => txt.trim().toLowerCase();
         const matchFn = (c: Categoria) =>
           oldKey
             ? c.tipo === oldKey.tipo && c.grupo === oldKey.grupo && c.categoria === oldKey.categoria
-            : c.tipo === cat.tipo && c.grupo === (cat.tipo === 'saida' ? cat.grupo || '' : '') && c.categoria === String(cat.categoria || '').trim();
+            : c.tipo === cat.tipo && c.grupo === grupoFinal && normCat(c.categoria) === normCat(nomeLimpo);
         const next = s.Categorias.slice();
         const idx = next.findIndex(matchFn);
         const existente = idx >= 0 ? next[idx] : null;
 
         if (existente?.obrigatoria) {
-          const novoNome = String(cat.categoria || '').trim();
           if (cat.ativa === false) {
             throw new Error(`A categoria "${existente.categoria}" é obrigatória e não pode ser desativada.`);
           }
-          if (novoNome && novoNome !== existente.categoria) {
+          if (nomeLimpo !== existente.categoria) {
             throw new Error(`A categoria "${existente.categoria}" é obrigatória e não pode ser renomeada.`);
           }
         }
 
-        const grupoFinal = cat.tipo === 'saida' ? (cat.grupo || '') : '';
+        // Impede duplicação de nome no mesmo (tipo, grupo) ao renomear
+        const colisao = next.findIndex(
+          (c, i) =>
+            i !== idx &&
+            c.tipo === cat.tipo &&
+            c.grupo === grupoFinal &&
+            normCat(c.categoria) === normCat(nomeLimpo)
+        );
+        if (colisao >= 0) {
+          throw new Error(`Já existe a categoria "${next[colisao].categoria}" neste grupo.`);
+        }
+
         const isLib = cat.tipo === 'saida' && grupoFinal === 'Liberdade financeira';
         const tipoInv: TipoInvestimento | '' = existente?.obrigatoria
           ? 'reserva'
@@ -588,23 +623,82 @@ export function createDataService(
         const record: Categoria = {
           tipo: cat.tipo,
           grupo: grupoFinal,
-          categoria: String(cat.categoria || '').trim(),
+          categoria: nomeLimpo,
           ordem: Number(cat.ordem) || (existente ? existente.ordem : s.Categorias.length + 1),
           ativa: cat.ativa !== false,
           tipo_investimento: tipoInv,
-          obrigatoria: Boolean(existente?.obrigatoria || cat.obrigatoria),
+          obrigatoria: Boolean(existente?.obrigatoria),
         };
-        if (!record.categoria) throw new Error('Nome da categoria é obrigatório.');
+
+        const isRename = Boolean(oldKey && existente && oldKey.categoria !== nomeLimpo);
+        const affectedSheets: SheetName[] = ['Categorias'];
+        let nextLancs: Lancamento[] | null = null;
+        let nextRecs: Recorrente[] | null = null;
+        let nextOrc: OrcamentoTeto[] | null = null;
+        let nextMetas: Meta[] | null = null;
+        let nextVals: ValorInvestimento[] | null = null;
+
+        if (isRename && oldKey) {
+          const oldName = oldKey.categoria;
+          if (s.Lancamentos.some((l) => l.tipo === oldKey.tipo && l.grupo === oldKey.grupo && l.categoria === oldName)) {
+            affectedSheets.push('Lancamentos');
+            nextLancs = s.Lancamentos.map((l) =>
+              l.tipo === oldKey.tipo && l.grupo === oldKey.grupo && l.categoria === oldName
+                ? { ...l, categoria: nomeLimpo }
+                : l
+            );
+          }
+          if (s.Recorrentes.some((r) => r.tipo === oldKey.tipo && r.grupo === oldKey.grupo && r.categoria === oldName)) {
+            affectedSheets.push('Recorrentes');
+            nextRecs = s.Recorrentes.map((r) =>
+              r.tipo === oldKey.tipo && r.grupo === oldKey.grupo && r.categoria === oldName
+                ? { ...r, categoria: nomeLimpo }
+                : r
+            );
+          }
+          if (oldKey.tipo === 'saida' && s.Orcamento.some((o) => o.escopo === 'categoria' && o.nome === oldName)) {
+            affectedSheets.push('Orcamento');
+            nextOrc = s.Orcamento.map((o) =>
+              o.escopo === 'categoria' && o.nome === oldName ? { ...o, nome: nomeLimpo } : o
+            );
+          }
+          if (isLib && s.Metas.some((m) => m.categoria === oldName)) {
+            affectedSheets.push('Metas');
+            nextMetas = s.Metas.map((m) => (m.categoria === oldName ? { ...m, categoria: nomeLimpo } : m));
+          }
+          if (isLib && s.ValoresInvestimento.some((v) => v.categoria === oldName)) {
+            affectedSheets.push('ValoresInvestimento');
+            nextVals = s.ValoresInvestimento.map((v) =>
+              v.categoria === oldName ? { ...v, categoria: nomeLimpo } : v
+            );
+          }
+        }
+
+        assertWritable(...affectedSheets);
         if (idx >= 0) next[idx] = record;
         else next.push(record);
         await commitSheet('Categorias', next);
+        if (nextLancs) await commitSheet('Lancamentos', nextLancs);
+        if (nextRecs) await commitSheet('Recorrentes', nextRecs);
+        if (nextOrc) await commitSheet('Orcamento', nextOrc);
+        if (nextMetas) await commitSheet('Metas', nextMetas);
+        if (nextVals) await commitSheet('ValoresInvestimento', nextVals);
         return record;
       });
     },
 
     async saveCategoriasAll(lista: readonly Categoria[]): Promise<Categoria[]> {
       return enqueueWrite(async () => {
-        await ensureLoaded();
+        const s = await ensureLoaded();
+        const obrigatorias = s.Categorias.filter((c) => c.obrigatoria || c.categoria === RESERVA_NOME);
+        for (const ob of obrigatorias) {
+          const mantida = lista.find(
+            (c) => c.tipo === ob.tipo && c.grupo === ob.grupo && c.categoria === ob.categoria
+          );
+          if (!mantida || mantida.ativa === false) {
+            throw new Error(`A categoria "${ob.categoria}" é obrigatória e não pode ser removida ou desativada.`);
+          }
+        }
         const next = lista.map((c, i) => ({ ...c, ordem: i + 1 }));
         await commitSheet('Categorias', next);
         return next;
@@ -642,13 +736,21 @@ export function createDataService(
         const s = await ensureLoaded();
         const nome = String(cartao?.nome || '').trim();
         if (!nome) throw new Error('Nome do cartão é obrigatório.');
+        let diaFechamento: number | '' = '';
+        if (cartao?.dia_fechamento !== undefined && cartao?.dia_fechamento !== null && String(cartao.dia_fechamento).trim() !== '') {
+          const parsedDia = Number(cartao.dia_fechamento);
+          if (!Number.isInteger(parsedDia) || parsedDia < 1 || parsedDia > 31) {
+            throw new Error('Dia de fechamento do cartão deve ser um inteiro entre 1 e 31.');
+          }
+          diaFechamento = parsedDia;
+        }
         const next = s.Cartoes.slice();
         const idx = cartao?.id ? next.findIndex((c) => c.id === cartao.id) : -1;
         const record: Cartao = {
           id: idx >= 0 ? next[idx].id : cartao?.id || makeId('card'),
           nome,
           cor: cartao?.cor || '#3B6FE0',
-          dia_fechamento: cartao?.dia_fechamento ? Number(cartao.dia_fechamento) : '',
+          dia_fechamento: diaFechamento,
           ativo: cartao?.ativo !== false,
         };
         if (idx >= 0) next[idx] = record;
@@ -682,19 +784,36 @@ export function createDataService(
         const next = s.Metas.slice();
         const idx = meta?.id ? next.findIndex((m) => m.id === meta.id) : -1;
         const existente = idx >= 0 ? next[idx] : null;
+        const valorAlvo = parseValorBRL(meta.valor_alvo);
+
+        let syncReservaCfg: ParsedConfig | null = null;
+        if (existente?.obrigatoria) {
+          const cfg = parseConfigRows(s.Config);
+          if (valorAlvo < cfg.reserva_minimo) {
+            throw new Error(`O valor ideal da reserva não pode ser menor que o mínimo (${cfg.reserva_minimo}).`);
+          }
+          if (cfg.reserva_ideal !== valorAlvo) {
+            syncReservaCfg = { ...cfg, reserva_ideal: valorAlvo };
+          }
+        }
+
+        assertWritable(...(syncReservaCfg ? (['Metas', 'Config'] as SheetName[]) : (['Metas'] as SheetName[])));
         const record: Meta = {
           id: existente ? existente.id : meta?.id || makeId('meta'),
           nome: existente?.obrigatoria ? existente.nome : nome,
-          valor_alvo: parseValorBRL(meta.valor_alvo),
+          valor_alvo: valorAlvo,
           prazo: String(meta?.prazo || ''),
           valor_atual: parseValorBRL(meta?.valor_atual ?? 0, { allowZero: true }),
           ativa: existente?.obrigatoria ? true : meta?.ativa !== false,
           categoria: existente?.obrigatoria ? RESERVA_NOME : String(meta?.categoria ?? existente?.categoria ?? '*'),
-          obrigatoria: Boolean(existente?.obrigatoria || meta?.obrigatoria),
+          obrigatoria: Boolean(existente?.obrigatoria),
         };
         if (idx >= 0) next[idx] = record;
         else next.push(record);
         await commitSheet('Metas', next);
+        if (syncReservaCfg) {
+          await commitSheet('Config', toConfigRows(syncReservaCfg));
+        }
         await syncConquistas();
         return record;
       });
@@ -707,6 +826,7 @@ export function createDataService(
         if (!categoria) throw new Error('Categoria de investimento é obrigatória.');
         const valor = parseValorBRL(registro?.valor, { allowZero: true });
         const dataStr = String(registro?.data || new Date().toISOString().slice(0, 10)).slice(0, 10);
+        mesDeData(dataStr);
         const record: ValorInvestimento = { data: dataStr, categoria, valor };
         const next = s.ValoresInvestimento.slice();
         const idx = next.findIndex((r) => r.data === record.data && r.categoria === record.categoria);
@@ -728,16 +848,24 @@ export function createDataService(
         const s = await ensureLoaded();
         const nome = String(conta?.nome || '').trim();
         if (!nome) throw new Error('Nome da conta é obrigatório.');
+        const tipo = String(conta?.tipo || 'conta_corrente');
+        if (!(TIPOS_CONTA as readonly string[]).includes(tipo)) {
+          throw new Error(`Tipo de conta inválido: "${tipo}".`);
+        }
         const saldo_inicial = parseValorBRL(conta?.saldo_inicial ?? 0, { allowZero: true });
+        const dataSaldo = String(conta?.data_saldo_inicial || new Date().toISOString().slice(0, 10)).slice(0, 10);
+        mesDeData(dataSaldo);
         const next = s.Contas.slice();
         const idx = conta?.id ? next.findIndex((c) => c.id === conta.id) : -1;
+        const existente = idx >= 0 ? next[idx] : null;
         const record: Conta = {
-          id: idx >= 0 ? next[idx].id : conta?.id || makeId('ct'),
+          id: existente ? existente.id : conta?.id || makeId('ct'),
           nome,
-          tipo: conta?.tipo || 'conta_corrente',
+          tipo,
           saldo_inicial,
-          data_saldo_inicial: String(conta?.data_saldo_inicial || new Date().toISOString().slice(0, 10)),
-          ativa: conta?.ativa !== false,
+          data_saldo_inicial: dataSaldo,
+          // Ciclo de vida (arquivar/excluir/reativar) passa obrigatoriamente por encerrarConta/reativarConta
+          ativa: existente ? existente.ativa : true,
         };
         if (idx >= 0) next[idx] = record;
         else next.push(record);
@@ -758,8 +886,10 @@ export function createDataService(
         const conta_id = String(registro?.conta_id || '').trim();
         if (!conta_id) throw new Error('Selecione uma conta.');
         const saldo = parseValorBRL(registro?.saldo, { allowZero: true });
+        const dataStr = String(registro?.data || new Date().toISOString().slice(0, 10)).slice(0, 10);
+        mesDeData(dataStr);
         const record: Saldo = {
-          data: String(registro?.data || new Date().toISOString().slice(0, 10)).slice(0, 10),
+          data: dataStr,
           conta_id,
           saldo,
         };
@@ -794,7 +924,8 @@ export function createDataService(
         const idx = s.Contas.findIndex((c) => c.id === conta_id);
         if (idx < 0) throw new Error('Conta não encontrada.');
         const conta = s.Contas[idx];
-        const pat = calcularPatrimonio({ contas: [conta], saldos: s.Saldos });
+        // Força ativa: true para apurar o saldo real mesmo em contas já arquivadas
+        const pat = calcularPatrimonio({ contas: [{ ...conta, ativa: true }], saldos: s.Saldos });
         const saldoAtual = pat.porConta[0]?.saldoAtual ?? Number(conta.saldo_inicial) ?? 0;
 
         const evento = validarEncerramentoConta({
@@ -940,7 +1071,7 @@ export function createDataService(
         const idx = s.Lancamentos.findIndex((l) => l.id === id);
         if (idx < 0) throw new Error('Lançamento não encontrado.');
         const dataLimpa = String(novaData || '').slice(0, 10);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(dataLimpa)) throw new Error('Data inválida (use AAAA-MM-DD).');
+        mesDeData(dataLimpa);
         const next = s.Lancamentos.slice();
         next[idx] = { ...next[idx], data: dataLimpa, status: 'previsto' };
         await commitSheet('Lancamentos', next);

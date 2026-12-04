@@ -9,7 +9,7 @@ import {
   type TipoInvestimento,
   type ValorInvestimento,
 } from '../../core/schema.ts';
-import { roundMoney, filterLancamentos } from '../lancamentos/lancamentos-domain.ts';
+import { roundMoney } from '../lancamentos/lancamentos-domain.ts';
 
 const INV_PALETTE = ['var(--s-amber)', 'var(--s-blue)', 'var(--s-teal)', 'var(--s-violet)', 'var(--s-green)', 'var(--s-magenta)'] as const;
 
@@ -151,24 +151,29 @@ export function calcularResumoLiberdade({
 
   const latestByCat = getUltimoValorPorCategoria(valoresInvestimento);
   const aportadoByCat = new Map<string, number>();
+  const aportesRealizados: Lancamento[] = [];
   let aportesMes = 0;
+  let entradasMesSum = 0;
 
   for (const l of lancamentos) {
-    if (!l || l.tipo !== 'saida' || l.grupo !== 'Liberdade financeira') continue;
-    if (l.status !== 'realizado') continue;
+    if (!l || l.status === 'dispensado') continue;
     const val = Number(l.valor) || 0;
-    aportadoByCat.set(l.categoria, roundMoney((aportadoByCat.get(l.categoria) || 0) + val));
-    if (mes && String(l.data || '').startsWith(mes)) {
-      aportesMes += val;
+    const dataStr = String(l.data || '');
+    if (mes && l.tipo === 'entrada' && dataStr.startsWith(mes)) {
+      entradasMesSum += val;
+      continue;
+    }
+    if (l.tipo === 'saida' && l.grupo === 'Liberdade financeira' && l.status === 'realizado') {
+      aportesRealizados.push(l);
+      aportadoByCat.set(l.categoria, roundMoney((aportadoByCat.get(l.categoria) || 0) + val));
+      if (mes && dataStr.startsWith(mes)) {
+        aportesMes += val;
+      }
     }
   }
   aportesMes = roundMoney(aportesMes);
 
-  const entradasMes = mes
-    ? roundMoney(
-        filterLancamentos(lancamentos, { mes, tipo: 'entrada' }).reduce((acc, l) => acc + (Number(l.valor) || 0), 0)
-      )
-    : 0;
+  const entradasMes = mes ? roundMoney(entradasMesSum) : 0;
   const pctGrupo = Number(config?.porcentagens?.['Liberdade financeira'] ?? 25);
   const alvoMes = roundMoney((entradasMes * pctGrupo) / 100);
 
@@ -241,8 +246,7 @@ export function calcularResumoLiberdade({
       };
     });
 
-  const ultimosAportes = lancamentos
-    .filter((l) => l && l.tipo === 'saida' && l.grupo === 'Liberdade financeira' && l.status === 'realizado')
+  const ultimosAportes = aportesRealizados
     .sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')))
     .slice(0, 8);
 

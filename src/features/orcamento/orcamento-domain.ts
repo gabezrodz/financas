@@ -48,20 +48,36 @@ export function avaliarOrcamentoMes(
   mes: string,
   { lancamentos = [], tetos = [] }: { lancamentos?: readonly Lancamento[]; tetos?: readonly OrcamentoTeto[] } = {}
 ): AvaliacaoOrcamento[] {
-  const saidas = filterLancamentos(lancamentos, { mes, tipo: 'saida' });
   const tetosDoMes = (tetos || []).filter((t) => t.mes === mes);
+  if (!tetosDoMes.length) return [];
+
+  const byGrupo = new Map<string, { realizado: number; previsto: number }>();
+  const byCategoria = new Map<string, { realizado: number; previsto: number }>();
+
+  for (const s of filterLancamentos(lancamentos, { mes, tipo: 'saida' })) {
+    const val = Number(s.valor) || 0;
+    const isReal = s.status === 'realizado';
+    if (s.grupo) {
+      const acc = byGrupo.get(s.grupo) || { realizado: 0, previsto: 0 };
+      if (isReal) acc.realizado += val;
+      else acc.previsto += val;
+      byGrupo.set(s.grupo, acc);
+    }
+    if (s.categoria) {
+      const acc = byCategoria.get(s.categoria) || { realizado: 0, previsto: 0 };
+      if (isReal) acc.realizado += val;
+      else acc.previsto += val;
+      byCategoria.set(s.categoria, acc);
+    }
+  }
 
   return tetosDoMes.map((teto) => {
-    let realizado = 0;
-    let previsto = 0;
-    for (const s of saidas) {
-      const match = teto.escopo === 'grupo' ? s.grupo === teto.nome : s.categoria === teto.nome;
-      if (!match) continue;
-      if (s.status === 'realizado') realizado += Number(s.valor) || 0;
-      else previsto += Number(s.valor) || 0;
-    }
-    realizado = roundMoney(realizado);
-    previsto = roundMoney(previsto);
+    const acc = (teto.escopo === 'grupo' ? byGrupo.get(teto.nome) : byCategoria.get(teto.nome)) || {
+      realizado: 0,
+      previsto: 0,
+    };
+    const realizado = roundMoney(acc.realizado);
+    const previsto = roundMoney(acc.previsto);
     const total = roundMoney(realizado + previsto);
     const limite = roundMoney(Number(teto.valor_teto) || 0);
     const { percentual, alerta } = classificarAlerta(total, limite);

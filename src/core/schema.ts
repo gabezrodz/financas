@@ -1,4 +1,4 @@
-import { z } from 'zod';
+// Definições canônicas das 12 abas do Google Sheets e contratos de domínio.
 
 export const SHEET_SCHEMAS = Object.freeze({
   Lancamentos: Object.freeze([
@@ -146,150 +146,331 @@ export const CORES_CARTOES_SUGERIDAS = Object.freeze([
 ] as const);
 
 // =========================================================================
-// Schemas Zod canônicos (contratos estáticos + validação runtime na borda)
+// Contratos de tipo das 12 abas + validador runtime puro (zero dependências)
 // =========================================================================
 
-export const LancamentoSchema = z.object({
-  id: z.string().min(1),
-  data: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
-  tipo: z.enum(TIPOS),
-  valor: z.number().finite(),
-  descricao: z.string(),
-  forma_pagamento: z.union([z.enum(FORMAS_PAGAMENTO), z.literal('')]),
-  cartao_id: z.string(),
-  grupo: z.string(),
-  categoria: z.string(),
-  status: z.enum(STATUS_LANCAMENTO),
-  recorrencia_id: z.string(),
-  parcela: z.string(),
-  conta_id: z.string(),
-  criado_em: z.string(),
-});
-export type Lancamento = z.infer<typeof LancamentoSchema>;
+export interface Lancamento {
+  id: string;
+  data: string;
+  tipo: TipoLancamento;
+  valor: number;
+  descricao: string;
+  forma_pagamento: FormaPagamento | '';
+  cartao_id: string;
+  grupo: string;
+  categoria: string;
+  status: StatusLancamento;
+  recorrencia_id: string;
+  parcela: string;
+  conta_id: string;
+  criado_em: string;
+}
 
-export const CategoriaSchema = z.object({
-  tipo: z.enum(TIPOS),
-  grupo: z.string(),
-  categoria: z.string().min(1),
-  ordem: z.number().finite(),
-  ativa: z.boolean(),
-  tipo_investimento: z.union([z.enum(TIPOS_INVESTIMENTO), z.literal('')]),
-  obrigatoria: z.boolean(),
-});
-export type Categoria = z.infer<typeof CategoriaSchema>;
+export interface Categoria {
+  tipo: TipoLancamento;
+  grupo: string;
+  categoria: string;
+  ordem: number;
+  ativa: boolean;
+  tipo_investimento: TipoInvestimento | '';
+  obrigatoria: boolean;
+}
 
-export const CartaoSchema = z.object({
-  id: z.string().min(1),
-  nome: z.string().min(1),
-  cor: z.string(),
-  dia_fechamento: z.union([z.number().finite(), z.literal('')]),
-  ativo: z.boolean(),
-});
-export type Cartao = z.infer<typeof CartaoSchema>;
+export interface Cartao {
+  id: string;
+  nome: string;
+  cor: string;
+  dia_fechamento: number | '';
+  ativo: boolean;
+}
 
-export const RecorrenteSchema = z.object({
-  id: z.string().min(1),
-  descricao: z.string().min(1),
-  tipo: z.enum(TIPOS),
-  valor_estimado: z.number().finite(),
-  valor_variavel: z.boolean(),
-  forma_pagamento: z.union([z.enum(FORMAS_PAGAMENTO), z.literal('')]),
-  cartao_id: z.string(),
-  grupo: z.string(),
-  categoria: z.string(),
-  dia_vencimento: z.number().finite(),
-  modalidade: z.enum(MODALIDADES_RECORRENTE),
-  total_parcelas: z.number().finite().nullable(),
-  parcela_inicial: z.number().finite(),
-  data_inicio: z.string(),
-  data_fim: z.string(),
-  ativa: z.boolean(),
-});
-export type Recorrente = z.infer<typeof RecorrenteSchema>;
+export interface Recorrente {
+  id: string;
+  descricao: string;
+  tipo: TipoLancamento;
+  valor_estimado: number;
+  valor_variavel: boolean;
+  forma_pagamento: FormaPagamento | '';
+  cartao_id: string;
+  grupo: string;
+  categoria: string;
+  dia_vencimento: number;
+  modalidade: ModalidadeRecorrente;
+  total_parcelas: number | null;
+  parcela_inicial: number;
+  data_inicio: string;
+  data_fim: string;
+  ativa: boolean;
+}
 
-export const OrcamentoSchema = z.object({
-  mes: z.string().regex(/^\d{4}-\d{2}$/),
-  escopo: z.enum(ESCOPOS_ORCAMENTO),
-  nome: z.string().min(1),
-  valor_teto: z.number().finite(),
-});
-export type OrcamentoTeto = z.infer<typeof OrcamentoSchema>;
+export interface OrcamentoTeto {
+  mes: string;
+  escopo: EscopoOrcamento;
+  nome: string;
+  valor_teto: number;
+}
 
-export const MetaSchema = z.object({
-  id: z.string().min(1),
-  nome: z.string().min(1),
-  valor_alvo: z.number().finite(),
-  prazo: z.string(),
-  valor_atual: z.number().finite(),
-  ativa: z.boolean(),
-  categoria: z.string(),
-  obrigatoria: z.boolean(),
-});
-export type Meta = z.infer<typeof MetaSchema>;
+export interface Meta {
+  id: string;
+  nome: string;
+  valor_alvo: number;
+  prazo: string;
+  valor_atual: number;
+  ativa: boolean;
+  categoria: string;
+  obrigatoria: boolean;
+}
 
-export const ContaSchema = z.object({
-  id: z.string().min(1),
-  nome: z.string().min(1),
-  tipo: z.union([z.enum(TIPOS_CONTA), z.string()]),
-  saldo_inicial: z.number().finite(),
-  data_saldo_inicial: z.string(),
-  ativa: z.boolean(),
-});
-export type Conta = z.infer<typeof ContaSchema>;
+export interface Conta {
+  id: string;
+  nome: string;
+  tipo: TipoConta | string;
+  saldo_inicial: number;
+  data_saldo_inicial: string;
+  ativa: boolean;
+}
 
-export const SaldoSchema = z.object({
-  data: z.string().min(1),
-  conta_id: z.string().min(1),
-  saldo: z.number().finite(),
-});
-export type Saldo = z.infer<typeof SaldoSchema>;
+export interface Saldo {
+  data: string;
+  conta_id: string;
+  saldo: number;
+}
 
-export const ConfigRowSchema = z.object({
-  chave: z.string().min(1),
-  valor: z.string(),
-});
-export type ConfigRow = z.infer<typeof ConfigRowSchema>;
+export interface ConfigRow {
+  chave: string;
+  valor: string;
+}
 
-export const AvisoSchema = z.object({
-  id: z.string(),
-  tipo: z.string().min(1),
-  ref_id: z.string(),
-  chave: z.string().min(1),
-  dispensado_em: z.string(),
-});
-export type Aviso = z.infer<typeof AvisoSchema>;
+export interface Aviso {
+  id: string;
+  tipo: string;
+  ref_id: string;
+  chave: string;
+  dispensado_em: string;
+}
 
-export const ConquistaSchema = z.object({
-  id: z.string().min(1),
-  tipo: z.string().min(1),
-  ref: z.string(),
-  valor: z.number().finite(),
-  atingido_em: z.string(),
-  visto: z.boolean(),
-});
-export type Conquista = z.infer<typeof ConquistaSchema>;
+export interface Conquista {
+  id: string;
+  tipo: string;
+  ref: string;
+  valor: number;
+  atingido_em: string;
+  visto: boolean;
+}
 
-export const ValorInvestimentoSchema = z.object({
-  data: z.string().min(1),
-  categoria: z.string().min(1),
-  valor: z.number().finite(),
-});
-export type ValorInvestimento = z.infer<typeof ValorInvestimentoSchema>;
+export interface ValorInvestimento {
+  data: string;
+  categoria: string;
+  valor: number;
+}
 
-export const SHEET_ROW_SCHEMAS: Record<SheetName, z.ZodTypeAny> = {
-  Lancamentos: LancamentoSchema,
-  Categorias: CategoriaSchema,
-  Cartoes: CartaoSchema,
-  Recorrentes: RecorrenteSchema,
-  Orcamento: OrcamentoSchema,
-  Metas: MetaSchema,
-  Contas: ContaSchema,
-  Saldos: SaldoSchema,
-  Config: ConfigRowSchema,
-  Avisos: AvisoSchema,
-  Conquistas: ConquistaSchema,
-  ValoresInvestimento: ValorInvestimentoSchema,
-};
+function isStr(v: unknown): v is string {
+  return typeof v === 'string';
+}
+function isNonEmptyStr(v: unknown): v is string {
+  return typeof v === 'string' && v.length > 0;
+}
+function isFiniteNum(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+function isBool(v: unknown): v is boolean {
+  return typeof v === 'boolean';
+}
+function isOneOf<T extends string>(v: unknown, list: readonly T[]): v is T {
+  return typeof v === 'string' && (list as readonly string[]).includes(v);
+}
+function isIsoDatePrefix(v: unknown): boolean {
+  return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v);
+}
+
+type RowValidationResult<T> = { ok: true; data: T } | { ok: false; reason: string };
+
+function fail(field: string, msg: string): { ok: false; reason: string } {
+  return { ok: false, reason: `${field}: ${msg}` };
+}
+
+export function validateSheetRowObject<K extends SheetName>(
+  sheetName: K,
+  raw: unknown
+): RowValidationResult<AppState[K][number]> {
+  if (!raw || typeof raw !== 'object') return fail('linha', 'objeto inválido');
+  const r = raw as Record<string, unknown>;
+
+  switch (sheetName) {
+    case 'Lancamentos': {
+      if (!isNonEmptyStr(r.id)) return fail('id', 'obrigatório');
+      if (!isIsoDatePrefix(r.data)) return fail('data', 'formato AAAA-MM-DD inválido');
+      if (!isOneOf(r.tipo, TIPOS)) return fail('tipo', 'deve ser entrada ou saida');
+      if (!isFiniteNum(r.valor)) return fail('valor', 'número inválido');
+      if (!isStr(r.descricao)) return fail('descricao', 'texto inválido');
+      if (!(r.forma_pagamento === '' || isOneOf(r.forma_pagamento, FORMAS_PAGAMENTO))) {
+        return fail('forma_pagamento', 'forma de pagamento inválida');
+      }
+      if (!isStr(r.cartao_id) || !isStr(r.grupo) || !isStr(r.categoria)) return fail('classificacao', 'texto inválido');
+      if (!isOneOf(r.status, STATUS_LANCAMENTO)) return fail('status', 'status inválido');
+      if (!isStr(r.recorrencia_id) || !isStr(r.parcela) || !isStr(r.conta_id) || !isStr(r.criado_em)) {
+        return fail('metadados', 'texto inválido');
+      }
+      return { ok: true, data: r as unknown as AppState[K][number] };
+    }
+    case 'Categorias': {
+      if (!isOneOf(r.tipo, TIPOS)) return fail('tipo', 'inválido');
+      if (!isStr(r.grupo)) return fail('grupo', 'inválido');
+      if (!isNonEmptyStr(r.categoria)) return fail('categoria', 'obrigatória');
+      if (!isFiniteNum(r.ordem)) return fail('ordem', 'número inválido');
+      if (!isBool(r.ativa)) return fail('ativa', 'booleano inválido');
+      if (!(r.tipo_investimento === '' || isOneOf(r.tipo_investimento, TIPOS_INVESTIMENTO))) {
+        return fail('tipo_investimento', 'tipo de investimento inválido');
+      }
+      if (!isBool(r.obrigatoria)) return fail('obrigatoria', 'booleano inválido');
+      return { ok: true, data: r as unknown as AppState[K][number] };
+    }
+    case 'Cartoes': {
+      if (!isNonEmptyStr(r.id)) return fail('id', 'obrigatório');
+      if (!isNonEmptyStr(r.nome)) return fail('nome', 'obrigatório');
+      if (!isStr(r.cor)) return fail('cor', 'inválida');
+      if (!(r.dia_fechamento === '' || isFiniteNum(r.dia_fechamento))) {
+        return fail('dia_fechamento', 'número inválido');
+      }
+      if (!isBool(r.ativo)) return fail('ativo', 'booleano inválido');
+      return { ok: true, data: r as unknown as AppState[K][number] };
+    }
+    case 'Recorrentes': {
+      if (!isNonEmptyStr(r.id)) return fail('id', 'obrigatório');
+      if (!isNonEmptyStr(r.descricao)) return fail('descricao', 'obrigatória');
+      if (!isOneOf(r.tipo, TIPOS)) return fail('tipo', 'inválido');
+      if (!isFiniteNum(r.valor_estimado)) return fail('valor_estimado', 'número inválido');
+      if (!isBool(r.valor_variavel)) return fail('valor_variavel', 'booleano inválido');
+      if (!(r.forma_pagamento === '' || isOneOf(r.forma_pagamento, FORMAS_PAGAMENTO))) {
+        return fail('forma_pagamento', 'forma de pagamento inválida');
+      }
+      if (!isStr(r.cartao_id) || !isStr(r.grupo) || !isStr(r.categoria)) return fail('classificacao', 'inválida');
+      if (!isFiniteNum(r.dia_vencimento)) return fail('dia_vencimento', 'número inválido');
+      if (!isOneOf(r.modalidade, MODALIDADES_RECORRENTE)) return fail('modalidade', 'inválida');
+      if (!(r.total_parcelas === null || isFiniteNum(r.total_parcelas))) {
+        return fail('total_parcelas', 'número inválido');
+      }
+      if (!isFiniteNum(r.parcela_inicial)) return fail('parcela_inicial', 'número inválido');
+      if (!isStr(r.data_inicio) || !isStr(r.data_fim)) return fail('data', 'inválida');
+      if (!isBool(r.ativa)) return fail('ativa', 'booleano inválido');
+      return { ok: true, data: r as unknown as AppState[K][number] };
+    }
+    case 'Orcamento': {
+      if (!isStr(r.mes) || !/^\d{4}-\d{2}$/.test(r.mes)) return fail('mes', 'formato AAAA-MM inválido');
+      if (!isOneOf(r.escopo, ESCOPOS_ORCAMENTO)) return fail('escopo', 'inválido');
+      if (!isNonEmptyStr(r.nome)) return fail('nome', 'obrigatório');
+      if (!isFiniteNum(r.valor_teto)) return fail('valor_teto', 'número inválido');
+      return { ok: true, data: r as unknown as AppState[K][number] };
+    }
+    case 'Metas': {
+      if (!isNonEmptyStr(r.id)) return fail('id', 'obrigatório');
+      if (!isNonEmptyStr(r.nome)) return fail('nome', 'obrigatório');
+      if (!isFiniteNum(r.valor_alvo)) return fail('valor_alvo', 'número inválido');
+      if (!isStr(r.prazo)) return fail('prazo', 'inválido');
+      if (!isFiniteNum(r.valor_atual)) return fail('valor_atual', 'número inválido');
+      if (!isBool(r.ativa)) return fail('ativa', 'booleano inválido');
+      if (!isStr(r.categoria)) return fail('categoria', 'inválida');
+      if (!isBool(r.obrigatoria)) return fail('obrigatoria', 'booleano inválido');
+      return { ok: true, data: r as unknown as AppState[K][number] };
+    }
+    case 'Contas': {
+      if (!isNonEmptyStr(r.id)) return fail('id', 'obrigatório');
+      if (!isNonEmptyStr(r.nome)) return fail('nome', 'obrigatório');
+      if (!isStr(r.tipo)) return fail('tipo', 'inválido');
+      if (!isFiniteNum(r.saldo_inicial)) return fail('saldo_inicial', 'número inválido');
+      if (!isStr(r.data_saldo_inicial)) return fail('data_saldo_inicial', 'inválida');
+      if (!isBool(r.ativa)) return fail('ativa', 'booleano inválido');
+      return { ok: true, data: r as unknown as AppState[K][number] };
+    }
+    case 'Saldos': {
+      if (!isNonEmptyStr(r.data)) return fail('data', 'obrigatória');
+      if (!isNonEmptyStr(r.conta_id)) return fail('conta_id', 'obrigatório');
+      if (!isFiniteNum(r.saldo)) return fail('saldo', 'número inválido');
+      return { ok: true, data: r as unknown as AppState[K][number] };
+    }
+    case 'Config': {
+      if (!isNonEmptyStr(r.chave)) return fail('chave', 'obrigatória');
+      if (!isStr(r.valor)) return fail('valor', 'texto inválido');
+      return { ok: true, data: r as unknown as AppState[K][number] };
+    }
+    case 'Avisos': {
+      if (!isStr(r.id)) return fail('id', 'inválido');
+      if (!isNonEmptyStr(r.tipo)) return fail('tipo', 'obrigatório');
+      if (!isStr(r.ref_id)) return fail('ref_id', 'inválido');
+      if (!isNonEmptyStr(r.chave)) return fail('chave', 'obrigatória');
+      if (!isStr(r.dispensado_em)) return fail('dispensado_em', 'inválido');
+      return { ok: true, data: r as unknown as AppState[K][number] };
+    }
+    case 'Conquistas': {
+      if (!isNonEmptyStr(r.id)) return fail('id', 'obrigatório');
+      if (!isNonEmptyStr(r.tipo)) return fail('tipo', 'obrigatório');
+      if (!isStr(r.ref)) return fail('ref', 'inválido');
+      if (!isFiniteNum(r.valor)) return fail('valor', 'número inválido');
+      if (!isStr(r.atingido_em)) return fail('atingido_em', 'inválido');
+      if (!isBool(r.visto)) return fail('visto', 'booleano inválido');
+      return { ok: true, data: r as unknown as AppState[K][number] };
+    }
+    case 'ValoresInvestimento': {
+      if (!isNonEmptyStr(r.data)) return fail('data', 'obrigatória');
+      if (!isNonEmptyStr(r.categoria)) return fail('categoria', 'obrigatória');
+      if (!isFiniteNum(r.valor)) return fail('valor', 'número inválido');
+      return { ok: true, data: r as unknown as AppState[K][number] };
+    }
+    default:
+      return fail('aba', `desconhecida: ${String(sheetName)}`);
+  }
+}
+
+export function createEmptyState(): AppState {
+  return {
+    Lancamentos: [],
+    Categorias: [
+      ...SUBCATEGORIAS_ENTRADA_INICIAIS.map((categoria, i) => ({
+        tipo: 'entrada' as const,
+        grupo: '',
+        categoria,
+        ordem: i + 1,
+        ativa: true,
+        tipo_investimento: '' as const,
+        obrigatoria: false,
+      })),
+      {
+        tipo: 'saida' as const,
+        grupo: 'Liberdade financeira',
+        categoria: RESERVA_NOME,
+        ordem: SUBCATEGORIAS_ENTRADA_INICIAIS.length + 1,
+        ativa: true,
+        tipo_investimento: 'reserva' as const,
+        obrigatoria: true,
+      },
+    ],
+    Cartoes: [],
+    Recorrentes: [],
+    Orcamento: [],
+    Metas: [
+      {
+        id: 'meta-reserva-obrigatoria',
+        nome: RESERVA_NOME,
+        valor_alvo: RESERVA_PADRAO.ideal,
+        prazo: '',
+        valor_atual: 0,
+        ativa: true,
+        categoria: RESERVA_NOME,
+        obrigatoria: true,
+      },
+    ],
+    Contas: [],
+    Saldos: [],
+    Config: [
+      { chave: 'porcentagens', valor: JSON.stringify(getDefaultPorcentagens()) },
+      { chave: 'moeda', valor: 'BRL' },
+      { chave: 'nome', valor: '' },
+    ],
+    Avisos: [],
+    Conquistas: [],
+    ValoresInvestimento: [],
+  };
+}
 
 export interface AppState {
   Lancamentos: Lancamento[];

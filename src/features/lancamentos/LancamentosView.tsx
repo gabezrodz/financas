@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { GRUPOS, type Lancamento } from '../../core/schema.ts';
 import {
   confirmarPrevisto,
@@ -25,9 +25,10 @@ export function LancamentosView() {
 
   const aba = params.get('aba') === 'lote' ? 'lote' : 'extrato';
   const mode = data.getMode();
-  const hasSavedDraft = Boolean(loadLoteDraft({ mode })?.etapa === 2);
+  const hasSavedDraft = useMemo(() => Boolean(loadLoteDraft({ mode })?.etapa === 2), [aba, mode]);
 
   const [busca, setBusca] = useState('');
+  const deferredBusca = useDeferredValue(busca);
   const [tipo, setTipo] = useState('');
   const [status, setStatus] = useState('');
   const [forma, setForma] = useState('');
@@ -65,13 +66,46 @@ export function LancamentosView() {
       forma_pagamento: forma,
       cartao_id: cartaoId,
       status,
-      busca,
+      busca: deferredBusca,
     }).sort((a, b) => b.data.localeCompare(a.data));
-  }, [busca, cartaoId, effectiveCat, forma, grupo, mes, snap, status, tipo]);
+  }, [cartaoId, deferredBusca, effectiveCat, forma, grupo, mes, snap, status, tipo]);
 
   useEffect(() => {
     setPage(1);
-  }, [busca, cartaoId, effectiveCat, forma, grupo, mes, status, tipo]);
+  }, [cartaoId, deferredBusca, effectiveCat, forma, grupo, mes, status, tipo]);
+
+  const { entradas, saidas, saldo } = useMemo(() => {
+    let ent = 0;
+    let sai = 0;
+    for (const l of lista) {
+      if (l.tipo === 'entrada') ent += l.valor;
+      else sai += l.valor;
+    }
+    const entradasR = roundMoney(ent);
+    const saidasR = roundMoney(sai);
+    return { entradas: entradasR, saidas: saidasR, saldo: roundMoney(entradasR - saidasR) };
+  }, [lista]);
+
+  const entradasCatOpts = useMemo(
+    () => categoriasFiltraveis.filter((c) => c.tipo === 'entrada'),
+    [categoriasFiltraveis]
+  );
+  const saidasCatPorGrupo = useMemo(
+    () =>
+      GRUPOS.map((g) => ({
+        grupo: g.nome,
+        itens: categoriasFiltraveis.filter((c) => c.tipo === 'saida' && c.grupo === g.nome),
+      })).filter((x) => x.itens.length > 0),
+    [categoriasFiltraveis]
+  );
+  const cartoesAtivos = useMemo(
+    () => (snap ? snap.Cartoes.filter((c) => c.ativo !== false) : []),
+    [snap]
+  );
+  const cartoesInativos = useMemo(
+    () => (snap ? snap.Cartoes.filter((c) => c.ativo === false) : []),
+    [snap]
+  );
 
   const totalPages = Math.max(1, Math.ceil(lista.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -130,19 +164,6 @@ export function LancamentosView() {
 
   if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
   if (!snap) return <SkeletonView />;
-
-  const entradas = roundMoney(lista.filter((l) => l.tipo === 'entrada').reduce((a, b) => a + b.valor, 0));
-  const saidas = roundMoney(lista.filter((l) => l.tipo === 'saida').reduce((a, b) => a + b.valor, 0));
-  const saldo = roundMoney(entradas - saidas);
-
-  const entradasCatOpts = categoriasFiltraveis.filter((c) => c.tipo === 'entrada');
-  const saidasCatPorGrupo = GRUPOS.map((g) => ({
-    grupo: g.nome,
-    itens: categoriasFiltraveis.filter((c) => c.tipo === 'saida' && c.grupo === g.nome),
-  })).filter((x) => x.itens.length > 0);
-
-  const cartoesAtivos = snap.Cartoes.filter((c) => c.ativo !== false);
-  const cartoesInativos = snap.Cartoes.filter((c) => c.ativo === false);
 
   async function handleConfirmSubmit(e: FormEvent, alvo: Lancamento) {
     e.preventDefault();

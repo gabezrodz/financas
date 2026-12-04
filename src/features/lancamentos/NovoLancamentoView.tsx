@@ -127,7 +127,7 @@ export function NovoLancamentoView() {
   useEffect(() => {
     if (!snap) return;
     const key = `${editId || ''}|${editRecId || ''}|${paramTipo || ''}|${paramStatus || ''}|${paramMes || ''}|${paramGrupo || ''}|${paramRepetir || ''}|${paramModalidade || ''}`;
-    if (initKey === key && form) return;
+    if (initKey === key) return;
 
     if (editRec) {
       setForm({
@@ -206,7 +206,7 @@ export function NovoLancamentoView() {
     setSubmitted(false);
     setTouched({});
     setAutoAdjustedDateNote(null);
-  }, [cartoesDisponiveis, editId, editItem, editRec, editRecId, form, initKey, paramGrupo, paramMes, paramModalidade, paramRepetir, paramStatus, paramTipo, snap]);
+  }, [cartoesDisponiveis, editId, editItem, editRec, editRecId, initKey, paramGrupo, paramMes, paramModalidade, paramRepetir, paramStatus, paramTipo, snap]);
 
   const resumoMes = useMemo(() => {
     if (!snap) return null;
@@ -218,14 +218,17 @@ export function NovoLancamentoView() {
     });
   }, [mes, snap]);
 
-  if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
-  if (!snap || !form || !resumoMes) return <SkeletonView />;
+  const categoriasAtivas = useMemo(
+    () => (snap ? snap.Categorias.filter((c) => c.ativa !== false) : []),
+    [snap]
+  );
+  const contasAtivas = useMemo(
+    () => (snap ? snap.Contas.filter((c) => c.ativa !== false) : []),
+    [snap]
+  );
 
-  const categoriasAtivas = snap.Categorias.filter((c) => c.ativa !== false);
-  const contasAtivas = snap.Contas.filter((c) => c.ativa !== false);
-  const isSaida = form.tipo === 'saida';
-
-  const catList = (() => {
+  const catList = useMemo(() => {
+    if (!form) return [];
     const base =
       form.tipo === 'entrada'
         ? categoriasAtivas.filter((c) => c.tipo === 'entrada').map((c) => ({ nome: c.categoria, ativa: true }))
@@ -244,20 +247,41 @@ export function NovoLancamentoView() {
       base.push({ nome: refEdit.categoria, ativa: false });
     }
     return base;
-  })();
+  }, [categoriasAtivas, editItem, editRec, form]);
 
-  const effectiveCategoria =
-    catList.length > 0 && !catList.some((c) => c.nome === form.categoria)
+  const effectiveCategoria = form
+    ? catList.length > 0 && !catList.some((c) => c.nome === form.categoria)
       ? catList[0].nome
-      : form.categoria;
+      : form.categoria
+    : '';
 
-  const valorNum = (() => {
+  const valorNum = useMemo(() => {
+    if (!form) return 0;
     try {
       return parseValorBRL(form.valor);
     } catch {
       return 0;
     }
-  })();
+  }, [form]);
+
+  const mesLancamento = String(form?.data || '').slice(0, 7) || mes;
+  const impactosTeto = useMemo(() => {
+    if (!snap || !form || form.tipo !== 'saida') return [];
+    return simularImpactoTetos({
+      mes: mesLancamento,
+      grupo: form.grupo,
+      categoria: effectiveCategoria,
+      valor: valorNum,
+      excluirId: editItem?.id,
+      lancamentos: snap.Lancamentos,
+      tetos: snap.Orcamento,
+    });
+  }, [editItem?.id, effectiveCategoria, form, mesLancamento, snap, valorNum]);
+
+  if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
+  if (!snap || !form || !resumoMes) return <SkeletonView />;
+
+  const isSaida = form.tipo === 'saida';
 
   const grupoResumo = resumoMes.porGrupo.find((g) => g.nome === form.grupo) || resumoMes.porGrupo[0];
   const antes = grupoResumo ? grupoResumo.total : 0;
@@ -289,18 +313,6 @@ export function NovoLancamentoView() {
     !form.primeira_parcela &&
     /^\d{4}-\d{2}-\d{2}$/.test(form.data) &&
     form.data.slice(0, 7) < mesHoje;
-  const mesLancamento = String(form.data || '').slice(0, 7) || mes;
-  const impactosTeto = isSaida
-    ? simularImpactoTetos({
-        mes: mesLancamento,
-        grupo: form.grupo,
-        categoria: effectiveCategoria,
-        valor: valorNum,
-        excluirId: editItem?.id,
-        lancamentos: snap.Lancamentos,
-        tetos: snap.Orcamento,
-      })
-    : [];
 
   async function notificarAlertasTeto(mesAlvo: string, antesLancs: readonly Lancamento[]) {
     const depoisSnap = await data.getAllSnapshot();

@@ -2,7 +2,7 @@
 import { describe, test, expect, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { AppProvider, useApp } from '../src/app/AppProvider.tsx';
+import { AppProvider, useToasts } from '../src/app/AppProvider.tsx';
 import { ToastViewport } from '../src/shared/components/ToastViewport.tsx';
 import { NovoLancamentoView } from '../src/features/lancamentos/NovoLancamentoView.tsx';
 import { LoteView } from '../src/features/lancamentos/LoteView.tsx';
@@ -40,7 +40,7 @@ function makeTestData(seedDemo = false) {
 }
 
 function WithToasts({ children }: { children: ReactNode }) {
-  const { toasts, dismissToast } = useApp();
+  const { toasts, dismissToast } = useToasts();
   return (
     <>
       {children}

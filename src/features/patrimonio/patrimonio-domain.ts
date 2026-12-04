@@ -81,7 +81,8 @@ export interface PatrimonioResumo {
 export function calcularPatrimonio({
   contas = [],
   saldos = [],
-}: { contas?: readonly Conta[]; saldos?: readonly Saldo[] } = {}): PatrimonioResumo {
+  incluirEvolucao = true,
+}: { contas?: readonly Conta[]; saldos?: readonly Saldo[]; incluirEvolucao?: boolean } = {}): PatrimonioResumo {
   const ativas = (contas || []).filter((c) => c.ativa !== false);
   const saldosOrdenados = (saldos || [])
     .slice()
@@ -103,6 +104,10 @@ export function calcularPatrimonio({
 
   const total = roundMoney(porConta.reduce((acc, c) => acc + c.saldoAtual, 0));
 
+  if (!incluirEvolucao) {
+    return { total, porConta, evolucao: [] };
+  }
+
   const datas = new Set<string>();
   for (const c of ativas) {
     if (c.data_saldo_inicial) datas.add(c.data_saldo_inicial);
@@ -111,16 +116,26 @@ export function calcularPatrimonio({
     if (s.data) datas.add(s.data);
   }
   const datasOrdenadas = [...datas].sort();
+  const ativaIds = new Set(ativas.map((c) => c.id));
+  const ultimoSaldoPorData = new Map<string, number>();
+  let saldoIdx = 0;
+
   const evolucao: EvolucaoPatrimonioPoint[] = datasOrdenadas.map((data) => {
+    while (saldoIdx < saldosOrdenados.length && String(saldosOrdenados[saldoIdx].data || '') <= data) {
+      const s = saldosOrdenados[saldoIdx];
+      if (ativaIds.has(s.conta_id)) {
+        ultimoSaldoPorData.set(s.conta_id, Number(s.saldo) || 0);
+      }
+      saldoIdx += 1;
+    }
     let soma = 0;
     for (const c of ativas) {
-      let valor = !c.data_saldo_inicial || c.data_saldo_inicial <= data ? Number(c.saldo_inicial) || 0 : 0;
-      for (const s of saldosOrdenados) {
-        if (s.conta_id === c.id && s.data <= data) {
-          valor = Number(s.saldo) || 0;
-        }
+      const override = ultimoSaldoPorData.get(c.id);
+      if (override !== undefined) {
+        soma += override;
+      } else if (!c.data_saldo_inicial || c.data_saldo_inicial <= data) {
+        soma += Number(c.saldo_inicial) || 0;
       }
-      soma += valor;
     }
     return { data, total: roundMoney(soma) };
   });

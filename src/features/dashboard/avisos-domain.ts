@@ -61,9 +61,38 @@ export function calcularAvisosDoDia({
       conquista: c,
     }));
 
+  const confirmadosCandidatos = avisos.filter(
+    (a) => a && a.tipo === 'confirmado_hoje' && !a.dispensado_em && String(a.chave || '').endsWith(`|${hoje}`)
+  );
+  const confirmadosIds = confirmadosCandidatos.length ? new Set(confirmadosCandidatos.map((a) => a.ref_id)) : null;
+  const lancById = confirmadosIds ? new Map<string, Lancamento>() : null;
+
+  const atrasadosRaw: Lancamento[] = [];
+  const deHoje: AvisoItem[] = [];
+  let restantesSum = 0;
+
+  for (const l of lancamentos) {
+    if (!l) continue;
+    if (lancById && confirmadosIds!.has(l.id)) {
+      lancById.set(l.id, l);
+    }
+    if (l.status !== 'previsto') continue;
+    const data = String(l.data || '');
+    if (data && data < hoje) {
+      atrasadosRaw.push(l);
+    } else if (data === hoje) {
+      const chave = buildAvisoKey(l.id, data);
+      if (!dispensados.has(`hoje:${chave}`)) {
+        deHoje.push({ tipo: 'hoje', ref_id: l.id, chave, data, lancamento: l });
+      }
+    }
+    if (l.tipo === 'saida' && data.startsWith(mesAtual)) {
+      restantesSum += Number(l.valor) || 0;
+    }
+  }
+
   // 2. Previstos atrasados (data < hoje), mais antigo -> mais novo
-  const atrasados: AvisoItem[] = lancamentos
-    .filter((l) => l && l.status === 'previsto' && l.data && l.data < hoje)
+  const atrasados: AvisoItem[] = atrasadosRaw
     .sort((a, b) => a.data.localeCompare(b.data))
     .map((l) => ({
       tipo: 'atrasado' as const,
@@ -74,41 +103,25 @@ export function calcularAvisosDoDia({
     }))
     .filter((item) => !dispensados.has(`atrasado:${item.chave}`));
 
-  // 3. Previstos de hoje (data === hoje)
-  const deHoje: AvisoItem[] = lancamentos
-    .filter((l) => l && l.status === 'previsto' && l.data === hoje)
-    .map((l) => ({
-      tipo: 'hoje' as const,
-      ref_id: l.id,
-      chave: buildAvisoKey(l.id, l.data),
-      data: l.data,
-      lancamento: l,
-    }))
-    .filter((item) => !dispensados.has(`hoje:${item.chave}`));
-
   // 4. Previstos de hoje já confirmados hoje
-  const lancById = new Map(lancamentos.map((l) => [l.id, l]));
   const confirmadosHoje: AvisoItem[] = [];
-  for (const a of avisos) {
-    if (!a || a.tipo !== 'confirmado_hoje' || a.dispensado_em || !String(a.chave || '').endsWith(`|${hoje}`)) continue;
-    const l = lancById.get(a.ref_id);
-    if (!l || l.status !== 'realizado') continue;
-    const chave = buildAvisoKey(l.id, hoje);
-    if (dispensados.has(`confirmado_hoje:${chave}`)) continue;
-    confirmadosHoje.push({
-      tipo: 'confirmado_hoje',
-      ref_id: l.id,
-      chave,
-      data: hoje,
-      lancamento: l,
-    });
+  if (lancById) {
+    for (const a of confirmadosCandidatos) {
+      const l = lancById.get(a.ref_id);
+      if (!l || l.status !== 'realizado') continue;
+      const chave = buildAvisoKey(l.id, hoje);
+      if (dispensados.has(`confirmado_hoje:${chave}`)) continue;
+      confirmadosHoje.push({
+        tipo: 'confirmado_hoje',
+        ref_id: l.id,
+        chave,
+        data: hoje,
+        lancamento: l,
+      });
+    }
   }
 
-  const restantesValor = roundMoney(
-    lancamentos
-      .filter((l) => l && l.status === 'previsto' && String(l.data || '').startsWith(mesAtual) && l.tipo === 'saida')
-      .reduce((acc, l) => acc + (Number(l.valor) || 0), 0)
-  );
+  const restantesValor = roundMoney(restantesSum);
 
   return {
     itens: [...conquistasNovas, ...atrasados, ...deHoje, ...confirmadosHoje],
