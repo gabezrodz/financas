@@ -3,23 +3,19 @@ import {
   GRUPOS,
   type FormaPagamento,
   type GrupoNome,
-  type Lancamento,
   type ModalidadeRecorrente,
   type StatusLancamento,
   type TipoLancamento,
 } from '../../core/schema.ts';
 import { parseValorBRL } from './lancamentos-domain.ts';
 import { calcularResumoMes } from '../dashboard/dashboard-domain.ts';
-import {
-  detectarAlertasTetoAposMudanca,
-  simularImpactoTetos,
-} from '../orcamento/orcamento-domain.ts';
+import { simularImpactoTetos } from '../orcamento/orcamento-domain.ts';
+import { notificarAlertasTeto } from '../orcamento/orcamento-alerts.ts';
 import { ajustarDataParaMes, descreverPeriodoParcelas } from '../recorrentes/recorrentes-domain.ts';
 import {
   currentMesISO,
   formatBRL,
   formatBRLInput,
-  formatBRLShort,
   formatDataCompletaBR,
   formatMesLabel,
   todayISO,
@@ -39,6 +35,7 @@ import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.t
 import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
 import { usePresence } from '../../shared/hooks/usePresence.ts';
 import { useApp } from '../../app/AppProvider.tsx';
+import { NovoLancamentoPreview } from './NovoLancamentoPreview.tsx';
 
 interface NovoFormState {
   id: string;
@@ -314,19 +311,6 @@ export function NovoLancamentoView() {
     /^\d{4}-\d{2}-\d{2}$/.test(form.data) &&
     form.data.slice(0, 7) < mesHoje;
 
-  async function notificarAlertasTeto(mesAlvo: string, antesLancs: readonly Lancamento[]) {
-    const depoisSnap = await data.getAllSnapshot();
-    const alertas = detectarAlertasTetoAposMudanca({
-      mes: mesAlvo,
-      antesLancamentos: antesLancs,
-      depoisLancamentos: depoisSnap.Lancamentos,
-      tetos: depoisSnap.Orcamento,
-    });
-    for (const alerta of alertas) {
-      showToast(alerta.mensagem, alerta.severity);
-    }
-  }
-
   const valorError = validateMoneyField(form.valor, {
     label: form.repetir && form.modalidade === 'temporaria' ? 'valor da parcela' : 'valor',
   });
@@ -438,7 +422,12 @@ export function NovoLancamentoView() {
           rec.modalidade === 'temporaria' ? `Parcela ${labelParcelaAtual}` : 'Recorrente mensal';
 
         if (form.tipo === 'saida') {
-          await notificarAlertasTeto(form.data.slice(0, 7), antesLancamentos);
+          await notificarAlertasTeto({
+            data,
+            meses: form.data.slice(0, 7),
+            antesLancamentos,
+            showToast,
+          });
         }
 
         setForm((prev) => (prev ? { ...prev, id: '', valor: '', descricao: '', createdRecId: '' } : prev));
@@ -481,7 +470,12 @@ export function NovoLancamentoView() {
       });
 
       if (savedTipo === 'saida') {
-        await notificarAlertasTeto(savedData.slice(0, 7), antesLancamentos);
+        await notificarAlertasTeto({
+          data,
+          meses: savedData.slice(0, 7),
+          antesLancamentos,
+          showToast,
+        });
       }
 
       if (editItem) {
@@ -1106,94 +1100,20 @@ export function NovoLancamentoView() {
           </button>
         </form>
 
-        <aside id="nl-preview" className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <h2 className="card-title">Prévia</h2>
-          <div>
-            <div className={`kpi-val ${isSaida ? 'val-out' : 'val-in'}`}>
-              {isSaida ? '− ' : '+ '}
-              {formatBRL(valorNum)}
-            </div>
-            <div style={{ fontWeight: 600, marginTop: 4 }}>{form.descricao || 'Sem descrição'}</div>
-            <div className="muted" style={{ marginTop: 2 }}>
-              {isSaida
-                ? `${form.grupo} · ${effectiveCategoria || 'Sem categoria'} · ${formaTxt}`
-                : `Entrada · ${effectiveCategoria || 'Sem subcategoria'}`}
-              {form.status === 'previsto' ? ' · previsto' : ''}
-            </div>
-          </div>
-
-          {isSaida && grupoResumo ? (
-            <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
-              <div className="row-sub" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-                <span>
-                  Impacto em <strong>{form.grupo}</strong> ({grupoResumo.porcentagem}%)
-                </span>
-                <span className="num">Alvo {formatBRLShort(alvo)}</span>
-              </div>
-              <div className="bar-track">
-                <div
-                  className="bar-fill"
-                  style={{ width: `${Math.min(100, (depois / escala) * 100).toFixed(1)}%`, background: grupoResumo.cor }}
-                />
-                {alvo > 0 ? (
-                  <div className="bar-target" style={{ left: `${Math.min(100, (alvo / escala) * 100).toFixed(1)}%` }} />
-                ) : null}
-              </div>
-              <div style={{ fontSize: 13, marginTop: 8, color: depois > alvo && alvo > 0 ? 'var(--warn)' : 'var(--accent)' }}>
-                {alvo === 0
-                  ? 'Cadastre entradas no mês para calcular o alvo em reais.'
-                  : depois > alvo
-                    ? `Fica acima do alvo em ${formatBRLShort(depois - alvo)}`
-                    : `Ainda sobram ${formatBRLShort(alvo - depois)} no alvo do grupo`}
-              </div>
-            </div>
-          ) : null}
-          {isSaida && impactosTeto.length > 0 ? (
-            <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <span className="field-label">Impacto nos tetos do mês</span>
-              {impactosTeto.map((imp) => {
-                const barCor =
-                  imp.alertaDepois === 'estourado'
-                    ? 'var(--warn)'
-                    : imp.alertaDepois === 'atencao'
-                      ? 'var(--grupo-conforto)'
-                      : 'var(--accent)';
-                const msgCls =
-                  imp.alertaDepois === 'estourado'
-                    ? 'val-warn'
-                    : imp.alertaDepois === 'atencao'
-                      ? 'muted'
-                      : 'val-accent';
-                return (
-                  <div key={`${imp.escopo}:${imp.nome}`} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <div className="row-sub" style={{ justifyContent: 'space-between' }}>
-                      <span>
-                        <strong>{imp.nome}</strong>{' '}
-                        <span className="badge">{imp.escopo === 'grupo' ? 'Grupo' : 'Categoria'}</span>
-                      </span>
-                      <span className="num">
-                        {formatBRLShort(imp.depois)} / {formatBRLShort(imp.teto)} ({imp.percentualDepois.toFixed(0)}%)
-                      </span>
-                    </div>
-                    <div className="bar-track" style={{ height: 8 }}>
-                      <div
-                        className="bar-fill"
-                        style={{ width: `${Math.min(100, imp.percentualDepois).toFixed(1)}%`, background: barCor }}
-                      />
-                    </div>
-                    <div className={`small ${msgCls}`} style={{ fontWeight: imp.alertaDepois === 'estourado' ? 600 : 500 }}>
-                      {imp.restanteDepois < 0
-                        ? `Estoura o teto em ${formatBRL(Math.abs(imp.restanteDepois))}`
-                        : imp.alertaDepois === 'atencao'
-                          ? `Próximo do limite — restam ${formatBRL(imp.restanteDepois)}`
-                          : `Dentro do teto — restam ${formatBRL(imp.restanteDepois)}`}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : null}
-        </aside>
+        <NovoLancamentoPreview
+          isSaida={isSaida}
+          valorNum={valorNum}
+          descricao={form.descricao}
+          grupo={form.grupo}
+          categoria={effectiveCategoria}
+          formaTxt={formaTxt}
+          status={form.status}
+          grupoResumo={grupoResumo}
+          depois={depois}
+          alvo={alvo}
+          escala={escala}
+          impactosTeto={impactosTeto}
+        />
       </div>
 
       <SaveSuccessPopup

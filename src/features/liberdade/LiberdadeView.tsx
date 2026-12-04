@@ -55,7 +55,7 @@ function TipButton({ tipKey, customText }: { tipKey: TipKey; customText?: string
 }
 
 export function LiberdadeView() {
-  const { data, mes, navigate, showToast, setAuthBanner, handleReconnect, legacyState } = useApp();
+  const { data, mes, navigate, showToast, setAuthBanner, handleReconnect } = useApp();
   const { snap, error, retry } = useSnapshot();
 
   const [editMetaLib, setEditMetaLib] = useState(false);
@@ -374,12 +374,7 @@ export function LiberdadeView() {
             type="button"
             className="btn btn-sm"
             id="btn-gerenciar-cats-lib"
-            onClick={() => {
-              const cfgUi = (legacyState.configUI as Record<string, unknown> | undefined) || {};
-              cfgUi.grupoSel = 'Liberdade financeira';
-              legacyState.configUI = cfgUi;
-              navigate('config', 'aba=categorias');
-            }}
+            onClick={() => navigate('config', 'aba=categorias&grupo=Liberdade%20financeira')}
           >
             Gerenciar categorias
           </button>

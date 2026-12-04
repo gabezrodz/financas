@@ -7,7 +7,7 @@ import {
   roundMoney,
 } from './lancamentos-domain.ts';
 import { loadLoteDraft } from './lote-storage.ts';
-import { detectarAlertasTetoAposMudanca } from '../orcamento/orcamento-domain.ts';
+import { notificarAlertasTeto } from '../orcamento/orcamento-alerts.ts';
 import { formatBRL, formatBRLInput, formatDataBR } from '../../shared/format.ts';
 import { formatMoneyBlur, sanitizeMoneyInput } from '../../shared/validation.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
@@ -176,16 +176,12 @@ export function LancamentosView() {
       setConfirmId(null);
       showToast('Lançamento efetivado!', 'success');
       if (atualizado.tipo === 'saida') {
-        const depoisSnap = await data.getAllSnapshot();
-        const alertas = detectarAlertasTetoAposMudanca({
-          mes: atualizado.data.slice(0, 7),
+        await notificarAlertasTeto({
+          data,
+          meses: atualizado.data.slice(0, 7),
           antesLancamentos,
-          depoisLancamentos: depoisSnap.Lancamentos,
-          tetos: depoisSnap.Orcamento,
+          showToast,
         });
-        for (const alerta of alertas) {
-          showToast(alerta.mensagem, alerta.severity);
-        }
       }
     } catch (err) {
       handleMutationError(err, showToast, setAuthBanner);

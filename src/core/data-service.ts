@@ -153,7 +153,6 @@ export function createDataService(
   let loadGeneration = 0;
   let offlineReadOnly = false;
   let authRequired = false;
-  let lastSyncAt: string | null = null;
   let writeQueue: Promise<void> = Promise.resolve();
   const listeners = new Set<() => void>();
 
@@ -225,7 +224,6 @@ export function createDataService(
         cachedSnapshot = null;
         offlineReadOnly = false;
         authRequired = false;
-        lastSyncAt = new Date().toISOString();
         writeCache(state);
         notify();
         return state;
@@ -242,7 +240,6 @@ export function createDataService(
             cachedSnapshot = null;
             offlineReadOnly = true;
             authRequired = isAuth;
-            lastSyncAt = cached.savedAt || lastSyncAt;
             notify();
           }
           return state || { ...createEmptyState(), ...cached.snapshot };
@@ -272,7 +269,6 @@ export function createDataService(
       cachedSnapshot = null;
       offlineReadOnly = false;
       authRequired = false;
-      lastSyncAt = new Date().toISOString();
       writeCache(state);
     });
     notify();
@@ -310,7 +306,6 @@ export function createDataService(
     getSpreadsheetId: () => adapter.getSpreadsheetId?.() || null,
     isOfflineReadOnly: () => offlineReadOnly,
     isAuthRequired: () => authRequired,
-    getLastSyncAt: () => lastSyncAt,
     getQuarantinedWarnings: (): SheetRowWarning[] => adapter.getQuarantinedWarnings?.() || [],
 
     subscribe(fn: () => void): () => void {
@@ -464,11 +459,6 @@ export function createDataService(
         await commitSheet('Lancamentos', next);
         return novos;
       });
-    },
-
-    async getOrcamento(mes?: string): Promise<OrcamentoTeto[]> {
-      const s = await ensureLoaded();
-      return s.Orcamento.filter((o) => !mes || o.mes === mes);
     },
 
     async saveOrcamento(item: { mes: string; escopo: EscopoOrcamento | string; nome: string; valor_teto: number | string }): Promise<OrcamentoTeto> {
@@ -836,11 +826,6 @@ export function createDataService(
         await syncConquistas();
         return record;
       });
-    },
-
-    async listContas(): Promise<Conta[]> {
-      const s = await ensureLoaded();
-      return structuredClone(s.Contas);
     },
 
     async saveConta(conta: Partial<Omit<Conta, 'saldo_inicial'>> & { nome?: string; saldo_inicial?: number | string }): Promise<Conta> {

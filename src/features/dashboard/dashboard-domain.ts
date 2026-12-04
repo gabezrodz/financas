@@ -9,11 +9,7 @@ import {
 } from '../../core/schema.ts';
 import { roundMoney, filterLancamentos } from '../lancamentos/lancamentos-domain.ts';
 import { projetarRecorrentesNoMes, type ProjecaoRecorrenteItem } from '../recorrentes/recorrentes-domain.ts';
-
-function proximoMes(mes: string): string {
-  const [ano, m] = mes.split('-').map(Number);
-  return m === 12 ? `${ano + 1}-01` : `${ano}-${String(m + 1).padStart(2, '0')}`;
-}
+import { shiftMes } from '../../shared/format.ts';
 
 export type ItemFluxoMensal = Lancamento | ProjecaoRecorrenteItem;
 
@@ -231,7 +227,7 @@ export function calcularResumoMes(
     .map((c) => ({ ...c, total: roundMoney(c.total) }))
     .sort((a, b) => b.total - a.total);
 
-  const proximasRecorrentes = projetarRecorrentesNoMes(proximoMes(mes), recorrentes, lancamentos);
+  const proximasRecorrentes = projetarRecorrentesNoMes(shiftMes(mes, 1), recorrentes, lancamentos);
 
   return {
     mes,

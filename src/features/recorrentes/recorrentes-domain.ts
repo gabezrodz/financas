@@ -10,6 +10,7 @@ import {
   type TipoLancamento,
 } from '../../core/schema.ts';
 import { parseValorBRL, roundMoney, mesDeData, createLancamento } from '../lancamentos/lancamentos-domain.ts';
+import { shiftMes } from '../../shared/format.ts';
 
 function parseMes(mes: string): { ano: number; m: number } {
   if (typeof mes !== 'string' || !/^\d{4}-\d{2}$/.test(mes)) {
@@ -34,11 +35,8 @@ export function dataNoMes(mes: string, diaVencimento: number | string): string {
 }
 
 export function addMeses(mes: string, delta: number): string {
-  const { ano, m } = parseMes(mes);
-  const total = ano * 12 + (m - 1) + delta;
-  const novoAno = Math.floor(total / 12);
-  const novoMes = ((total % 12) + 12) % 12 + 1;
-  return `${String(novoAno).padStart(4, '0')}-${String(novoMes).padStart(2, '0')}`;
+  parseMes(mes);
+  return shiftMes(mes, delta);
 }
 
 /** Mantém o dia de `dataISO` (com clamp válido no mês) ao mover para `mesAlvo` (AAAA-MM). */

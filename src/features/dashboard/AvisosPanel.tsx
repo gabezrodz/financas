@@ -1,43 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { formatBRL, formatBRLInput, formatDataBR, formatMesLabel } from '../../shared/format.ts';
 import { formatMoneyBlur, sanitizeMoneyInput } from '../../shared/validation.ts';
+import { Icon } from '../../shared/components/Icon.tsx';
 import type { AvisoItem, AvisosDoDiaResult } from './avisos-domain.ts';
-
-function ClockSvg() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </svg>
-  );
-}
-
-function AlertSvg() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 8v4M12 16h.01" />
-    </svg>
-  );
-}
-
-function CheckSvg() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M8.5 12.5l2.5 2.5 4.5-5" />
-    </svg>
-  );
-}
-
-function AwardSvg() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="8" r="5" />
-      <path d="M8.5 12.5L7 21l5-2.5L17 21l-1.5-8.5" />
-    </svg>
-  );
-}
 
 function formatConquistaMensagem(c: { tipo: string; ref: string; valor: number }): string {
   if (c.tipo === 'meta') {
@@ -55,7 +20,7 @@ function formatConquistaMensagem(c: { tipo: string; ref: string; valor: number }
 function describeAviso(item: AvisoItem) {
   if (item.tipo === 'conquista') {
     return {
-      icon: <AwardSvg />,
+      icon: <Icon name="trophy" size={18} />,
       cls: 'aviso-item aviso-conquista',
       text: formatConquistaMensagem(item.conquista),
     };
@@ -67,20 +32,20 @@ function describeAviso(item: AvisoItem) {
 
   if (item.tipo === 'atrasado') {
     return {
-      icon: <AlertSvg />,
+      icon: <Icon name="alert" size={18} />,
       cls: 'aviso-item aviso-atrasado',
       text: `${nome} (${formatBRL(valor)}, dia ${formatDataBR(dataStr)}) ainda não foi atualizado.`,
     };
   }
   if (item.tipo === 'confirmado_hoje') {
     return {
-      icon: <CheckSvg />,
+      icon: <Icon name="check" size={18} />,
       cls: 'aviso-item aviso-ok',
       text: `${nome} de hoje já foi confirmado (${formatBRL(valor)}).`,
     };
   }
   return {
-    icon: <ClockSvg />,
+    icon: <Icon name="clock" size={18} />,
     cls: 'aviso-item aviso-hoje',
     text: `Hoje está marcado: ${nome}, ${formatBRL(valor)}. Já aconteceu?`,
   };
@@ -118,7 +83,7 @@ export function AvisosPanel({
     return (
       <div className="aviso-empty" role="status">
         <span className="aviso-icon val-accent">
-          <CheckSvg />
+          <Icon name="check" size={18} />
         </span>
         <span>{resumoTxt}</span>
       </div>

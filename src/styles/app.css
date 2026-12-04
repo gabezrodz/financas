@@ -603,7 +603,6 @@ textarea {
 @media (min-width: 1024px) {
   .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .split.w32 { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-  .split.w23 { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 }
 
 /* Faixa unificada de KPIs (.band) */
@@ -662,12 +661,6 @@ textarea {
   .band .kpi-val {
     font-size: var(--fs-28);
   }
-}
-
-.grid-kpi {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--sp-3);
 }
 
 .grid-2,
@@ -1329,36 +1322,6 @@ textarea {
   position: relative;
 }
 
-.lote-table {
-  width: 100%;
-  border-collapse: collapse;
-  min-width: 860px;
-}
-
-.lote-table th,
-.lote-table td {
-  padding: 8px 8px;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  vertical-align: top;
-}
-
-.lote-table th {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.lote-override {
-  border-color: var(--grupo-conforto);
-  box-shadow: inset 0 0 0 1px var(--grupo-conforto);
-}
-
-.lote-row-err {
-  background: color-mix(in srgb, var(--warn) 8%, var(--surface));
-  border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
-}
-
 .lote-footer {
   position: sticky;
   bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + var(--sp-2));
@@ -1382,18 +1345,6 @@ textarea {
 }
 
 /* Gráficos (F9) */
-.grid-kpi-5 {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--sp-3);
-}
-
-@media (min-width: 900px) {
-  .grid-kpi-5 {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-}
-
 .donut-wrap {
   display: flex;
   flex-wrap: wrap;
@@ -1507,7 +1458,6 @@ textarea {
   align-items: center;
 }
 
-.cat-row .stack-bar,
 .cat-row .stack {
   grid-column: 1 / -1;
   grid-row: 2;
@@ -1518,7 +1468,6 @@ textarea {
     grid-template-columns: 150px minmax(0, 1fr) 130px;
     gap: var(--sp-3);
   }
-  .cat-row .stack-bar,
   .cat-row .stack {
     grid-column: auto;
     grid-row: auto;
@@ -1541,27 +1490,6 @@ textarea {
   gap: 4px;
 }
 
-.lock-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: var(--surface2);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.stack-bar {
-  display: flex;
-  height: 20px;
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--surface2);
-  gap: 2px;
-}
-
 .inv-grid {
   display: grid;
   grid-template-columns: 2fr 1.1fr 1fr 1.1fr 1.2fr 96px;
@@ -1582,26 +1510,6 @@ textarea {
   font-size: var(--text-sm);
 }
 
-.lib-tip-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.lib-tip-btn {
-  width: 44px;
-  height: 44px;
-  margin: -12px -12px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  display: inline-grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-
 .lib-tip-popover {
   display: none;
   position: absolute;
@@ -1619,21 +1527,8 @@ textarea {
   box-shadow: var(--sh-pop);
 }
 
-.lib-tip-mobile {
-  display: block;
-  margin: var(--sp-2) 0;
-  padding: var(--sp-3);
-  border-radius: var(--radius-sm);
-  background: var(--surface2);
-  border: 1px solid var(--line);
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--text);
-}
-
 @media (min-width: 900px) {
   .lib-tip-popover { display: block; }
-  .lib-tip-mobile { display: none; }
 }
 
 /* Painel de avisos (F4) e barras expansíveis de previstos (F10) */
@@ -1758,32 +1653,6 @@ textarea {
   height: 12px;
   background: var(--text);
   border-radius: 1px;
-}
-
-.bar-flex {
-  display: flex;
-}
-
-.bar-seg {
-  display: block;
-  height: 100%;
-}
-
-.bar-seg:first-child {
-  border-radius: 999px 0 0 999px;
-}
-
-.bar-seg:last-child {
-  border-radius: 0 999px 999px 0;
-}
-
-.bar-seg:only-child {
-  border-radius: 999px;
-}
-
-.bar-prev {
-  background: repeating-linear-gradient(135deg, var(--c) 0 3px, transparent 3px 6px);
-  opacity: 0.72;
 }
 
 .expand-row {
@@ -2091,11 +1960,6 @@ textarea {
   .view-root {
     padding: 24px 28px;
     gap: 24px;
-  }
-
-  .grid-kpi {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 16px;
   }
 
   .grid-2 {
@@ -2791,8 +2655,7 @@ select[aria-invalid="true"]:focus-visible {
 .anim-bars .bar-fill,
 .anim-bars .bar > span:not(.mark),
 .anim-bars .mr-track > span,
-.anim-bars .stack > span,
-.anim-bars .stack-bar > span {
+.anim-bars .stack > span {
   transform-origin: left center;
   animation: barGrow 360ms var(--ease-out) both;
 }
@@ -2821,7 +2684,6 @@ select[aria-invalid="true"]:focus-visible {
   .anim-bars .bar > span:not(.mark),
   .anim-bars .mr-track > span,
   .anim-bars .stack > span,
-  .anim-bars .stack-bar > span,
   .anim-bars .donut-svg {
     animation: none !important;
     transform: none !important;
@@ -3285,69 +3147,6 @@ code, .code {
   outline-offset: 2px;
 }
 
-.check-control {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 20px;
-  height: 20px;
-}
-
-.check-input {
-  position: absolute;
-  inset: -6px;
-  width: 32px;
-  height: 32px;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.check-box {
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
-  border: 1.5px solid var(--line-strong);
-  background: var(--sunken);
-  color: var(--accent-ink);
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-  transition:
-    background 150ms var(--ease-out),
-    border-color 150ms var(--ease-out),
-    transform 120ms var(--ease-out);
-}
-
-.check-box svg {
-  opacity: 0;
-  transform: scale(0.65);
-  transition: opacity 150ms var(--ease-out), transform 180ms var(--ease-out);
-}
-
-.check-input:checked + .check-box {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.check-input:checked + .check-box svg {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.check-input:active + .check-box {
-  transform: scale(0.92);
-}
-
-.check-input:focus-visible + .check-box {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 .recurrence-box {
   border-radius: var(--r-md);
   background: var(--sunken);
@@ -3472,10 +3271,6 @@ code, .code {
   background: color-mix(in srgb, var(--accent) 7%, var(--surface));
 }
 
-.option-tile .check-control {
-  margin-top: 1px;
-}
-
 .option-tile-title {
   display: block;
   font-size: var(--fs-13);
@@ -3557,8 +3352,6 @@ code, .code {
 @media (prefers-reduced-motion: reduce) {
   .switch-track,
   .switch-thumb,
-  .check-box,
-  .check-box svg,
   .recurrence-box,
   .recurrence-icon,
   .recurrence-collapse,

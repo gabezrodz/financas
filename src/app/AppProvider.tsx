@@ -59,7 +59,6 @@ export interface AppContextValue {
   authBanner: string | null;
   snapshotVersion: number;
   adapterVersion: number;
-  legacyState: Record<string, unknown>;
   navigate: (route: string, query?: string) => void;
   changeMes: (delta: number) => void;
   selectMes: (nextMes: string) => void;
@@ -120,12 +119,6 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
   }
   const pwaInstaller = pwaRef.current;
 
-  const legacyStateRef = useRef<Record<string, unknown>>({});
-
-  const resetViewUIState = useCallback(() => {
-    legacyStateRef.current = {};
-  }, []);
-
   const [savedMode, setSavedMode] = useState<string | null>(() => {
     if (initialMode !== undefined) return initialMode;
     try {
@@ -168,6 +161,10 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
   const dataRef = useRef<DataService | null>(initialData || null);
   const [adapterVersion, setDataSwapCounter] = useState(0);
 
+  const resetViewUIState = useCallback(() => {
+    setDataSwapCounter((c) => c + 1);
+  }, []);
+
   const selectAdapter = useCallback(() => {
     if (initialData) {
       dataRef.current = initialData;
@@ -192,14 +189,12 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
       if (dataRef.current?.getMode() !== 'sheets') {
         dataRef.current = createDataService(createGoogleSheetsAdapter({ auth }));
         resetViewUIState();
-        setDataSwapCounter((c) => c + 1);
       }
       if (st.signedIn) setAuthBanner(null);
     } else {
       if (dataRef.current?.getMode() !== 'local') {
         dataRef.current = createDataService(localAdapter);
         resetViewUIState();
-        setDataSwapCounter((c) => c + 1);
       }
     }
   }, [auth, initialData, localAdapter, resetViewUIState]);
@@ -271,7 +266,6 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
         dataRef.current
           ?.refresh()
           .then(() => {
-            resetViewUIState();
             setSnapshotVersion((v) => v + 1);
           })
           .catch((err: unknown) => {
@@ -283,7 +277,7 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
 
       selectAdapter();
     });
-  }, [auth, localAdapter, resetViewUIState, selectAdapter, showToast]);
+  }, [auth, localAdapter, selectAdapter, showToast]);
 
   // Re-sincroniza ao voltar online
   useEffect(() => {
@@ -324,7 +318,6 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
         getData: () => dataRef.current!,
         clearBanner: () => {
           setAuthBanner(null);
-          resetViewUIState();
         },
         render: () => {
           setAuthState(auth.getState());
@@ -339,7 +332,7 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
     } finally {
       reconnectingRef.current = false;
     }
-  }, [auth, localAdapter, resetViewUIState, selectAdapter, showToast]);
+  }, [auth, localAdapter, selectAdapter, showToast]);
 
   const handleAuthAction = useCallback(async () => {
     if (auth.getState().signedIn) {
@@ -348,14 +341,13 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
       localStorage.removeItem('financas_app_cache_v1');
       localStorage.removeItem('financas_app_cache_sheets_v1');
       clearLoteDraft({ mode: 'sheets', storage: localStorage });
-      resetViewUIState();
       setSavedMode(null);
       auth.signOut();
       showToast('Desconectado do Google.');
       return;
     }
     await handleReconnect();
-  }, [auth, handleReconnect, resetViewUIState, showToast]);
+  }, [auth, handleReconnect, showToast]);
 
   const handleStartTestMode = useCallback(() => {
     localStorage.setItem(MODE_KEY, 'test');
@@ -369,9 +361,8 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
     clearLoteDraft({ mode: 'local', storage: localStorage });
     localStorage.removeItem(MODE_KEY);
     setSavedMode(null);
-    resetViewUIState();
     showToast('Você saiu do modo de teste.');
-  }, [localAdapter, resetViewUIState, showToast]);
+  }, [localAdapter, showToast]);
 
   const handleInstallApp = useCallback(async () => {
     const result = await pwaInstaller.triggerInstall();
@@ -416,13 +407,6 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
     signedIn: authState.signedIn,
   });
 
-  // Sincroniza legacyState.mes e gera previstos do mês quando logado no app
-  legacyStateRef.current.mes = mes;
-  legacyStateRef.current.theme = theme;
-  legacyStateRef.current.route = route;
-  legacyStateRef.current.params = params;
-  legacyStateRef.current.authBanner = authBanner;
-
   useEffect(() => {
     if (startup !== 'app') return;
     data.gerarPrevistos(mes).catch(() => {});
@@ -450,7 +434,6 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
       authBanner,
       snapshotVersion,
       adapterVersion,
-      legacyState: legacyStateRef.current,
       navigate,
       changeMes,
       selectMes,

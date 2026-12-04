@@ -3,6 +3,7 @@ import { MOBILE_BOTTOM_IDS, MONTH_SCOPED_ROUTES, ROUTES, getRouteTitle, type Rou
 import { GoogleLogo, Icon } from './Icon.tsx';
 import { Modal } from './Modal.tsx';
 import { MonthPicker } from './MonthPicker.tsx';
+import { useMediaQuery } from '../hooks/useMediaQuery.ts';
 import { RECONNECT_SYNC_MESSAGE, TEST_MODE_BANNER_TEXT } from '../../features/welcome/welcome-domain.ts';
 import type { SheetRowWarning } from '../../core/ports/storage-adapter.ts';
 
@@ -50,9 +51,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
-  const [compactMonth, setCompactMonth] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 520 : false
-  );
+  const compactMonth = useMediaQuery('(max-width: 519px)', 520);
   const mainRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -66,12 +65,6 @@ export function AppShell({
     }, 560);
     return () => clearTimeout(t);
   }, [route, mes]);
-
-  useEffect(() => {
-    const onResize = () => setCompactMonth(window.innerWidth < 520);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
 
   const pageTitle = getRouteTitle(route);
   const showMonthPicker = MONTH_SCOPED_ROUTES.has(route);

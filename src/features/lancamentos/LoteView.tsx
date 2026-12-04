@@ -14,7 +14,7 @@ import {
   type LoteLinha,
 } from './lote-domain.ts';
 import { clearLoteDraft, loadLoteDraft, saveLoteDraft } from './lote-storage.ts';
-import { detectarAlertasTetoAposMudanca } from '../orcamento/orcamento-domain.ts';
+import { notificarAlertasTeto } from '../orcamento/orcamento-alerts.ts';
 import { formatBRL, todayISO } from '../../shared/format.ts';
 import { sanitizeMoneyInput } from '../../shared/validation.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
@@ -399,23 +399,17 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
       setDraftRev(0);
       clearLoteDraft({ mode });
       showToast(`${salvos.length} lançamento(s) salvo(s) na planilha!`, 'success');
-      const depoisSnap = await data.getAllSnapshot();
       const mesesSaida = new Set(
         linhasParaSalvar
           .filter((l) => l.tipo === 'saida' && /^\d{4}-\d{2}/.test(l.data))
           .map((l) => l.data.slice(0, 7))
       );
-      for (const m of mesesSaida) {
-        const alertas = detectarAlertasTetoAposMudanca({
-          mes: m,
-          antesLancamentos,
-          depoisLancamentos: depoisSnap.Lancamentos,
-          tetos: depoisSnap.Orcamento,
-        });
-        for (const alerta of alertas) {
-          showToast(alerta.mensagem, alerta.severity);
-        }
-      }
+      await notificarAlertasTeto({
+        data,
+        meses: mesesSaida,
+        antesLancamentos,
+        showToast,
+      });
       navigate('lancamentos');
     } catch (err) {
       setUi((prev) => (prev ? { ...prev, salvando: false } : prev));

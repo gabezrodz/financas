@@ -18,7 +18,10 @@ import { ConfirmDeleteBox } from '../../shared/components/ConfirmDeleteBox.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
 import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.tsx';
 import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
+import { useMediaQuery } from '../../shared/hooks/useMediaQuery.ts';
 import { useApp } from '../../app/AppProvider.tsx';
+import { SwatchPicker } from './SwatchPicker.tsx';
+import { SistemaSection } from './SistemaSection.tsx';
 
 export const PORCENTAGENS_HEADER_TOOLTIP =
   'Essas margens iniciais são as recomendadas pelos estudiosos de finanças pessoais, mas você deve ajustar cada percentual de acordo com a sua realidade.';
@@ -50,50 +53,6 @@ export const GRUPO_TOOLTIPS: Readonly<Record<GrupoNome, string>> = Object.freeze
 type AbaConfig = 'cartoes' | 'porcentagens' | 'categorias' | 'entradas';
 const VALID_ABAS = new Set<string>(['cartoes', 'porcentagens', 'categorias', 'entradas']);
 
-function SwatchPicker({
-  value,
-  onChange,
-  customId,
-}: {
-  value: string;
-  onChange: (hex: string) => void;
-  customId?: string;
-}) {
-  const cur = String(value || '#EC7000').toLowerCase();
-  const isPreset = CORES_CARTOES_SUGERIDAS.some((c) => c.hex.toLowerCase() === cur);
-  return (
-    <div className="swatches" role="group" aria-label="Escolher cor do cartão">
-      {CORES_CARTOES_SUGERIDAS.map((cor) => (
-        <button
-          key={cor.hex}
-          type="button"
-          className="swatch"
-          style={{ background: cor.hex }}
-          aria-pressed={cur === cor.hex.toLowerCase()}
-          aria-label={cor.nome}
-          title={cor.nome}
-          onClick={() => onChange(cor.hex)}
-        />
-      ))}
-      <label
-        className="swatch custom"
-        title="Escolher outra cor"
-        aria-label="Escolher cor personalizada"
-        style={!isPreset ? { boxShadow: '0 0 0 2px var(--surface),0 0 0 4px var(--ink)' } : undefined}
-      >
-        <span>+</span>
-        <input
-          type="color"
-          id={customId}
-          value={value || '#EC7000'}
-          aria-label="Cor personalizada"
-          onChange={(e) => onChange(e.target.value)}
-        />
-      </label>
-    </div>
-  );
-}
-
 export function ConfigView() {
   const {
     data,
@@ -110,12 +69,11 @@ export function ConfigView() {
   const { snap, error, retry } = useSnapshot();
 
   const requestedAba = params.get('aba') || '';
+  const requestedGrupo = params.get('grupo') || '';
   const [aba, setAba] = useState<AbaConfig>(() =>
     VALID_ABAS.has(requestedAba) ? (requestedAba as AbaConfig) : 'cartoes'
   );
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 900 : false
-  );
+  const isMobile = useMediaQuery('(max-width: 899px)', 900);
 
   // Cartões state
   const [novaCor, setNovaCor] = useState<string>(CORES_CARTOES_SUGERIDAS[2].hex);
@@ -148,24 +106,21 @@ export function ConfigView() {
   const [marcosText, setMarcosText] = useState('');
   const [configSyncedFor, setConfigSyncedFor] = useState<string | null>(null);
 
-  useEffect(() => {
-    const onResize = () => setIsMobile(window.innerWidth < 900);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
   const ready = Boolean(snap && pcts);
 
   useEffect(() => {
     if (VALID_ABAS.has(requestedAba)) {
       setAba(requestedAba as AbaConfig);
     }
+    if (requestedAba === 'categorias' && GRUPOS.some((g) => g.nome === requestedGrupo)) {
+      setAddCatGrupo(requestedGrupo as GrupoNome);
+    }
     if (!ready) return;
     if (requestedAba === 'categorias' || requestedAba === 'entradas') {
       const targetEl = document.getElementById(requestedAba === 'entradas' ? 'sec-entradas' : 'sec-categorias');
       targetEl?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     }
-  }, [requestedAba, ready]);
+  }, [requestedAba, requestedGrupo, ready]);
 
   // Inicializa estado local a partir do config carregado
   useEffect(() => {
@@ -1054,75 +1009,24 @@ export function ConfigView() {
   );
 
   const secDados = (
-    <section className="panel">
-      <div className="hrow">
-        <h2>Conexão, marcos e aplicativo</h2>
-        <span className="badge">{data.getMode() === 'sheets' ? 'Google Planilhas' : 'Modo de teste'}</span>
-      </div>
-      <p className="note">
-        {data.getMode() === 'sheets'
-          ? `Planilha privada conectada (ID: ${data.getSpreadsheetId() || 'carregando...'}).`
-          : 'Os dados de exemplo estão salvos apenas neste aparelho. Ao conectar sua conta Google, os dados de teste são descartados e sua planilha privada é aberta.'}
-      </p>
-      <div className="chips">
-        {pwaInstaller && !pwaInstaller.isStandalone() ? (
-          <button type="button" className="btn btn-primary btn-sm" id="btn-install-app" onClick={() => void handleInstallApp()}>
-            <Icon name="download" size={15} />
-            Instalar app
-          </button>
-        ) : null}
-        {data.getMode() === 'local' ? (
-          <button
-            type="button"
-            className="btn btn-sm"
-            id="btn-reset-demo"
-            onClick={async () => {
-              localAdapter.resetDemo();
-              await data.refresh();
-              setConfigSyncedFor(null);
-              showToast('Dados de exemplo restaurados.');
-            }}
-          >
-            <Icon name="reset" size={15} />
-            Restaurar exemplo
-          </button>
-        ) : null}
-        {data.getMode() === 'local' ? (
-          <button type="button" className="btn btn-sm btn-danger" id="btn-exit-test" onClick={handleExitTestMode}>
-            <Icon name="logout" size={15} />
-            Sair do modo de teste
-          </button>
-        ) : null}
-        <button type="button" className="btn btn-sm" id="btn-export-json" onClick={() => void handleExportJson()}>
-          <Icon name="download" size={15} />
-          Exportar backup JSON
-        </button>
-        <button type="button" className="btn btn-sm btn-ghost" id="btn-open-ajuda" onClick={() => navigate('ajuda')}>
-          <Icon name="info" size={15} />
-          Ajuda e primeiros passos
-        </button>
-      </div>
-      <form
-        id="form-marcos-patrimonio"
-        onSubmit={handleSaveMarcos}
-        style={{ paddingTop: 14, borderTop: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 8 }}
-      >
-        <label className="field-label" htmlFor="input-marcos-pat">
-          Marcos automáticos de patrimônio (valores separados por vírgula)
-        </label>
-        <div className="row wrap">
-          <input
-            id="input-marcos-pat"
-            type="text"
-            value={marcosText}
-            onChange={(e) => setMarcosText(e.target.value)}
-            placeholder="1000, 10000, 15000, 20000..."
-            style={{ flex: '1 1 220px' }}
-          />
-          <button type="submit" className="btn btn-sm">Salvar marcos</button>
-        </div>
-      </form>
-    </section>
+    <SistemaSection
+      mode={data.getMode()}
+      spreadsheetId={data.getSpreadsheetId()}
+      pwaInstaller={pwaInstaller}
+      marcosText={marcosText}
+      onMarcosTextChange={setMarcosText}
+      onSaveMarcos={handleSaveMarcos}
+      onInstallApp={() => void handleInstallApp()}
+      onResetDemo={async () => {
+        localAdapter.resetDemo();
+        await data.refresh();
+        setConfigSyncedFor(null);
+        showToast('Dados de exemplo restaurados.');
+      }}
+      onExitTestMode={handleExitTestMode}
+      onExportJson={() => void handleExportJson()}
+      onOpenAjuda={() => navigate('ajuda')}
+    />
   );
 
   const tabs: ReadonlyArray<[AbaConfig, string]> = [
