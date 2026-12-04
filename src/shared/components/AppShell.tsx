@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { formatMesLabel } from '../format.ts';
 import { MOBILE_BOTTOM_IDS, MONTH_SCOPED_ROUTES, ROUTES, getRouteTitle, type RouteId } from '../nav.ts';
 import { GoogleLogo, Icon } from './Icon.tsx';
 import { Modal } from './Modal.tsx';
+import { MonthPicker } from './MonthPicker.tsx';
 import { RECONNECT_SYNC_MESSAGE, TEST_MODE_BANNER_TEXT } from '../../features/welcome/welcome-domain.ts';
 import type { SheetRowWarning } from '../../core/ports/storage-adapter.ts';
 
@@ -19,6 +19,7 @@ export interface AppShellProps {
   showInstallBanner: boolean;
   onNavigate: (route: string, query?: string) => void;
   onChangeMes: (delta: number) => void;
+  onSelectMes?: (nextMes: string) => void;
   onToggleTheme: () => void;
   onAuthAction: () => void;
   onReconnect: () => void;
@@ -40,6 +41,7 @@ export function AppShell({
   showInstallBanner,
   onNavigate,
   onChangeMes,
+  onSelectMes,
   onToggleTheme,
   onAuthAction,
   onReconnect,
@@ -243,31 +245,12 @@ export function AppShell({
           <h1 className="topbar-title">{pageTitle}</h1>
           <div className="topbar-actions">
             {showMonthPicker ? (
-              <div className="month-picker" role="group" aria-label="Selecionar mês">
-                <button
-                  type="button"
-                  className="month-btn"
-                  id="mes-prev"
-                  aria-label="Mês anterior"
-                  data-tooltip="Ir para o mês anterior"
-                  onClick={() => onChangeMes(-1)}
-                >
-                  <Icon name="left" size={18} />
-                </button>
-                <span className="month-label" data-tooltip="Período exibido nesta tela">
-                  {formatMesLabel(mes, compactMonth)}
-                </span>
-                <button
-                  type="button"
-                  className="month-btn"
-                  id="mes-next"
-                  aria-label="Próximo mês"
-                  data-tooltip="Ir para o próximo mês (projeta recorrentes)"
-                  onClick={() => onChangeMes(1)}
-                >
-                  <Icon name="right" size={18} />
-                </button>
-              </div>
+              <MonthPicker
+                mes={mes}
+                compact={compactMonth}
+                onChangeMes={onChangeMes}
+                onSelectMes={onSelectMes}
+              />
             ) : null}
             <button
               type="button"

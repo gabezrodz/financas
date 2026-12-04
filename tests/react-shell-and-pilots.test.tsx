@@ -13,6 +13,7 @@ import {
   TOAST_DEFAULT_DURATION,
   inferToastType,
 } from '../src/shared/components/ToastViewport.tsx';
+import { MonthPicker } from '../src/shared/components/MonthPicker.tsx';
 import { AuthExpiredError } from '../src/core/auth.ts';
 import { GoogleApiError } from '../src/core/adapters/sheets-adapter.ts';
 import { AppProvider } from '../src/app/AppProvider.tsx';
@@ -219,5 +220,32 @@ describe('Fase 3 — Shell React, primitivos e 3 telas piloto', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test('MonthPicker abre popover ao clicar no mês, troca ano e seleciona mês diretamente', async () => {
+    const onChangeMes = vi.fn();
+    const onSelectMes = vi.fn();
+
+    render(
+      <MonthPicker
+        mes="2026-12"
+        onChangeMes={onChangeMes}
+        onSelectMes={onSelectMes}
+      />
+    );
+
+    const trigger = screen.getByRole('button', { name: /Dezembro 2026/i });
+    fireEvent.click(trigger);
+
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: 'Escolher mês e ano' })).toBeTruthy();
+    });
+
+    // Avança para 2027 e escolhe Julho
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo ano' }));
+    expect(screen.getByText('2027')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Julho de 2027' }));
+
+    expect(onSelectMes).toHaveBeenCalledWith('2027-07');
   });
 });

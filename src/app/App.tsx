@@ -86,6 +86,7 @@ function AppContent() {
     dismissToast,
     navigate,
     changeMes,
+    selectMes,
     toggleTheme,
     handleAuthAction,
     handleReconnect,
@@ -118,6 +119,7 @@ function AppContent() {
           showInstallBanner={showInstallBanner}
           onNavigate={navigate}
           onChangeMes={changeMes}
+          onSelectMes={selectMes}
           onToggleTheme={toggleTheme}
           onAuthAction={handleAuthAction}
           onReconnect={handleReconnect}

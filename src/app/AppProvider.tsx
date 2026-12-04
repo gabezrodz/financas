@@ -59,6 +59,7 @@ export interface AppContextValue {
   legacyState: Record<string, unknown>;
   navigate: (route: string, query?: string) => void;
   changeMes: (delta: number) => void;
+  selectMes: (nextMes: string) => void;
   toggleTheme: () => void;
   showToast: (msg: string, type?: ToastType, duration?: number) => void;
   dismissToast: (id: number) => void;
@@ -405,6 +406,16 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
     });
   }, []);
 
+  const selectMes = useCallback((nextMes: string) => {
+    if (!/^\d{4}-\d{2}$/.test(nextMes)) return;
+    setMes(nextMes);
+    try {
+      localStorage.setItem(MES_KEY, nextMes);
+    } catch {
+      // ignora
+    }
+  }, []);
+
   const toggleTheme = useCallback(() => {
     setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
   }, []);
@@ -448,6 +459,7 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
       legacyState: legacyStateRef.current,
       navigate,
       changeMes,
+      selectMes,
       toggleTheme,
       showToast,
       dismissToast,
@@ -480,6 +492,7 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
       renderTick,
       navigate,
       changeMes,
+      selectMes,
       toggleTheme,
       showToast,
       dismissToast,

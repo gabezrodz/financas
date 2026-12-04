@@ -202,10 +202,15 @@ textarea {
   text-wrap: balance;
 }
 
+.month-picker-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
 .month-picker {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -223,6 +228,17 @@ textarea {
   cursor: pointer;
   display: grid;
   place-items: center;
+  transition: background 140ms var(--ease-out), transform 120ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .month-btn:hover {
+    background: var(--sunken);
+  }
+}
+
+.month-btn:active {
+  transform: scale(0.94);
 }
 
 .month-label {
@@ -233,6 +249,174 @@ textarea {
   min-width: 132px;
   text-align: center;
   white-space: nowrap;
+}
+
+.month-label-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--touch-min);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  transition: background 140ms var(--ease-out), transform 120ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .month-label-btn:hover,
+  .month-label-btn.is-open {
+    background: var(--sunken);
+  }
+}
+
+.month-label-btn:active {
+  transform: scale(0.98);
+}
+
+.month-caret {
+  color: var(--ink-2);
+  transition: transform 180ms var(--ease-out);
+  flex-shrink: 0;
+}
+
+.month-label-btn.is-open .month-caret {
+  transform: rotate(180deg);
+}
+
+.month-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 90;
+  width: 276px;
+  max-width: calc(100vw - 24px);
+  padding: 12px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--sh-pop);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transform-origin: top right;
+  opacity: 0;
+  transform: translateY(-6px) scale(0.96);
+  pointer-events: none;
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+
+.month-popover[data-state="open"] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.month-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.month-year-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--sunken);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 140ms var(--ease-out), border-color 140ms var(--ease-out), transform 120ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .month-year-btn:hover {
+    border-color: var(--line-strong);
+    background: var(--surface);
+  }
+}
+
+.month-year-btn:active {
+  transform: scale(0.94);
+}
+
+.month-year-label {
+  font-size: var(--fs-16);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.month-cell {
+  min-height: 38px;
+  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+  background: var(--sunken);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 140ms var(--ease-out),
+    color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    transform 120ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .month-cell:hover:not(.is-selected) {
+    border-color: var(--line-strong);
+    background: var(--page);
+  }
+}
+
+.month-cell:active {
+  transform: scale(0.95);
+}
+
+.month-cell.is-today:not(.is-selected) {
+  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+  color: var(--accent);
+}
+
+.month-cell.is-selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.month-popover-foot {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+.month-today-btn {
+  width: 100%;
+  min-height: 36px;
+  justify-content: center;
+  font-size: var(--fs-12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .month-popover,
+  .month-caret,
+  .month-btn,
+  .month-label-btn,
+  .month-year-btn,
+  .month-cell {
+    transition: none;
+  }
 }
 
 .topbar-actions {
