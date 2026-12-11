@@ -28,8 +28,8 @@ export const ROUTES: readonly RouteMeta[] = Object.freeze([
   { id: 'recorrentes', label: 'Recorrentes', short: 'Fixos', icon: 'repeat', tip: 'Contas fixas permanentes, parcelamentos e projeção futura' },
   { id: 'orcamento', label: 'Orçamento', short: 'Tetos', icon: 'target', tip: 'Limites mensais por grupo/categoria e gastos planejados' },
   { id: 'liberdade', label: 'Liberdade financeira', short: 'Liberdade', icon: 'trend', tip: 'Meta de liberdade, reserva de emergência, investimentos e metas' },
-  { id: 'patrimonio', label: 'Patrimônio', short: 'Patrimônio', icon: 'wallet', tip: 'Contas bancárias, saldos manuais, conquistas e histórico auditado' },
-  { id: 'config', label: 'Configurações', short: 'Ajustes', icon: 'gear', tip: 'Cartões, porcentagens-alvo, categorias, reserva e instalação' },
+  { id: 'patrimonio', label: 'Patrimônio', short: 'Patrimônio', icon: 'wallet', tip: 'Evolução patrimonial, atualização de saldos, metas e conquistas' },
+  { id: 'config', label: 'Configurações', short: 'Ajustes', icon: 'gear', tip: 'Cartões, contas bancárias, porcentagens-alvo, categorias, reserva e instalação' },
   { id: 'ajuda', label: 'Ajuda', short: 'Ajuda', icon: 'info', tip: 'Passo a passo para começar no app, guia das telas e dúvidas frequentes' },
 ]);
 

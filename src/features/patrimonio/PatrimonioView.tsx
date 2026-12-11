@@ -1,9 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import type { Meta, TipoConta } from '../../core/schema.ts';
+import type { Meta } from '../../core/schema.ts';
 import {
-  FRASE_CONFIRMACAO_EXCLUSAO_CONTA,
   calcularProgressoMetas,
-  type ContaComSaldo,
   type PatrimonioResumo,
 } from './patrimonio-domain.ts';
 import { calcularProximoMarco } from './conquistas-domain.ts';
@@ -81,8 +79,6 @@ function EvolucaoSVG({ evolucao }: { evolucao: PatrimonioResumo['evolucao'] }) {
 
 type ModalState =
   | null
-  | { type: 'encerrar-conta'; conta: ContaComSaldo; acao: 'arquivada' | 'excluida'; motivo: string; frase: string }
-  | { type: 'hist-contas' }
   | { type: 'arquivar-meta'; meta: Meta; motivo: string }
   | { type: 'hist-metas' };
 
@@ -94,17 +90,9 @@ export function PatrimonioView() {
   const [saldoValor, setSaldoValor] = useState('');
   const [saldoData, setSaldoData] = useState(() => todayISO());
 
-  const [novaNome, setNovaNome] = useState('');
-  const [novaTipo, setNovaTipo] = useState<TipoConta>('conta_corrente');
-  const [novaSaldo, setNovaSaldo] = useState('0,00');
-
   const [modal, setModal] = useState<ModalState>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
-  const historicoContas = useMemo(
-    () => (snap ? snap.config.historico_contas.slice().reverse() : []),
-    [snap]
-  );
   const historicoMetas = useMemo(
     () => (snap ? snap.config.historico_metas.slice().reverse() : []),
     [snap]
@@ -112,7 +100,6 @@ export function PatrimonioView() {
 
   const pat = snap?.patrimonio ?? null;
   const metas = useMemo(() => (snap ? calcularProgressoMetas(snap.Metas) : []), [snap]);
-  const contasInativas = useMemo(() => (snap ? snap.Contas.filter((c) => c.ativa === false) : []), [snap]);
   const metasArquivadas = useMemo(() => (snap ? snap.Metas.filter((m) => m.ativa === false) : []), [snap]);
 
   if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
@@ -123,11 +110,6 @@ export function PatrimonioView() {
     .slice()
     .sort((a, b) => String(b.atingido_em || '').localeCompare(String(a.atingido_em || '')));
 
-  function isContaExcluidaDefinitivamente(contaId: string): boolean {
-    const ultimo = historicoContas.find((h) => h.conta_id === contaId);
-    return ultimo?.acao === 'excluida';
-  }
-
   async function handleSaveSaldo(e: FormEvent, contaId: string) {
     e.preventDefault();
     if (busyKey) return;
@@ -135,66 +117,7 @@ export function PatrimonioView() {
     try {
       await data.saveSaldo({ conta_id: contaId, saldo: saldoValor, data: saldoData });
       setSaldoContaId(null);
-      showToast('Saldo atualizado!');
-    } catch (err) {
-      handleMutationError(err, showToast, setAuthBanner);
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  async function handleNovaConta(e: FormEvent) {
-    e.preventDefault();
-    if (busyKey) return;
-    setBusyKey('nova-conta');
-    try {
-      await data.saveConta({
-        nome: novaNome.trim(),
-        tipo: novaTipo,
-        saldo_inicial: novaSaldo,
-        data_saldo_inicial: todayISO(),
-        ativa: true,
-      });
-      setNovaNome('');
-      setNovaSaldo('0,00');
-      showToast('Conta cadastrada!');
-    } catch (err) {
-      handleMutationError(err, showToast, setAuthBanner);
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  async function handleConfirmEncerrar() {
-    if (modal?.type !== 'encerrar-conta' || busyKey) return;
-    setBusyKey('encerrar-conta');
-    try {
-      await data.encerrarConta({
-        conta_id: modal.conta.id,
-        acao: modal.acao,
-        motivo: modal.motivo,
-        fraseConfirmacao: modal.frase,
-      });
-      const label =
-        modal.acao === 'excluida'
-          ? 'Conta excluída e registrada no histórico.'
-          : 'Conta arquivada e registrada no histórico.';
-      setModal(null);
-      showToast(label);
-    } catch (err) {
-      handleMutationError(err, showToast, setAuthBanner);
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  async function handleReativarConta(contaId: string) {
-    if (busyKey) return;
-    setBusyKey(`reativar-conta:${contaId}`);
-    try {
-      await data.reativarConta(contaId, 'Reativada a partir do histórico');
-      setModal(null);
-      showToast('Conta reativada!');
+      showToast('Saldo atualizado!', 'success');
     } catch (err) {
       handleMutationError(err, showToast, setAuthBanner);
     } finally {
@@ -238,17 +161,13 @@ export function PatrimonioView() {
     return `Marco de patrimônio: ${formatBRL(c.valor)}`;
   }
 
-  const encExigeFrase =
-    modal?.type === 'encerrar-conta' && modal.acao === 'excluida' && modal.conta.saldoAtual > 0;
-  const encFraseOk =
-    modal?.type === 'encerrar-conta' &&
-    (!encExigeFrase ||
-      modal.frase.trim().replace(/\s+/g, ' ').toLowerCase() === FRASE_CONFIRMACAO_EXCLUSAO_CONTA);
-  const encPodeEnviar =
-    modal?.type === 'encerrar-conta' && modal.motivo.trim().length > 0 && encFraseOk;
-
   return (
     <>
+      <nav className="mobile-subnav" aria-label="Patrimônio e longo prazo" style={{ paddingBottom: 0 }}>
+        <button type="button" className="chip" onClick={() => navigate('liberdade')}>Liberdade</button>
+        <button type="button" className="chip active" aria-current="page">Patrimônio</button>
+      </nav>
+
       <section className="card">
         <div className="card-header">
           <div>
@@ -269,15 +188,6 @@ export function PatrimonioView() {
             <button
               type="button"
               className="btn btn-sm"
-              id="btn-hist-contas"
-              data-tooltip="Ver contas arquivadas ou excluídas com seus motivos e saldos registrados"
-              onClick={() => setModal({ type: 'hist-contas' })}
-            >
-              Histórico de contas ({historicoContas.length})
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
               id="btn-hist-metas"
               data-tooltip="Ver metas arquivadas, motivos e opção de reativação"
               onClick={() => setModal({ type: 'hist-metas' })}
@@ -294,16 +204,18 @@ export function PatrimonioView() {
           <div className="card-header">
             <h2 className="card-title">Contas e investimentos</h2>
             <span className="muted" data-tooltip="Atualize periodicamente o saldo real de cada conta ou investimento">
-              Snapshots manuais
+              Saldos atuais
             </span>
-          </div>
-          <div className="table-list-head">
-            <span>Conta / último registro</span>
-            <span>Saldo atual e ações</span>
           </div>
           <div className="list">
             {pat.porConta.length === 0 ? (
-              <div className="empty-state">Nenhuma conta ativa cadastrada.</div>
+              <div className="empty-state">
+                <strong>Nenhuma conta ativa cadastrada</strong>
+                <p className="muted" style={{ margin: 0 }}>Cadastre suas contas e investimentos em Configurações.</p>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate('config', 'aba=contas')}>
+                  Ir para Configurações
+                </button>
+              </div>
             ) : (
               pat.porConta.map((c) => {
                 const isOpen = saldoContaId === c.id;
@@ -341,22 +253,6 @@ export function PatrimonioView() {
                         >
                           Atualizar
                         </button>
-                        <button
-                          type="button"
-                          className="btn btn-danger btn-sm"
-                          data-tooltip="Arquivar ou excluir esta conta com registro de motivo"
-                          onClick={() =>
-                            setModal({
-                              type: 'encerrar-conta',
-                              conta: c,
-                              acao: 'excluida',
-                              motivo: '',
-                              frase: '',
-                            })
-                          }
-                        >
-                          Excluir
-                        </button>
                       </div>
                     </div>
                     {isOpen ? (
@@ -374,6 +270,7 @@ export function PatrimonioView() {
                         <input
                           type="text"
                           inputMode="decimal"
+                          aria-label={`Saldo atual de ${c.nome}`}
                           value={saldoValor}
                           onChange={(e) => setSaldoValor(sanitizeMoneyInput(e.target.value))}
                           onBlur={() => setSaldoValor((v) => formatMoneyBlur(v, { allowZero: true }))}
@@ -383,6 +280,7 @@ export function PatrimonioView() {
                         />
                         <input
                           type="date"
+                          aria-label={`Data do saldo de ${c.nome}`}
                           value={saldoData}
                           onChange={(e) => setSaldoData(e.target.value)}
                           required
@@ -403,59 +301,21 @@ export function PatrimonioView() {
             )}
           </div>
 
-          <form
-            id="form-nova-conta"
-            onSubmit={handleNovaConta}
-            style={{
-              marginTop: 16,
-              paddingTop: 16,
-              borderTop: '1px solid var(--line)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
-            }}
-          >
-            <div className="field-label">Adicionar conta ou investimento</div>
-            <div className="grid-2" style={{ gap: 8 }}>
-              <input
-                id="ct-nome"
-                type="text"
-                placeholder="Ex.: NuInvest, Bradesco"
-                value={novaNome}
-                onChange={(e) => setNovaNome(e.target.value)}
-                required
-              />
-              <select
-                id="ct-tipo"
-                aria-label="Tipo de conta"
-                value={novaTipo}
-                onChange={(e) => setNovaTipo(e.target.value as TipoConta)}
-              >
-                <option value="conta_corrente">Conta corrente</option>
-                <option value="investimento">Investimento</option>
-                <option value="carteira">Carteira</option>
-              </select>
-            </div>
-            <div className="grid-2" style={{ gap: 8 }}>
-              <input
-                id="ct-saldo"
-                type="text"
-                inputMode="decimal"
-                placeholder="Saldo inicial (R$)"
-                value={novaSaldo}
-                onChange={(e) => setNovaSaldo(sanitizeMoneyInput(e.target.value))}
-                onBlur={() => setNovaSaldo((v) => formatMoneyBlur(v, { allowZero: true }))}
-                required
-              />
+          <p className="lanc-info-footnote small mut" role="note" style={{ marginTop: 12 }}>
+            <Icon name="info" size={14} />
+            <span>
+              Cadastrar, arquivar ou consultar histórico de contas fica em{' '}
               <button
-                type="submit"
-                className={`btn btn-primary${busyKey === 'nova-conta' ? ' is-busy' : ''}`}
-                disabled={busyKey === 'nova-conta'}
+                type="button"
+                className="link-inline"
+                id="btn-gerenciar-contas-cfg"
+                onClick={() => navigate('config', 'aba=contas')}
               >
-                Cadastrar conta
+                Configurações
               </button>
-            </div>
-          </form>
+              .
+            </span>
+          </p>
         </section>
 
         <section className="card">
@@ -511,154 +371,6 @@ export function PatrimonioView() {
           )}
         </section>
       </div>
-
-      <Modal open={modal?.type === 'encerrar-conta'} onClose={() => setModal(null)} id="modal-encerrar-conta">
-        {modal?.type === 'encerrar-conta' ? (
-          <>
-            <div className="card-header" style={{ marginBottom: 0 }}>
-              <h2 className="card-title">Arquivar ou excluir conta</h2>
-              <button type="button" className="btn btn-sm btn-icon" onClick={() => setModal(null)} aria-label="Fechar">
-                <Icon name="x" size={14} />
-              </button>
-            </div>
-
-            <div className="muted">
-              Conta selecionada: <strong style={{ color: 'var(--text)' }}>{modal.conta.nome}</strong> · Saldo atual:{' '}
-              <strong className="num" style={{ color: 'var(--text)' }}>{formatBRL(modal.conta.saldoAtual)}</strong>
-            </div>
-
-            <div className="field">
-              <span className="field-label">Tipo de encerramento</span>
-              <div className="seg">
-                <button
-                  type="button"
-                  className={`seg-btn${modal.acao === 'arquivada' ? ' active' : ''}`}
-                  data-tooltip="Oculta a conta do patrimônio total, mas permite reativar depois"
-                  onClick={() => setModal({ ...modal, acao: 'arquivada' })}
-                >
-                  Arquivar conta
-                </button>
-                <button
-                  type="button"
-                  className={`seg-btn${modal.acao === 'excluida' ? ' active' : ''}`}
-                  data-tooltip="Encerra a conta definitivamente com registro no histórico"
-                  onClick={() => setModal({ ...modal, acao: 'excluida' })}
-                >
-                  Excluir definitivamente
-                </button>
-              </div>
-            </div>
-
-            <div className="field">
-              <label className="field-label" htmlFor="enc-motivo">
-                Motivo (obrigatório — fica salvo no histórico)
-              </label>
-              <textarea
-                id="enc-motivo"
-                placeholder="Ex.: Encerrei a conta no banco e transferi o saldo para o Nubank"
-                value={modal.motivo}
-                onChange={(e) => setModal({ ...modal, motivo: e.target.value })}
-                required
-              />
-            </div>
-
-            {encExigeFrase ? (
-              <div className="danger-box">
-                <strong className="val-warn">
-                  Atenção: esta conta ainda possui {formatBRL(modal.conta.saldoAtual)} registrados.
-                </strong>
-                <span>Para confirmar a exclusão mesmo com valores, digite exatamente:</span>
-                <code>{FRASE_CONFIRMACAO_EXCLUSAO_CONTA}</code>
-                <input
-                  id="enc-frase"
-                  type="text"
-                  placeholder={FRASE_CONFIRMACAO_EXCLUSAO_CONTA}
-                  value={modal.frase}
-                  onChange={(e) => setModal({ ...modal, frase: e.target.value })}
-                  autoComplete="off"
-                />
-              </div>
-            ) : null}
-
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-              <button type="button" className="btn" onClick={() => setModal(null)}>Cancelar</button>
-              <button
-                type="button"
-                className={`btn ${modal.acao === 'excluida' ? 'btn-danger-solid' : 'btn-primary'}${busyKey === 'encerrar-conta' ? ' is-busy' : ''}`}
-                id="btn-confirmar-enc"
-                disabled={!encPodeEnviar || busyKey === 'encerrar-conta'}
-                onClick={handleConfirmEncerrar}
-              >
-                {modal.acao === 'excluida' ? 'Confirmar exclusão' : 'Confirmar arquivamento'}
-              </button>
-            </div>
-          </>
-        ) : null}
-      </Modal>
-
-      <Modal open={modal?.type === 'hist-contas'} onClose={() => setModal(null)} id="modal-hist-contas">
-        <div className="card-header" style={{ marginBottom: 0 }}>
-          <h2 className="card-title">Histórico de contas (arquivamentos e exclusões)</h2>
-          <button type="button" className="btn btn-sm btn-icon" onClick={() => setModal(null)} aria-label="Fechar">
-            <Icon name="x" size={14} />
-          </button>
-        </div>
-        {historicoContas.length === 0 && contasInativas.length === 0 ? (
-          <div className="empty-state">Nenhum arquivamento ou exclusão de conta registrado até agora.</div>
-        ) : (
-          <div className="list">
-            {historicoContas.map((h) => {
-              const badgeCls = h.acao === 'excluida' ? 'badge-warn' : h.acao === 'reativada' ? 'badge-ok' : '';
-              const acaoTxt =
-                h.acao === 'excluida'
-                  ? h.confirmacao_com_valores
-                    ? 'Excluída com valores'
-                    : 'Excluída'
-                  : h.acao === 'arquivada'
-                    ? 'Arquivada'
-                    : 'Reativada';
-              const contaAtual = snap.Contas.find((c) => c.id === h.conta_id);
-              const podeReativar =
-                h.acao === 'arquivada' &&
-                contaAtual &&
-                contaAtual.ativa === false &&
-                !isContaExcluidaDefinitivamente(h.conta_id);
-              return (
-                <div
-                  key={h.id}
-                  className="row-item"
-                  style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                    <div className="row-title">
-                      {h.nome} <span className={`badge ${badgeCls}`}>{acaoTxt}</span>
-                    </div>
-                    <span className="muted num">{formatDataHoraBR(h.registrado_em)}</span>
-                  </div>
-                  <div className="row-sub">
-                    <span>Saldo no momento: <strong className="num">{formatBRL(h.saldo_no_momento)}</strong></span>
-                    {h.confirmacao_com_valores ? (
-                      <span className="badge badge-warn">Frase confirmada: &quot;{FRASE_CONFIRMACAO_EXCLUSAO_CONTA}&quot;</span>
-                    ) : null}
-                  </div>
-                  <div style={{ fontSize: 14 }}><strong>Motivo:</strong> {h.motivo}</div>
-                  {podeReativar ? (
-                    <div>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => handleReativarConta(h.conta_id)}
-                      >
-                        Reativar conta
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Modal>
 
       <Modal open={modal?.type === 'arquivar-meta'} onClose={() => setModal(null)} id="modal-arquivar-meta">
         {modal?.type === 'arquivar-meta' ? (

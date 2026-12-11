@@ -22,6 +22,7 @@ import { useMediaQuery } from '../../shared/hooks/useMediaQuery.ts';
 import { useApp } from '../../app/AppProvider.tsx';
 import { SwatchPicker } from './SwatchPicker.tsx';
 import { SistemaSection } from './SistemaSection.tsx';
+import { ContasSection } from './ContasSection.tsx';
 
 export const PORCENTAGENS_HEADER_TOOLTIP =
   'Essas margens iniciais são as recomendadas pelos estudiosos de finanças pessoais, mas você deve ajustar cada percentual de acordo com a sua realidade.';
@@ -71,7 +72,11 @@ export function ConfigView() {
   const requestedAba = params.get('aba') || '';
   const requestedGrupo = params.get('grupo') || '';
   const [aba, setAba] = useState<AbaConfig>(() =>
-    VALID_ABAS.has(requestedAba) ? (requestedAba as AbaConfig) : 'cartoes'
+    requestedAba === 'contas'
+      ? 'cartoes'
+      : VALID_ABAS.has(requestedAba)
+        ? (requestedAba as AbaConfig)
+        : 'cartoes'
   );
   const isMobile = useMediaQuery('(max-width: 899px)', 900);
 
@@ -109,15 +114,23 @@ export function ConfigView() {
   const ready = Boolean(snap && pcts);
 
   useEffect(() => {
-    if (VALID_ABAS.has(requestedAba)) {
+    if (requestedAba === 'contas') {
+      setAba('cartoes');
+    } else if (VALID_ABAS.has(requestedAba)) {
       setAba(requestedAba as AbaConfig);
     }
     if (requestedAba === 'categorias' && GRUPOS.some((g) => g.nome === requestedGrupo)) {
       setAddCatGrupo(requestedGrupo as GrupoNome);
     }
     if (!ready) return;
-    if (requestedAba === 'categorias' || requestedAba === 'entradas') {
-      const targetEl = document.getElementById(requestedAba === 'entradas' ? 'sec-entradas' : 'sec-categorias');
+    if (requestedAba === 'categorias' || requestedAba === 'entradas' || requestedAba === 'contas') {
+      const targetId =
+        requestedAba === 'entradas'
+          ? 'sec-entradas'
+          : requestedAba === 'contas'
+            ? 'sec-contas'
+            : 'sec-categorias';
+      const targetEl = document.getElementById(targetId);
       targetEl?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     }
   }, [requestedAba, requestedGrupo, ready]);
@@ -1008,6 +1021,19 @@ export function ConfigView() {
     </section>
   );
 
+  const historicoContas = snap.config.historico_contas.slice().reverse();
+  const secContas = (
+    <ContasSection
+      data={data}
+      contasAtivas={snap.patrimonio.porConta}
+      todasContas={snap.Contas}
+      historicoContas={historicoContas}
+      navigate={navigate}
+      showToast={showToast}
+      setAuthBanner={setAuthBanner}
+    />
+  );
+
   const secDados = (
     <SistemaSection
       mode={data.getMode()}
@@ -1053,7 +1079,12 @@ export function ConfigView() {
             </button>
           ))}
         </div>
-        {aba === 'cartoes' ? secCartoes : null}
+        {aba === 'cartoes' ? (
+          <>
+            {secCartoes}
+            {secContas}
+          </>
+        ) : null}
         {aba === 'porcentagens' ? secPorcentagens : null}
         {aba === 'categorias' ? secCategorias : null}
         {aba === 'entradas' ? secEntradas : null}
@@ -1068,6 +1099,7 @@ export function ConfigView() {
         {secCartoes}
         {secPorcentagens}
       </div>
+      {secContas}
       {secCategorias}
       <div className="split">
         {secEntradas}

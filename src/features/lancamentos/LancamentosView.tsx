@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { GRUPOS, type Lancamento } from '../../core/schema.ts';
 import {
   confirmarPrevisto,
@@ -8,7 +8,7 @@ import {
 } from './lancamentos-domain.ts';
 import { loadLoteDraft } from './lote-storage.ts';
 import { notificarAlertasTeto } from '../orcamento/orcamento-alerts.ts';
-import { formatBRL, formatBRLInput, formatDataBR } from '../../shared/format.ts';
+import { formatBRL, formatBRLInput, formatDataBR, todayISO } from '../../shared/format.ts';
 import { formatMoneyBlur, sanitizeMoneyInput } from '../../shared/validation.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog.tsx';
@@ -18,6 +18,27 @@ import { SnapshotErrorState } from '../../shared/components/SnapshotErrorState.t
 import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot.ts';
 import { useApp } from '../../app/AppProvider.tsx';
 import { LoteView } from './LoteView.tsx';
+
+const GRUPO_COR_BY_NOME = new Map<string, string>(GRUPOS.map((g) => [g.nome, g.cor]));
+const DIAS_SEMANA_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'] as const;
+const MESES_CURTOS_LOWER = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'] as const;
+
+function addDaysISO(iso: string, deltaDays: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}
+
+function formatDayHeading(iso: string, hoje: string, ontem: string): string {
+  if (!iso || iso.length < 10) return 'Sem data';
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  const mesTxt = MESES_CURTOS_LOWER[(m || 1) - 1] || '';
+  const dataCurta = `${String(d).padStart(2, '0')} ${mesTxt}`;
+  if (iso.slice(0, 10) === hoje) return `Hoje · ${dataCurta}`;
+  if (iso.slice(0, 10) === ontem) return `Ontem · ${dataCurta}`;
+  const dow = DIAS_SEMANA_CURTOS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] || '';
+  return `${dataCurta} · ${dow}`;
+}
 
 export function LancamentosView() {
   const { data, mes, params, navigate, showToast, setAuthBanner, handleReconnect } = useApp();
@@ -35,6 +56,7 @@ export function LancamentosView() {
   const [grupo, setGrupo] = useState('');
   const [categoria, setCategoria] = useState('');
   const [cartaoId, setCartaoId] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [confirmVal, setConfirmVal] = useState('');
@@ -42,16 +64,60 @@ export function LancamentosView() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
   const resultsRef = useRef<HTMLElement | null>(null);
+  const buscaInputRef = useRef<HTMLInputElement | null>(null);
+  const confirmInputRef = useRef<HTMLInputElement | null>(null);
+  const confirmTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  const hoje = todayISO();
+  const ontem = useMemo(() => addDaysISO(hoje, -1), [hoje]);
+
+  // Atalho "/" para focar a busca rapidamente no desktop
+  useEffect(() => {
+    if (aba !== 'extrato') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      e.preventDefault();
+      buscaInputRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [aba]);
+
+  // Foco automático no input ao abrir confirmação inline
+  useEffect(() => {
+    if (confirmId) {
+      confirmInputRef.current?.focus();
+      confirmInputRef.current?.select();
+    }
+  }, [confirmId]);
 
   const cartaoById = useMemo(
     () => new Map((snap?.Cartoes || []).map((c) => [c.id, c])),
     [snap]
   );
 
+  const totalMesLancs = useMemo(
+    () => (snap ? filterLancamentos(snap.Lancamentos, { mes }) : []),
+    [mes, snap]
+  );
+
+  const totalPrevistosMes = useMemo(
+    () => totalMesLancs.filter((l) => l.status === 'previsto').length,
+    [totalMesLancs]
+  );
+
+  const effectiveForma = tipo === 'entrada' ? '' : forma;
+  const effectiveGrupo = tipo === 'entrada' ? '' : grupo;
+  const effectiveCartaoId = tipo === 'entrada' || effectiveForma === 'pix_dinheiro' ? '' : cartaoId;
+
   const categoriasFiltraveis = useMemo(
-    () => (snap ? getCategoriasParaFiltro(snap.Categorias, { tipo, grupo }) : []),
-    [grupo, snap, tipo]
+    () => (snap ? getCategoriasParaFiltro(snap.Categorias, { tipo, grupo: effectiveGrupo }) : []),
+    [effectiveGrupo, snap, tipo]
   );
 
   const effectiveCat = categoriasFiltraveis.some((c) => c.categoria === categoria) ? categoria : '';
@@ -61,29 +127,52 @@ export function LancamentosView() {
     return filterLancamentos(snap.Lancamentos, {
       mes,
       tipo,
-      grupo,
+      grupo: effectiveGrupo,
       categoria: effectiveCat,
-      forma_pagamento: forma,
-      cartao_id: cartaoId,
+      forma_pagamento: effectiveForma,
+      cartao_id: effectiveCartaoId,
       status,
       busca: deferredBusca,
     }).sort((a, b) => b.data.localeCompare(a.data));
-  }, [cartaoId, deferredBusca, effectiveCat, forma, grupo, mes, snap, status, tipo]);
+  }, [deferredBusca, effectiveCartaoId, effectiveCat, effectiveForma, effectiveGrupo, mes, snap, status, tipo]);
 
   useEffect(() => {
     setPage(1);
-  }, [cartaoId, deferredBusca, effectiveCat, forma, grupo, mes, status, tipo]);
+  }, [deferredBusca, effectiveCartaoId, effectiveCat, effectiveForma, effectiveGrupo, mes, status, tipo]);
 
-  const { entradas, saidas, saldo } = useMemo(() => {
-    let ent = 0;
-    let sai = 0;
+  const resumo = useMemo(() => {
+    let entradasReal = 0;
+    let saidasReal = 0;
+    let entradasPrev = 0;
+    let saidasPrev = 0;
+    let qtdPrev = 0;
     for (const l of lista) {
-      if (l.tipo === 'entrada') ent += l.valor;
-      else sai += l.valor;
+      if (l.status === 'previsto') {
+        qtdPrev += 1;
+        if (l.tipo === 'entrada') entradasPrev += l.valor;
+        else saidasPrev += l.valor;
+      } else {
+        if (l.tipo === 'entrada') entradasReal += l.valor;
+        else saidasReal += l.valor;
+      }
     }
-    const entradasR = roundMoney(ent);
-    const saidasR = roundMoney(sai);
-    return { entradas: entradasR, saidas: saidasR, saldo: roundMoney(entradasR - saidasR) };
+    const entR = roundMoney(entradasReal);
+    const saiR = roundMoney(saidasReal);
+    const entP = roundMoney(entradasPrev);
+    const saiP = roundMoney(saidasPrev);
+    const saldoReal = roundMoney(entR - saiR);
+    const saldoPrev = roundMoney(entP - saiP);
+    const saldoProjetado = roundMoney(saldoReal + saldoPrev);
+    return {
+      entradasReal: entR,
+      saidasReal: saiR,
+      entradasPrev: entP,
+      saidasPrev: saiP,
+      saldoReal,
+      saldoPrev,
+      saldoProjetado,
+      qtdPrev,
+    };
   }, [lista]);
 
   const entradasCatOpts = useMemo(
@@ -114,40 +203,147 @@ export function LancamentosView() {
     return lista.slice(start, start + pageSize);
   }, [lista, pageSize, safePage]);
 
+  const gruposPorDia = useMemo(() => {
+    const map = new Map<string, Lancamento[]>();
+    for (const item of listaPaginada) {
+      const dia = String(item.data || '').slice(0, 10);
+      const arr = map.get(dia);
+      if (arr) arr.push(item);
+      else map.set(dia, [item]);
+    }
+    return [...map.entries()].map(([dia, itens]) => ({
+      dia,
+      label: formatDayHeading(dia, hoje, ontem),
+      itens,
+    }));
+  }, [hoje, listaPaginada, ontem]);
+
+  const advancedFilterCount =
+    (status === 'realizado' ? 1 : 0) +
+    (effectiveForma ? 1 : 0) +
+    (effectiveGrupo ? 1 : 0) +
+    (effectiveCat ? 1 : 0) +
+    (effectiveCartaoId ? 1 : 0);
+
+  const activeFilterPills = useMemo(() => {
+    const pills: Array<{ key: string; label: string; clear: () => void }> = [];
+    if (busca.trim()) pills.push({ key: 'busca', label: `Busca: "${busca.trim()}"`, clear: () => setBusca('') });
+    if (tipo) pills.push({ key: 'tipo', label: tipo === 'entrada' ? 'Entradas' : 'Saídas', clear: () => setTipo('') });
+    if (status) {
+      pills.push({
+        key: 'status',
+        label: status === 'previsto' ? 'Previstos' : 'Realizados',
+        clear: () => setStatus(''),
+      });
+    }
+    if (effectiveForma) {
+      pills.push({
+        key: 'forma',
+        label: effectiveForma === 'cartao' ? 'Cartão' : 'Pix/dinheiro',
+        clear: () => setForma(''),
+      });
+    }
+    if (effectiveGrupo) pills.push({ key: 'grupo', label: `Grupo: ${effectiveGrupo}`, clear: () => setGrupo('') });
+    if (effectiveCat) pills.push({ key: 'cat', label: `Categoria: ${effectiveCat}`, clear: () => setCategoria('') });
+    if (effectiveCartaoId) {
+      const cardName = cartaoById.get(effectiveCartaoId)?.nome || 'Cartão';
+      pills.push({ key: 'cartao', label: `Cartão: ${cardName}`, clear: () => setCartaoId('') });
+    }
+    return pills;
+  }, [busca, cartaoById, effectiveCartaoId, effectiveCat, effectiveForma, effectiveGrupo, status, tipo]);
+
+  const hasAnyFilter = activeFilterPills.length > 0;
+
+  function clearAllFilters() {
+    setBusca('');
+    setTipo('');
+    setStatus('');
+    setForma('');
+    setGrupo('');
+    setCategoria('');
+    setCartaoId('');
+  }
+
   function handlePageChange(nextPage: number) {
     setPage(nextPage);
     setConfirmId(null);
     resultsRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
   }
 
+  function closeInlineConfirm(restoreFocus = false) {
+    setConfirmId(null);
+    if (restoreFocus) {
+      requestAnimationFrame(() => confirmTriggerRef.current?.focus());
+    }
+  }
+
+  function handleTabKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      navigate('lancamentos', aba === 'extrato' ? 'aba=lote' : '');
+    }
+  }
+
   const tabBar = (
-    <div className="row wrap" style={{ justifyContent: 'space-between', gap: 12 }}>
-      <div className="seg" role="tablist" aria-label="Modo de lançamentos">
-        <button
-          type="button"
-          role="tab"
-          className={`seg-btn${aba === 'extrato' ? ' active' : ''}`}
-          aria-selected={aba === 'extrato'}
-          onClick={() => navigate('lancamentos', '')}
+    <div className="lanc-top-head">
+      <div className="row wrap" style={{ justifyContent: 'space-between', gap: 12, alignItems: 'center' }}>
+        <div
+          className="seg"
+          role="tablist"
+          aria-label="Modo de lançamentos"
+          onKeyDown={handleTabKeyDown}
         >
-          <Icon name="list" size={15} />
-          Extrato
-        </button>
-        <button
-          type="button"
-          role="tab"
-          className={`seg-btn${aba === 'lote' ? ' active' : ''}`}
-          aria-selected={aba === 'lote'}
-          onClick={() => navigate('lancamentos', 'aba=lote')}
-        >
-          <Icon name="rows" size={15} />
-          Vários lançamentos{hasSavedDraft ? ' •' : ''}
-        </button>
+          <button
+            id="tab-extrato"
+            type="button"
+            role="tab"
+            className={`seg-btn${aba === 'extrato' ? ' active' : ''}`}
+            aria-selected={aba === 'extrato'}
+            aria-controls="panel-extrato"
+            tabIndex={aba === 'extrato' ? 0 : -1}
+            onClick={() => navigate('lancamentos', '')}
+          >
+            <Icon name="list" size={15} />
+            Extrato
+          </button>
+          <button
+            id="tab-lote"
+            type="button"
+            role="tab"
+            className={`seg-btn${aba === 'lote' ? ' active' : ''}`}
+            aria-selected={aba === 'lote'}
+            aria-controls="panel-lote"
+            tabIndex={aba === 'lote' ? 0 : -1}
+            onClick={() => navigate('lancamentos', 'aba=lote')}
+          >
+            <Icon name="rows" size={15} />
+            Vários lançamentos
+            {hasSavedDraft ? (
+              <span className="tab-draft-pill" title="Há um rascunho salvo neste aparelho">
+                rascunho
+              </span>
+            ) : null}
+          </button>
+        </div>
+
+        {aba === 'extrato' ? (
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            id="btn-lanc-novo"
+            onClick={() => navigate('novo')}
+          >
+            <Icon name="plus" size={15} />
+            Novo lançamento
+          </button>
+        ) : null}
       </div>
-      <div className="mobile-subnav" style={{ paddingBottom: 0 }}>
+
+      <nav className="mobile-subnav lanc-mobile-shortcuts" aria-label="Outras áreas financeiras">
+        <span className="small mut" style={{ alignSelf: 'center', marginRight: 2 }}>Ir para:</span>
         <button type="button" className="chip" onClick={() => navigate('recorrentes')}>Recorrentes</button>
         <button type="button" className="chip" onClick={() => navigate('orcamento')}>Orçamento</button>
-      </div>
+      </nav>
     </div>
   );
 
@@ -155,8 +351,10 @@ export function LancamentosView() {
     return (
       <>
         {tabBar}
-        <div id="lanc-lote-root" className="stk">
-          <LoteView embedded />
+        <div id="panel-lote" role="tabpanel" aria-labelledby="tab-lote">
+          <div id="lanc-lote-root" className="stk">
+            <LoteView embedded />
+          </div>
         </div>
       </>
     );
@@ -164,6 +362,9 @@ export function LancamentosView() {
 
   if (error && !snap) return <SnapshotErrorState error={error} onRetry={retry} onReconnect={handleReconnect} />;
   if (!snap) return <SkeletonView />;
+
+  const onlyPrevistosSelected = status === 'previsto';
+  const saldoPrincipal = onlyPrevistosSelected ? resumo.saldoPrev : resumo.saldoReal;
 
   async function handleConfirmSubmit(e: FormEvent, alvo: Lancamento) {
     e.preventDefault();
@@ -174,7 +375,7 @@ export function LancamentosView() {
       const atualizado = confirmarPrevisto(alvo, confirmVal);
       await data.saveLancamento(atualizado);
       setConfirmId(null);
-      showToast('Lançamento efetivado!', 'success');
+      showToast('Lançamento confirmado!', 'success');
       if (atualizado.tipo === 'saida') {
         await notificarAlertasTeto({
           data,
@@ -214,292 +415,489 @@ export function LancamentosView() {
     <>
       {tabBar}
 
-      <section className="panel">
-        <div className="hrow">
-          <h2 className="card-title">Filtros e resumo do mês</h2>
-          <div className="row wrap">
+      <div id="panel-extrato" role="tabpanel" aria-labelledby="tab-extrato" className="stk">
+        <section id="lanc-summary" className="band" aria-label="Resumo financeiro exibido">
+          <div>
+            <span className="k">{onlyPrevistosSelected ? 'Entradas previstas' : 'Entradas realizadas'}</span>
+            <b className="val-in">
+              + {formatBRL(onlyPrevistosSelected ? resumo.entradasPrev : resumo.entradasReal)}
+            </b>
+            {!onlyPrevistosSelected && resumo.entradasPrev > 0 ? (
+              <span className="small mut num">+ {formatBRL(resumo.entradasPrev)} previstas</span>
+            ) : null}
+          </div>
+          <div>
+            <span className="k">{onlyPrevistosSelected ? 'Saídas previstas' : 'Saídas realizadas'}</span>
+            <b className="val-out">
+              − {formatBRL(onlyPrevistosSelected ? resumo.saidasPrev : resumo.saidasReal)}
+            </b>
+            {!onlyPrevistosSelected && resumo.saidasPrev > 0 ? (
+              <span className="small mut num">+ {formatBRL(resumo.saidasPrev)} previstas</span>
+            ) : null}
+          </div>
+          <div>
+            <span className="k">{onlyPrevistosSelected ? 'Saldo previsto' : 'Saldo realizado'}</span>
+            <b className={saldoPrincipal < 0 ? 'val-warn' : ''}>{formatBRL(saldoPrincipal)}</b>
+            {!onlyPrevistosSelected && resumo.qtdPrev > 0 ? (
+              <span className="small mut num">
+                {resumo.qtdPrev} previsto(s) · projetado {formatBRL(resumo.saldoProjetado)}
+              </span>
+            ) : (
+              <span className="small mut">
+                {lista.length} {lista.length === 1 ? 'lançamento' : 'lançamentos'}
+              </span>
+            )}
+          </div>
+        </section>
+
+        <section className="panel lanc-toolbar" aria-label="Busca e filtros do extrato">
+          <div className="lanc-search-row">
+            <div className="lanc-search-wrap">
+              <span className="lanc-search-icon" aria-hidden="true">
+                <Icon name="search" size={16} />
+              </span>
+              <input
+                ref={buscaInputRef}
+                id="f-busca"
+                type="search"
+                aria-label="Buscar lançamentos por descrição ou categoria"
+                placeholder="Buscar descrição ou categoria..."
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+                enterKeyHint="search"
+                autoComplete="off"
+              />
+            </div>
             <button
               type="button"
-              className="btn btn-sm"
-              id="btn-gerenciar-cats"
-              data-tooltip="Criar, renomear ou desativar categorias de saída e subcategorias de entrada em Configurações"
+              id="btn-toggle-filters"
+              className={`btn btn-sm${filtersOpen || advancedFilterCount > 0 ? ' btn-accent-soft' : ''}`}
+              aria-expanded={filtersOpen}
+              aria-controls="lanc-adv-filters"
+              onClick={() => setFiltersOpen((v) => !v)}
+            >
+              <Icon name="layers" size={15} />
+              Filtros{advancedFilterCount > 0 ? ` (${advancedFilterCount})` : ''}
+            </button>
+          </div>
+
+          <div className="lanc-quick-row">
+            <div className="chips" role="group" aria-label="Filtros rápidos">
+              <button
+                type="button"
+                className={`chip${!tipo && !status ? ' active' : ''}`}
+                aria-pressed={!tipo && !status}
+                onClick={() => {
+                  setTipo('');
+                  setStatus('');
+                }}
+              >
+                Todos
+              </button>
+              <button
+                type="button"
+                className={`chip${tipo === 'entrada' ? ' active' : ''}`}
+                aria-pressed={tipo === 'entrada'}
+                onClick={() => {
+                  const next = tipo === 'entrada' ? '' : 'entrada';
+                  setTipo(next);
+                  if (next === 'entrada') {
+                    setForma('');
+                    setGrupo('');
+                    setCartaoId('');
+                  }
+                }}
+              >
+                Entradas
+              </button>
+              <button
+                type="button"
+                className={`chip${tipo === 'saida' ? ' active' : ''}`}
+                aria-pressed={tipo === 'saida'}
+                onClick={() => setTipo(tipo === 'saida' ? '' : 'saida')}
+              >
+                Saídas
+              </button>
+              <button
+                type="button"
+                className={`chip${status === 'previsto' ? ' active' : ''}`}
+                aria-pressed={status === 'previsto'}
+                onClick={() => setStatus(status === 'previsto' ? '' : 'previsto')}
+              >
+                Previstos{totalPrevistosMes > 0 ? ` (${totalPrevistosMes})` : ''}
+              </button>
+            </div>
+
+            {hasAnyFilter ? (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                id="f-limpar"
+                onClick={clearAllFilters}
+              >
+                <Icon name="reset" size={14} />
+                Limpar filtros
+              </button>
+            ) : null}
+          </div>
+
+          <div
+            id="lanc-adv-filters"
+            className="lanc-collapse"
+            data-open={filtersOpen ? 'true' : 'false'}
+            aria-hidden={!filtersOpen}
+          >
+            <div className="lanc-collapse-inner">
+              <div className="lanc-adv-grid">
+                <div className="field">
+                  <label className="field-label" htmlFor="f-status">Status</label>
+                  <select
+                    id="f-status"
+                    value={status}
+                    tabIndex={filtersOpen ? 0 : -1}
+                    onChange={(e) => setStatus(e.target.value)}
+                  >
+                    <option value="">Todos status</option>
+                    <option value="realizado">Realizado</option>
+                    <option value="previsto">Previsto</option>
+                  </select>
+                </div>
+
+                {tipo !== 'entrada' ? (
+                  <div className="field">
+                    <label className="field-label" htmlFor="f-forma">Forma de pagamento</label>
+                    <select
+                      id="f-forma"
+                      value={effectiveForma}
+                      tabIndex={filtersOpen ? 0 : -1}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setForma(next);
+                        if (next === 'pix_dinheiro') setCartaoId('');
+                      }}
+                    >
+                      <option value="">Todas formas</option>
+                      <option value="cartao">Cartão</option>
+                      <option value="pix_dinheiro">Pix/dinheiro</option>
+                    </select>
+                  </div>
+                ) : null}
+
+                {tipo !== 'entrada' ? (
+                  <div className="field">
+                    <label className="field-label" htmlFor="f-grupo">Grupo</label>
+                    <select
+                      id="f-grupo"
+                      value={effectiveGrupo}
+                      tabIndex={filtersOpen ? 0 : -1}
+                      onChange={(e) => setGrupo(e.target.value)}
+                    >
+                      <option value="">Todos os grupos</option>
+                      {GRUPOS.map((g) => (
+                        <option key={g.nome} value={g.nome}>{g.nome}</option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
+
+                <div className="field">
+                  <label className="field-label" htmlFor="f-cat">Categoria</label>
+                  <select
+                    id="f-cat"
+                    value={effectiveCat}
+                    tabIndex={filtersOpen ? 0 : -1}
+                    onChange={(e) => setCategoria(e.target.value)}
+                  >
+                    <option value="">Todas categorias</option>
+                    {entradasCatOpts.length > 0 ? (
+                      tipo === 'entrada' ? (
+                        entradasCatOpts.map((c) => <option key={`e:${c.categoria}`} value={c.categoria}>{c.categoria}</option>)
+                      ) : (
+                        <optgroup label="Entradas">
+                          {entradasCatOpts.map((c) => <option key={`e:${c.categoria}`} value={c.categoria}>{c.categoria}</option>)}
+                        </optgroup>
+                      )
+                    ) : null}
+                    {saidasCatPorGrupo.map((bloco) =>
+                      effectiveGrupo ? (
+                        bloco.itens.map((c) => <option key={`s:${bloco.grupo}:${c.categoria}`} value={c.categoria}>{c.categoria}</option>)
+                      ) : (
+                        <optgroup key={bloco.grupo} label={bloco.grupo}>
+                          {bloco.itens.map((c) => <option key={`s:${bloco.grupo}:${c.categoria}`} value={c.categoria}>{c.categoria}</option>)}
+                        </optgroup>
+                      )
+                    )}
+                  </select>
+                </div>
+
+                {tipo !== 'entrada' && effectiveForma !== 'pix_dinheiro' ? (
+                  <div className="field">
+                    <label className="field-label" htmlFor="f-cartao">Cartão</label>
+                    <select
+                      id="f-cartao"
+                      value={effectiveCartaoId}
+                      tabIndex={filtersOpen ? 0 : -1}
+                      onChange={(e) => setCartaoId(e.target.value)}
+                    >
+                      <option value="">Todos cartões</option>
+                      {cartoesAtivos.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                      {cartoesInativos.length > 0 ? (
+                        <optgroup label="Desativados">
+                          {cartoesInativos.map((c) => <option key={c.id} value={c.id}>{c.nome} (desativado)</option>)}
+                        </optgroup>
+                      ) : null}
+                    </select>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          {hasAnyFilter ? (
+            <div className="lanc-active-strip">
+              <span className="small mut" aria-live="polite" aria-atomic="true">
+                Exibindo <strong>{lista.length}</strong> de {totalMesLancs.length} lançamento(s)
+              </span>
+              <div className="chips">
+                {activeFilterPills.map((pill) => (
+                  <button
+                    key={pill.key}
+                    type="button"
+                    className="chip active lanc-active-pill"
+                    aria-label={`Remover filtro ${pill.label}`}
+                    onClick={pill.clear}
+                  >
+                    <span>{pill.label}</span>
+                    <Icon name="x" size={12} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </section>
+
+        <section ref={resultsRef} id="lanc-results" className="panel" aria-labelledby="lanc-results-heading">
+          <h2 id="lanc-results-heading" className="sr-only">Lista de lançamentos</h2>
+          {lista.length === 0 ? (
+            totalMesLancs.length > 0 && hasAnyFilter ? (
+              <div className="empty-state">
+                <strong>Nenhum lançamento combina com os filtros atuais</strong>
+                <p className="muted" style={{ margin: 0 }}>
+                  Este mês tem {totalMesLancs.length} lançamento(s), mas nenhum corresponde à busca ou filtros selecionados.
+                </p>
+                <div className="row wrap" style={{ justifyContent: 'center' }}>
+                  <button type="button" className="btn btn-primary" onClick={clearAllFilters}>
+                    <Icon name="reset" size={15} />
+                    Limpar filtros
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="empty-state">
+                <strong>Nenhum lançamento neste mês</strong>
+                <p className="muted" style={{ margin: 0 }}>Registre uma entrada ou saída para começar o extrato deste mês.</p>
+                <div className="row wrap" style={{ justifyContent: 'center' }}>
+                  <button type="button" className="btn btn-primary" onClick={() => navigate('novo')}>
+                    <Icon name="plus" size={15} />
+                    Novo lançamento
+                  </button>
+                  <button type="button" className="btn" onClick={() => navigate('lancamentos', 'aba=lote')}>
+                    <Icon name="rows" size={15} />
+                    Vários lançamentos
+                  </button>
+                </div>
+              </div>
+            )
+          ) : (
+            <>
+              <div className="lanc-day-groups">
+                {gruposPorDia.map((dayGroup) => (
+                  <div key={dayGroup.dia} className="lanc-day-group">
+                    <div className="lanc-day-head">
+                      <span className="lanc-day-label">{dayGroup.label}</span>
+                      <span className="small mut">
+                        {dayGroup.itens.length} {dayGroup.itens.length === 1 ? 'item' : 'itens'}
+                      </span>
+                    </div>
+                    <ul className="list lanc-list">
+                      {dayGroup.itens.map((l) => {
+                        const card = l.cartao_id ? cartaoById.get(l.cartao_id) : null;
+                        const grupoCor = l.tipo === 'saida' ? GRUPO_COR_BY_NOME.get(l.grupo) : undefined;
+                        const isConfirming = confirmId === l.id;
+                        const isBusy = busyId === l.id;
+                        const itemTitle = l.descricao || l.categoria || 'Sem descrição';
+
+                        return (
+                          <li
+                            key={l.id}
+                            className={`row-item lanc-row${isBusy ? ' is-busy-surface' : ''}${l.status === 'previsto' ? ' is-previsto' : ''}`}
+                          >
+                            <div className="lanc-row-top">
+                              <div className="row-main">
+                                <div className="row-title">
+                                  <span>{itemTitle}</span>
+                                  {l.parcela ? <span className="badge">{l.parcela}</span> : null}
+                                  {l.status === 'previsto' ? (
+                                    <span className="st st-previsto">
+                                      <Icon name="clock" size={12} />
+                                      Previsto
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <div className="row-sub meta-items">
+                                  {l.tipo === 'entrada' ? (
+                                    <>
+                                      <span className="meta-chip">
+                                        <span className="dot" style={{ background: 'var(--accent)' }} />
+                                        Entrada
+                                      </span>
+                                      <span>{l.categoria || 'Sem subcategoria'}</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      {l.grupo ? (
+                                        <span className="meta-chip">
+                                          <span className="dot" style={{ background: grupoCor || 'var(--ink-3)' }} />
+                                          {l.grupo}
+                                        </span>
+                                      ) : null}
+                                      <span>{l.categoria || 'Sem categoria'}</span>
+                                      {card ? (
+                                        <span className="meta-chip">
+                                          <span className="dot" style={{ background: card.cor }} />
+                                          {card.nome}
+                                        </span>
+                                      ) : (
+                                        <span>{l.forma_pagamento === 'cartao' ? 'Cartão' : 'Pix/dinheiro'}</span>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="row-right lanc-row-right">
+                                <strong className={`num row-amount ${l.tipo === 'entrada' ? 'val-in' : 'val-out'}`}>
+                                  {l.tipo === 'entrada' ? '+' : '−'} {formatBRL(l.valor)}
+                                </strong>
+                                <div className="row lanc-row-actions">
+                                  {l.status === 'previsto' ? (
+                                    <button
+                                      type="button"
+                                      className="btn btn-accent-soft btn-sm"
+                                      disabled={isBusy}
+                                      aria-expanded={isConfirming}
+                                      aria-controls={`confirm-form-${l.id}`}
+                                      onClick={(e) => {
+                                        confirmTriggerRef.current = e.currentTarget;
+                                        setConfirmId(isConfirming ? null : l.id);
+                                        setConfirmVal(formatBRLInput(l.valor));
+                                      }}
+                                    >
+                                      Confirmar
+                                    </button>
+                                  ) : null}
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    disabled={isBusy}
+                                    onClick={() => navigate('novo', `edit=${encodeURIComponent(l.id)}`)}
+                                  >
+                                    Editar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`btn btn-ghost btn-danger btn-sm btn-icon${isBusy ? ' is-busy' : ''}`}
+                                    disabled={isBusy}
+                                    aria-busy={isBusy || undefined}
+                                    aria-label="Excluir lançamento"
+                                    title={`Excluir ${itemTitle}`}
+                                    onClick={() => setDeleteTarget(l)}
+                                  >
+                                    <Icon name="trash" size={14} />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+
+                            {isConfirming ? (
+                              <form
+                                id={`confirm-form-${l.id}`}
+                                className="confirm-inline"
+                                onSubmit={(e) => handleConfirmSubmit(e, l)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Escape') {
+                                    e.preventDefault();
+                                    closeInlineConfirm(true);
+                                  }
+                                }}
+                              >
+                                <label className="field-label" htmlFor={`confirm-val-${l.id}`}>
+                                  Valor real (R$)
+                                </label>
+                                <input
+                                  ref={confirmInputRef}
+                                  id={`confirm-val-${l.id}`}
+                                  type="text"
+                                  inputMode="decimal"
+                                  enterKeyHint="done"
+                                  autoComplete="off"
+                                  value={confirmVal}
+                                  onChange={(e) => setConfirmVal(sanitizeMoneyInput(e.target.value))}
+                                  onBlur={() => setConfirmVal((v) => formatMoneyBlur(v))}
+                                  required
+                                />
+                                <button
+                                  type="submit"
+                                  className={`btn btn-primary btn-sm${isBusy ? ' is-busy' : ''}`}
+                                  disabled={isBusy}
+                                >
+                                  Confirmar valor
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm"
+                                  onClick={() => closeInlineConfirm(true)}
+                                >
+                                  Cancelar
+                                </button>
+                              </form>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+              <PaginationBar
+                page={safePage}
+                pageSize={pageSize}
+                totalItems={lista.length}
+                onPageChange={handlePageChange}
+                onPageSizeChange={(nextSize) => {
+                  setPageSize(nextSize);
+                  setPage(1);
+                }}
+              />
+            </>
+          )}
+        </section>
+
+        <p className="lanc-info-footnote small mut" role="note">
+          <Icon name="info" size={14} />
+          <span>
+            Categorias de saída e entrada podem ser criadas, renomeadas ou desativadas em{' '}
+            <button
+              type="button"
+              className="link-inline"
               onClick={() => navigate('config', 'aba=categorias')}
             >
-              <Icon name="gear" size={15} />
-              Gerenciar categorias
+              Configurações
             </button>
-            <button type="button" className="btn btn-sm btn-primary" id="btn-lanc-novo" onClick={() => navigate('novo')}>
-              <Icon name="plus" size={15} />
-              Novo
-            </button>
-          </div>
-        </div>
-
-        <div className="grid-2" style={{ gap: 10 }}>
-          <input
-            id="f-busca"
-            type="search"
-            placeholder="Buscar por descrição ou categoria..."
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            enterKeyHint="search"
-          />
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(120px,1fr))', gap: 8 }}>
-            <select id="f-tipo" aria-label="Filtrar por tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
-              <option value="">Todos tipos</option>
-              <option value="entrada">Entradas</option>
-              <option value="saida">Saídas</option>
-            </select>
-            <select id="f-status" aria-label="Filtrar por status" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">Todos status</option>
-              <option value="realizado">Realizado</option>
-              <option value="previsto">Previsto</option>
-            </select>
-            <select id="f-forma" aria-label="Filtrar por forma" value={forma} onChange={(e) => setForma(e.target.value)}>
-              <option value="">Todas formas</option>
-              <option value="cartao">Cartão</option>
-              <option value="pix_dinheiro">Pix/dinheiro</option>
-            </select>
-          </div>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: 8 }}>
-          <select id="f-grupo" aria-label="Filtrar por grupo" value={grupo} onChange={(e) => setGrupo(e.target.value)}>
-            <option value="">Todos os grupos</option>
-            {GRUPOS.map((g) => (
-              <option key={g.nome} value={g.nome}>{g.nome}</option>
-            ))}
-          </select>
-          <select id="f-cat" aria-label="Filtrar por categoria" value={effectiveCat} onChange={(e) => setCategoria(e.target.value)}>
-            <option value="">Todas categorias</option>
-            {entradasCatOpts.length > 0 ? (
-              tipo === 'entrada' ? (
-                entradasCatOpts.map((c) => <option key={`e:${c.categoria}`} value={c.categoria}>{c.categoria}</option>)
-              ) : (
-                <optgroup label="Entradas">
-                  {entradasCatOpts.map((c) => <option key={`e:${c.categoria}`} value={c.categoria}>{c.categoria}</option>)}
-                </optgroup>
-              )
-            ) : null}
-            {saidasCatPorGrupo.map((bloco) =>
-              grupo ? (
-                bloco.itens.map((c) => <option key={`s:${bloco.grupo}:${c.categoria}`} value={c.categoria}>{c.categoria}</option>)
-              ) : (
-                <optgroup key={bloco.grupo} label={bloco.grupo}>
-                  {bloco.itens.map((c) => <option key={`s:${bloco.grupo}:${c.categoria}`} value={c.categoria}>{c.categoria}</option>)}
-                </optgroup>
-              )
-            )}
-          </select>
-          <select id="f-cartao" aria-label="Filtrar por cartão" value={cartaoId} onChange={(e) => setCartaoId(e.target.value)}>
-            <option value="">Todos cartões</option>
-            {cartoesAtivos.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-            {cartoesInativos.length > 0 ? (
-              <optgroup label="Desativados">
-                {cartoesInativos.map((c) => <option key={c.id} value={c.id}>{c.nome} (desativado)</option>)}
-              </optgroup>
-            ) : null}
-          </select>
-          <button
-            type="button"
-            className="btn btn-sm"
-            id="f-limpar"
-            data-tooltip="Resetar todos os filtros e a busca"
-            onClick={() => {
-              setBusca('');
-              setTipo('');
-              setStatus('');
-              setForma('');
-              setGrupo('');
-              setCategoria('');
-              setCartaoId('');
-            }}
-          >
-            <Icon name="reset" size={14} />
-            Limpar filtros
-          </button>
-        </div>
-
-        <div id="lanc-summary" className="summary-strip">
-          <span className="muted">
-            <strong>{lista.length}</strong> lançamento(s) exibido(s)
+            .
           </span>
-          <div className="summary-metrics num">
-            <span className="val-in" data-tooltip="Soma das entradas exibidas nos filtros atuais">
-              Entradas: + {formatBRL(entradas)}
-            </span>
-            <span className="val-out" data-tooltip="Soma das saídas exibidas nos filtros atuais">
-              Saídas: − {formatBRL(saidas)}
-            </span>
-            <span className={saldo < 0 ? 'val-warn' : ''} data-tooltip="Entradas menos saídas exibidas">
-              Saldo: {formatBRL(saldo)}
-            </span>
-          </div>
-        </div>
-      </section>
-
-      <section ref={resultsRef} id="lanc-results" className="panel">
-        {lista.length === 0 ? (
-          <div className="empty-state">
-            <strong>Nenhum lançamento encontrado neste mês</strong>
-            <p className="muted" style={{ margin: 0 }}>Ajuste os filtros ou registre um novo lançamento.</p>
-            <div className="row wrap" style={{ justifyContent: 'center' }}>
-              <button type="button" className="btn btn-primary" onClick={() => navigate('novo')}>
-                <Icon name="plus" size={15} />
-                Novo lançamento
-              </button>
-              <button type="button" className="btn" onClick={() => navigate('lancamentos', 'aba=lote')}>
-                <Icon name="rows" size={15} />
-                Vários lançamentos
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="table-list-head">
-              <span>Data, descrição e classificação</span>
-              <span>Valor e ações</span>
-            </div>
-            <div className="list">
-              {listaPaginada.map((l) => {
-                const card = l.cartao_id ? cartaoById.get(l.cartao_id) : null;
-                const metaParts =
-                  l.tipo === 'entrada'
-                    ? ['Entrada', l.categoria || 'Sem subcategoria']
-                    : [l.grupo, l.categoria || 'Sem categoria', l.forma_pagamento === 'cartao' ? card?.nome || 'Cartão' : 'Pix/dinheiro'];
-                const isConfirming = confirmId === l.id;
-                const isBusy = busyId === l.id;
-
-                return (
-                  <div
-                    key={l.id}
-                    className={`row-item${isBusy ? ' is-busy-surface' : ''}`}
-                    style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                      <div className="row-main">
-                        <div className="row-title">
-                          {l.descricao || l.categoria || 'Sem descrição'}{' '}
-                          {l.parcela ? <span className="badge">{l.parcela}</span> : null}{' '}
-                          {l.status === 'previsto' ? (
-                            <span
-                              className="st"
-                              data-tooltip="Ainda previsto — clique em Confirmar para efetivar com o valor real"
-                            >
-                              <Icon name="clock" size={12} />
-                              previsto
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="row-sub meta-items">
-                          <span className="num">{formatDataBR(l.data)}</span>
-                          {card ? (
-                            <span className="meta-chip">
-                              <span className="dot" style={{ background: card.cor }} />
-                              {metaParts[2]}
-                            </span>
-                          ) : null}
-                          {metaParts.slice(0, card ? 2 : metaParts.length).map((part, idx) => (
-                            <span key={`${part}-${idx}`}>{part}</span>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="row-right" style={{ flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-                        <strong className={`num row-amount ${l.tipo === 'entrada' ? 'val-in' : 'val-out'}`}>
-                          {l.tipo === 'entrada' ? '+' : '−'} {formatBRL(l.valor)}
-                        </strong>
-                        <div className="row" style={{ gap: 6 }}>
-                          {l.status === 'previsto' ? (
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              disabled={isBusy}
-                              data-tooltip="Efetivar lançamento previsto ajustando o valor real se necessário"
-                              onClick={() => {
-                                setConfirmId(l.id);
-                                setConfirmVal(formatBRLInput(l.valor));
-                              }}
-                            >
-                              Confirmar
-                            </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            disabled={isBusy}
-                            data-tooltip="Editar dados deste lançamento"
-                            onClick={() => navigate('novo', `edit=${encodeURIComponent(l.id)}`)}
-                          >
-                            Editar
-                          </button>
-                          <button
-                            type="button"
-                            className={`btn btn-danger btn-sm btn-icon${isBusy ? ' is-busy' : ''}`}
-                            disabled={isBusy}
-                            aria-busy={isBusy || undefined}
-                            aria-label="Excluir lançamento"
-                            data-tooltip="Excluir este lançamento"
-                            onClick={() => setDeleteTarget(l)}
-                          >
-                            <Icon name="trash" size={14} />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    {isConfirming ? (
-                      <form
-                        className="confirm-inline"
-                        onSubmit={(e) => handleConfirmSubmit(e, l)}
-                        style={{
-                          display: 'flex',
-                          gap: 8,
-                          alignItems: 'center',
-                          background: 'var(--sunken)',
-                          padding: 10,
-                          borderRadius: 'var(--r-sm)',
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        <label className="field-label" style={{ whiteSpace: 'nowrap' }}>Valor real (R$)</label>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={confirmVal}
-                          onChange={(e) => setConfirmVal(sanitizeMoneyInput(e.target.value))}
-                          onBlur={() => setConfirmVal((v) => formatMoneyBlur(v))}
-                          required
-                          style={{ flex: 1, minWidth: 120 }}
-                        />
-                        <button
-                          type="submit"
-                          className={`btn btn-primary btn-sm${isBusy ? ' is-busy' : ''}`}
-                          disabled={isBusy}
-                        >
-                          Efetivar
-                        </button>
-                        <button type="button" className="btn btn-sm" onClick={() => setConfirmId(null)}>
-                          Cancelar
-                        </button>
-                      </form>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-            <PaginationBar
-              page={safePage}
-              pageSize={pageSize}
-              totalItems={lista.length}
-              onPageChange={handlePageChange}
-              onPageSizeChange={(nextSize) => {
-                setPageSize(nextSize);
-                setPage(1);
-              }}
-            />
-          </>
-        )}
-      </section>
+        </p>
+      </div>
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

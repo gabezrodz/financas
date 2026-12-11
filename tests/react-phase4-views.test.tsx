@@ -6,6 +6,7 @@ import { OrcamentoView } from '../src/features/orcamento/OrcamentoView.tsx';
 import { RecorrentesView } from '../src/features/recorrentes/RecorrentesView.tsx';
 import { LiberdadeView, LIBERDADE_TOOLTIPS } from '../src/features/liberdade/LiberdadeView.tsx';
 import { PatrimonioView } from '../src/features/patrimonio/PatrimonioView.tsx';
+import { ConfigView } from '../src/features/config/ConfigView.tsx';
 import { createLocalAdapter } from '../src/core/adapters/local-adapter.ts';
 import { createDataService } from '../src/core/data-service.ts';
 
@@ -84,7 +85,7 @@ describe('Fase 4 — Telas de gestão e planejamento em React TSX', () => {
     });
   });
 
-  test('PatrimonioView abre modal de encerramento e exige frase oficial para conta com saldo > 0', async () => {
+  test('PatrimonioView acompanha saldos e aponta gestão de contas para Configurações; ConfigView exige frase oficial para excluir conta com saldo > 0', async () => {
     const data = makeTestData();
     render(
       <AppProvider initialData={data} initialMode="test">
@@ -94,6 +95,18 @@ describe('Fase 4 — Telas de gestão e planejamento em React TSX', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Contas e investimentos')).toBeTruthy();
+    });
+    expect(screen.getByText(/Cadastrar, arquivar ou consultar histórico de contas fica em/i)).toBeTruthy();
+    cleanup();
+
+    render(
+      <AppProvider initialData={data} initialMode="test">
+        <ConfigView />
+      </AppProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Contas bancárias e investimentos')).toBeTruthy();
     });
 
     const excluirBtns = screen.getAllByRole('button', { name: /^Excluir$/i });

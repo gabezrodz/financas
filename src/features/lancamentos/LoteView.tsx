@@ -15,7 +15,7 @@ import {
 } from './lote-domain.ts';
 import { clearLoteDraft, loadLoteDraft, saveLoteDraft } from './lote-storage.ts';
 import { notificarAlertasTeto } from '../orcamento/orcamento-alerts.ts';
-import { formatBRL, todayISO } from '../../shared/format.ts';
+import { formatBRL, formatDataBR, todayISO } from '../../shared/format.ts';
 import { sanitizeMoneyInput } from '../../shared/validation.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
@@ -35,6 +35,7 @@ interface LoteUIState {
   campos: Set<string>;
   modelo: ConcreteLoteModelo;
   linhas: LoteLinha[];
+  rowIds: string[];
   erros: Map<number, string>;
   salvando: boolean;
   confirmReset: boolean;
@@ -49,9 +50,20 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
   const [ui, setUi] = useState<LoteUIState | null>(null);
   const [qtdRaw, setQtdRaw] = useState<string | null>(null);
   const [draftRev, setDraftRev] = useState(0);
+  const [defaultsOpen, setDefaultsOpen] = useState(false);
+  const [syncFieldsOpen, setSyncFieldsOpen] = useState(false);
+
   const pendingDraftRef = useRef<LoteUIState | null>(null);
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  const uidSeqRef = useRef(0);
+  const rowsContainerRef = useRef<HTMLDivElement | null>(null);
+  const resetCancelRef = useRef<HTMLButtonElement | null>(null);
+
+  function nextRowId(): string {
+    uidSeqRef.current += 1;
+    return `lr-${uidSeqRef.current}`;
+  }
 
   useEffect(() => {
     if (!ui || draftRev === 0) return;
@@ -74,6 +86,12 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (ui?.confirmReset) {
+      resetCancelRef.current?.focus();
+    }
+  }, [ui?.confirmReset]);
+
   const cartoesAtivos = useMemo(
     () => (snap ? snap.Cartoes.filter((c) => c.ativo !== false) : []),
     [snap]
@@ -85,8 +103,8 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
 
   useEffect(() => {
     if (!snap || ui !== null) return;
-    const cartoesAtivos = snap.Cartoes.filter((c) => c.ativo !== false);
-    const entradasCats = snap.Categorias.filter((c) => c.tipo === 'entrada' && c.ativa !== false).map((c) => c.categoria);
+    const ativos = snap.Cartoes.filter((c) => c.ativo !== false);
+    const eCats = snap.Categorias.filter((c) => c.tipo === 'entrada' && c.ativa !== false).map((c) => c.categoria);
 
     const base: LoteUIState = {
       etapa: 1,
@@ -96,14 +114,15 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
       modelo: {
         tipo: 'entrada',
         data: todayISO(),
-        categoria: entradasCats[0] || 'Clientes',
+        categoria: eCats[0] || 'Clientes',
         forma_pagamento: 'pix_dinheiro',
-        cartao_id: cartoesAtivos[0]?.id || '',
+        cartao_id: ativos[0]?.id || '',
         grupo: GRUPOS[4].nome,
         status: 'realizado',
         valor: '',
       },
       linhas: [],
+      rowIds: [],
       erros: new Map(),
       salvando: false,
       confirmReset: false,
@@ -120,6 +139,7 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
         campos: saved.campos,
         modelo: { ...base.modelo, ...(saved.modelo || {}) },
         linhas: saved.linhas,
+        rowIds: saved.linhas.map(() => nextRowId()),
         restauradoDeCache: saved.etapa === 2 && saved.linhas.length > 0,
       });
     } else {
@@ -153,6 +173,8 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
     setDraftRev(0);
     clearLoteDraft({ mode });
     setQtdRaw(null);
+    setDefaultsOpen(false);
+    setSyncFieldsOpen(false);
     setUi({
       etapa: 1,
       qtd: 5,
@@ -169,6 +191,7 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
         valor: '',
       },
       linhas: [],
+      rowIds: [],
       erros: new Map(),
       salvando: false,
       confirmReset: false,
@@ -180,6 +203,7 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
   const modSaida = ui.modelo.tipo === 'saida';
 
   if (ui.etapa === 1) {
+    const hasExistingRows = ui.linhas.length > 0;
     return (
       <section className="panel" style={{ maxWidth: 520, margin: '0 auto', width: '100%' }}>
         <div className="hrow">
@@ -191,8 +215,8 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
         </div>
 
         <div className="field">
-          <span className="field-label">Tipo padrão do lote</span>
-          <div className="seg full" role="group" aria-label="Tipo padrão do lote">
+          <span className="field-label">Tipo principal</span>
+          <div className="seg full" role="group" aria-label="Tipo principal">
             <button
               type="button"
               className={`seg-btn${!modSaida ? ' active' : ''}`}
@@ -242,6 +266,7 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
               className="num"
               type="number"
               inputMode="numeric"
+              enterKeyHint="done"
               min={LOTE_MIN_LINHAS}
               max={LOTE_MAX_LINHAS}
               value={qtdRaw !== null ? qtdRaw : String(ui.qtd)}
@@ -294,19 +319,33 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
               Voltar
             </button>
           ) : null}
+          {hasExistingRows ? (
+            <button
+              type="button"
+              className="btn"
+              id="lote-resume-2"
+              onClick={() => updateUI((prev) => ({ ...prev, etapa: 2 }), false)}
+            >
+              Retomar {ui.linhas.length} linha(s)
+            </button>
+          ) : null}
           <button
             type="button"
             className="btn btn-primary"
             id="lote-start"
             onClick={() =>
-              updateUI((prev) => ({
-                ...prev,
-                linhas: criarLinhasLote(prev.qtd, prev.modelo),
-                erros: new Map(),
-                etapa: 2,
-                confirmReset: false,
-                restauradoDeCache: false,
-              }))
+              updateUI((prev) => {
+                const novas = criarLinhasLote(prev.qtd, prev.modelo);
+                return {
+                  ...prev,
+                  linhas: novas,
+                  rowIds: novas.map(() => nextRowId()),
+                  erros: new Map(),
+                  etapa: 2,
+                  confirmReset: false,
+                  restauradoDeCache: false,
+                };
+              })
             }
           >
             Continuar ({ui.qtd} linhas)
@@ -336,6 +375,25 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
   if (res.totalSaidas > 0) summaryParts.push(`− ${formatBRL(res.totalSaidas)}`);
   if (summaryParts.length === 0) summaryParts.push(formatBRL(0));
 
+  const cardPadraoNome = cartoesAtivos.find((c) => c.id === ui.modelo.cartao_id)?.nome;
+  const defaultSummary = ui.preencher
+    ? [
+        ui.modelo.tipo === 'saida' ? 'Saída' : 'Entrada',
+        formatDataBR(ui.modelo.data),
+        ui.modelo.tipo === 'saida' ? ui.modelo.grupo : '',
+        ui.modelo.categoria,
+        ui.modelo.tipo === 'saida'
+          ? ui.modelo.forma_pagamento === 'cartao'
+            ? cardPadraoNome || 'Cartão'
+            : 'Pix/dinheiro'
+          : '',
+        ui.modelo.status === 'previsto' ? 'Previsto' : 'Realizado',
+        ui.modelo.valor ? `R$ ${ui.modelo.valor}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : 'Preenchimento manual linha a linha';
+
   function updateModeloField<K extends keyof ConcreteLoteModelo>(field: K, value: ConcreteLoteModelo[K]) {
     updateUI((prev) => {
       const nextModelo: ConcreteLoteModelo = { ...prev.modelo, [field]: value };
@@ -343,9 +401,10 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
         const nextCats = categoriasPara(nextModelo.tipo, nextModelo.grupo);
         if (!nextCats.includes(nextModelo.categoria)) nextModelo.categoria = nextCats[0] || '';
       }
-      const nextLinhas = prev.preencher
-        ? aplicarModeloLote(prev.linhas, nextModelo, prev.campos)
-        : prev.linhas;
+      if (field === 'tipo' && value === 'saida' && !nextModelo.grupo) {
+        nextModelo.grupo = GRUPOS[4].nome;
+      }
+      const nextLinhas = prev.preencher ? aplicarModeloLote(prev.linhas, nextModelo, prev.campos) : prev.linhas;
       return { ...prev, modelo: nextModelo, linhas: nextLinhas };
     });
   }
@@ -379,7 +438,12 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
         prev.preencher ? prev.modelo : { tipo: prev.modelo.tipo, data: todayISO(), status: 'realizado' }
       );
       const nextLinhas = [...prev.linhas, base];
-      return { ...prev, linhas: nextLinhas, qtd: nextLinhas.length };
+      return {
+        ...prev,
+        linhas: nextLinhas,
+        rowIds: [...prev.rowIds, nextRowId()],
+        qtd: nextLinhas.length,
+      };
     });
   }
 
@@ -388,6 +452,15 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
     if (!check.valido) {
       setUi((prev) => (prev ? { ...prev, erros: check.errosPorLinha } : prev));
       showToast(`Corrija ${check.errosPorLinha.size} linha(s) destacada(s) antes de salvar.`);
+      requestAnimationFrame(() => {
+        const firstErrIdx = [...check.errosPorLinha.keys()][0];
+        const rowEl = rowsContainerRef.current?.querySelector(`[data-row-idx="${firstErrIdx}"]`);
+        const firstInput =
+          (rowEl?.querySelector('.need') as HTMLElement | null) ||
+          (rowEl?.querySelector('input, select') as HTMLElement | null);
+        firstInput?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        firstInput?.focus?.();
+      });
       return;
     }
     setUi((prev) => (prev ? { ...prev, salvando: true } : prev));
@@ -412,8 +485,8 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
       });
       navigate('lancamentos');
     } catch (err) {
-      setUi((prev) => (prev ? { ...prev, salvando: false } : prev));
       handleMutationError(err, showToast, setAuthBanner);
+      setUi((prev) => (prev ? { ...prev, salvando: false } : prev));
     }
   }
 
@@ -434,42 +507,35 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
 
   return (
     <>
-      <section className="panel">
+      <section className="panel" aria-labelledby="lote-defaults-heading">
         <div className="hrow">
-          <label className="row" htmlFor="lote-toggle-pre" style={{ cursor: 'pointer', fontWeight: 600, gap: 10 }}>
-            <span className="switch">
-              <input
-                type="checkbox"
-                role="switch"
-                id="lote-toggle-pre"
-                className="switch-input"
-                checked={ui.preencher}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  updateUI((prev) => ({
-                    ...prev,
-                    preencher: checked,
-                    linhas: checked ? aplicarModeloLote(prev.linhas, prev.modelo, prev.campos) : prev.linhas,
-                  }));
-                }}
-              />
-              <span className="switch-track" aria-hidden="true">
-                <span className="switch-thumb" />
-              </span>
-            </span>
-            <span>Pré-preencher linhas (linha-modelo)</span>
-          </label>
+          <div className="col" style={{ gap: 2, minWidth: 0 }}>
+            <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+              <h2 id="lote-defaults-heading" className="card-title">Valores padrão das linhas</h2>
+              {ui.restauradoDeCache ? <span className="badge badge-ok">Rascunho restaurado</span> : null}
+            </div>
+            <span className="small mut">{defaultSummary}</span>
+          </div>
           <div className="row wrap">
-            {ui.restauradoDeCache ? <span className="badge badge-ok">Rascunho salvo restaurado</span> : null}
             <button
               type="button"
-              className="btn btn-sm"
-              id="lote-add-row"
-              disabled={ui.linhas.length >= LOTE_MAX_LINHAS}
-              onClick={addRow}
+              className={`btn btn-sm${defaultsOpen ? ' btn-accent-soft' : ''}`}
+              id="lote-toggle-defaults"
+              aria-expanded={defaultsOpen}
+              aria-controls="lote-defaults-drawer"
+              onClick={() => setDefaultsOpen((v) => !v)}
             >
-              <Icon name="plus" size={15} />
-              Linha
+              <Icon name="edit" size={14} />
+              {defaultsOpen ? 'Ocultar padrão' : 'Editar padrão'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              id="lote-back-step1"
+              onClick={() => updateUI((prev) => ({ ...prev, etapa: 1 }), false)}
+            >
+              <Icon name="left" size={14} />
+              Passo 1
             </button>
             <button
               type="button"
@@ -490,16 +556,17 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
         </div>
 
         {ui.confirmReset ? (
-          <div className="alert late">
+          <div className="alert late" role="alert">
             <span className="ai"><Icon name="alert" size={18} /></span>
             <span className="at">
-              <strong>Resetar rascunho?</strong> Todas as linhas preenchidas e o cache salvo neste aparelho serão limpos.
+              <strong>Resetar rascunho?</strong> Todas as linhas preenchidas e o rascunho salvo neste aparelho serão limpos.
             </span>
             <span className="aa">
               <button type="button" className="btn btn-sm btn-danger-solid" id="lote-reset-confirm" onClick={resetLote}>
                 Confirmar reset
               </button>
               <button
+                ref={resetCancelRef}
                 type="button"
                 className="btn btn-sm"
                 id="lote-reset-cancel"
@@ -511,150 +578,207 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
           </div>
         ) : null}
 
-        {ui.preencher ? (
-          <>
-            <div>
-              <div className="field-label" style={{ marginBottom: 6 }}>Campos copiados da linha-modelo</div>
-              <div className="chips" role="group" aria-label="Campos para replicar">
-                {camposVisiveis.map((c) => {
-                  const active = ui.campos.has(c.key);
-                  return (
-                    <button
-                      key={c.key}
-                      type="button"
-                      className={`chip${active ? ' active' : ''}`}
-                      aria-pressed={active}
-                      onClick={() =>
-                        updateUI((prev) => {
-                          const nextCampos = new Set(prev.campos);
-                          if (nextCampos.has(c.key)) nextCampos.delete(c.key);
-                          else nextCampos.add(c.key);
-                          const nextLinhas = prev.preencher
-                            ? aplicarModeloLote(prev.linhas, prev.modelo, nextCampos)
-                            : prev.linhas;
-                          return { ...prev, campos: nextCampos, linhas: nextLinhas };
-                        })
-                      }
-                    >
-                      {c.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="lrow model">
-              <div className="row" style={{ marginBottom: 8 }}>
-                <span className="ln" style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}>M</span>
-                <strong className="small">Linha-modelo</strong>
-                <span className="small mut">Alterações aqui atualizam automaticamente as células em verde abaixo.</span>
-              </div>
-              <div className="lote-model-grid">
-                <div className="field">
-                  <label className="field-label" htmlFor="lm-tipo">Tipo</label>
-                  <select
-                    id="lm-tipo"
-                    value={ui.modelo.tipo}
-                    onChange={(e) => updateModeloField('tipo', e.target.value as TipoLancamento)}
-                  >
-                    <option value="entrada">Entrada</option>
-                    <option value="saida">Saída</option>
-                  </select>
-                </div>
-                <div className="field">
-                  <label className="field-label" htmlFor="lm-data">Data</label>
+        <div
+          id="lote-defaults-drawer"
+          className="lanc-collapse"
+          data-open={defaultsOpen ? 'true' : 'false'}
+          aria-hidden={!defaultsOpen}
+        >
+          <div className="lanc-collapse-inner">
+            <div className="col" style={{ gap: 12, paddingTop: 6 }}>
+              <label
+                className="row lote-switch-label"
+                htmlFor="lote-toggle-pre"
+              >
+                <span className="switch">
                   <input
-                    id="lm-data"
-                    type="date"
-                    value={ui.modelo.data}
-                    onChange={(e) => updateModeloField('data', e.target.value)}
+                    type="checkbox"
+                    role="switch"
+                    id="lote-toggle-pre"
+                    className="switch-input"
+                    checked={ui.preencher}
+                    tabIndex={defaultsOpen ? 0 : -1}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      updateUI((prev) => ({
+                        ...prev,
+                        preencher: checked,
+                        linhas: checked ? aplicarModeloLote(prev.linhas, prev.modelo, prev.campos) : prev.linhas,
+                      }));
+                    }}
                   />
-                </div>
-                <div className="field">
-                  <label className="field-label" htmlFor="lm-status">Status</label>
-                  <select
-                    id="lm-status"
-                    value={ui.modelo.status}
-                    onChange={(e) => updateModeloField('status', e.target.value as 'realizado' | 'previsto')}
-                  >
-                    <option value="realizado">Realizado</option>
-                    <option value="previsto">Previsto</option>
-                  </select>
-                </div>
-                {modSaida ? (
-                  <>
-                    <div className="field">
-                      <label className="field-label" htmlFor="lm-grupo">Grupo</label>
-                      <select
-                        id="lm-grupo"
-                        value={ui.modelo.grupo}
-                        onChange={(e) => updateModeloField('grupo', e.target.value as GrupoNome)}
-                      >
-                        {GRUPOS.map((g) => (
-                          <option key={g.nome} value={g.nome}>{g.nome}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="field">
-                      <label className="field-label" htmlFor="lm-forma">Forma</label>
-                      <select
-                        id="lm-forma"
-                        value={ui.modelo.forma_pagamento}
-                        onChange={(e) => updateModeloField('forma_pagamento', e.target.value as FormaPagamento)}
-                      >
-                        <option value="pix_dinheiro">Pix e dinheiro</option>
-                        <option value="cartao">Cartão</option>
-                      </select>
-                    </div>
-                    {ui.modelo.forma_pagamento === 'cartao' ? (
+                  <span className="switch-track" aria-hidden="true">
+                    <span className="switch-thumb" />
+                  </span>
+                </span>
+                <span>Aplicar valores padrão em todas as linhas</span>
+              </label>
+
+              {ui.preencher ? (
+                <>
+                  <div className="lrow model">
+                    <div className="lote-model-grid">
                       <div className="field">
-                        <label className="field-label" htmlFor="lm-cartao">Cartão</label>
+                        <label className="field-label" htmlFor="lm-tipo">Tipo</label>
                         <select
-                          id="lm-cartao"
-                          value={ui.modelo.cartao_id}
-                          onChange={(e) => updateModeloField('cartao_id', e.target.value)}
+                          id="lm-tipo"
+                          value={ui.modelo.tipo}
+                          tabIndex={defaultsOpen ? 0 : -1}
+                          onChange={(e) => updateModeloField('tipo', e.target.value as TipoLancamento)}
                         >
-                          {!ui.modelo.cartao_id ? <option value="">Selecione...</option> : null}
-                          {cartoesAtivos.map((c) => (
-                            <option key={c.id} value={c.id}>{c.nome}</option>
-                          ))}
+                          <option value="entrada">Entrada</option>
+                          <option value="saida">Saída</option>
                         </select>
                       </div>
+                      <div className="field">
+                        <label className="field-label" htmlFor="lm-data">Data</label>
+                        <input
+                          id="lm-data"
+                          type="date"
+                          value={ui.modelo.data}
+                          tabIndex={defaultsOpen ? 0 : -1}
+                          onChange={(e) => updateModeloField('data', e.target.value)}
+                        />
+                      </div>
+                      <div className="field">
+                        <label className="field-label" htmlFor="lm-status">Status</label>
+                        <select
+                          id="lm-status"
+                          value={ui.modelo.status}
+                          tabIndex={defaultsOpen ? 0 : -1}
+                          onChange={(e) => updateModeloField('status', e.target.value as 'realizado' | 'previsto')}
+                        >
+                          <option value="realizado">Realizado</option>
+                          <option value="previsto">Previsto</option>
+                        </select>
+                      </div>
+                      {modSaida ? (
+                        <>
+                          <div className="field">
+                            <label className="field-label" htmlFor="lm-grupo">Grupo</label>
+                            <select
+                              id="lm-grupo"
+                              value={ui.modelo.grupo}
+                              tabIndex={defaultsOpen ? 0 : -1}
+                              onChange={(e) => updateModeloField('grupo', e.target.value as GrupoNome)}
+                            >
+                              {GRUPOS.map((g) => (
+                                <option key={g.nome} value={g.nome}>{g.nome}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="field">
+                            <label className="field-label" htmlFor="lm-forma">Forma</label>
+                            <select
+                              id="lm-forma"
+                              value={ui.modelo.forma_pagamento}
+                              tabIndex={defaultsOpen ? 0 : -1}
+                              onChange={(e) => updateModeloField('forma_pagamento', e.target.value as FormaPagamento)}
+                            >
+                              <option value="pix_dinheiro">Pix e dinheiro</option>
+                              <option value="cartao">Cartão</option>
+                            </select>
+                          </div>
+                          {ui.modelo.forma_pagamento === 'cartao' ? (
+                            <div className="field">
+                              <label className="field-label" htmlFor="lm-cartao">Cartão</label>
+                              <select
+                                id="lm-cartao"
+                                value={ui.modelo.cartao_id}
+                                tabIndex={defaultsOpen ? 0 : -1}
+                                onChange={(e) => updateModeloField('cartao_id', e.target.value)}
+                              >
+                                {!ui.modelo.cartao_id ? <option value="">Selecione...</option> : null}
+                                {cartoesAtivos.map((c) => (
+                                  <option key={c.id} value={c.id}>{c.nome}</option>
+                                ))}
+                              </select>
+                            </div>
+                          ) : null}
+                        </>
+                      ) : null}
+                      <div className="field">
+                        <label className="field-label" htmlFor="lm-cat">{modSaida ? 'Categoria' : 'Subcategoria'}</label>
+                        <select
+                          id="lm-cat"
+                          value={ui.modelo.categoria}
+                          tabIndex={defaultsOpen ? 0 : -1}
+                          onChange={(e) => updateModeloField('categoria', e.target.value)}
+                        >
+                          {renderCatOpts(modCats, ui.modelo.categoria)}
+                        </select>
+                      </div>
+                      <div className="field">
+                        <label className="field-label" htmlFor="lm-valor">Valor padrão (R$)</label>
+                        <input
+                          id="lm-valor"
+                          type="text"
+                          inputMode="decimal"
+                          enterKeyHint="done"
+                          autoComplete="off"
+                          className="num"
+                          value={ui.modelo.valor}
+                          tabIndex={defaultsOpen ? 0 : -1}
+                          onChange={(e) => updateModeloField('valor', sanitizeMoneyInput(e.target.value))}
+                          placeholder="Opcional"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <button
+                      type="button"
+                      className="link-inline small"
+                      aria-expanded={syncFieldsOpen}
+                      tabIndex={defaultsOpen ? 0 : -1}
+                      onClick={() => setSyncFieldsOpen((v) => !v)}
+                    >
+                      {syncFieldsOpen ? 'Ocultar campos sincronizados' : 'Personalizar quais campos sincronizam automaticamente'}
+                    </button>
+                    {syncFieldsOpen ? (
+                      <div style={{ marginTop: 8 }}>
+                        <div className="chips" role="group" aria-label="Campos para replicar">
+                          {camposVisiveis.map((c) => {
+                            const active = ui.campos.has(c.key);
+                            return (
+                              <button
+                                key={c.key}
+                                type="button"
+                                className={`chip${active ? ' active' : ''}`}
+                                aria-pressed={active}
+                                onClick={() =>
+                                  updateUI((prev) => {
+                                    const nextCampos = new Set(prev.campos);
+                                    if (nextCampos.has(c.key)) nextCampos.delete(c.key);
+                                    else nextCampos.add(c.key);
+                                    const nextLinhas = prev.preencher
+                                      ? aplicarModeloLote(prev.linhas, prev.modelo, nextCampos)
+                                      : prev.linhas;
+                                    return { ...prev, campos: nextCampos, linhas: nextLinhas };
+                                  })
+                                }
+                              >
+                                {c.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                     ) : null}
-                  </>
-                ) : null}
-                <div className="field">
-                  <label className="field-label" htmlFor="lm-cat">{modSaida ? 'Categoria' : 'Subcategoria'}</label>
-                  <select
-                    id="lm-cat"
-                    value={ui.modelo.categoria}
-                    onChange={(e) => updateModeloField('categoria', e.target.value)}
-                  >
-                    {renderCatOpts(modCats, ui.modelo.categoria)}
-                  </select>
-                </div>
-                <div className="field">
-                  <label className="field-label" htmlFor="lm-valor">Valor padrão (R$)</label>
-                  <input
-                    id="lm-valor"
-                    type="text"
-                    inputMode="decimal"
-                    className="num"
-                    value={ui.modelo.valor}
-                    onChange={(e) => updateModeloField('valor', sanitizeMoneyInput(e.target.value))}
-                    placeholder="Opcional"
-                  />
-                </div>
-              </div>
+                  </div>
+                </>
+              ) : null}
             </div>
-          </>
-        ) : null}
+          </div>
+        </div>
       </section>
 
-      <section className="panel">
-        <div className="scroll-x">
-          <div className={`lote-grid-wrap${todasEntradas ? ' ent' : ''}`}>
-            <div className={`${gridCls} lhead`}>
+      <section className="panel" aria-labelledby="lote-rows-heading">
+        <h2 id="lote-rows-heading" className="sr-only">Linhas do lote</h2>
+        <div className="scroll-x" ref={rowsContainerRef}>
+          <div className={`lote-grid-wrap${todasEntradas ? ' ent' : ''}`} role="list" aria-label="Lançamentos do lote">
+            <div className={`${gridCls} lhead`} aria-hidden="true">
               <span>#</span>
               <span>Descrição</span>
               <span>Valor (R$)</span>
@@ -666,112 +790,159 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
             </div>
 
             {ui.linhas.map((l, idx) => {
+              const rowKey = ui.rowIds[idx] || `lr-fallback-${idx}`;
               const err = ui.erros.get(idx);
+              const errId = err ? `lote-err-${rowKey}` : undefined;
               const isSaida = l.tipo === 'saida';
               const cats = categoriasPara(l.tipo, l.grupo);
+              const descInvalid = Boolean(err && !String(l.descricao || '').trim());
+              const valInvalid = Boolean(err && !String(l.valor || '').trim());
+
               return (
-                <div key={idx} className={`lrow ${gridCls}${err ? ' err' : ''}`}>
+                <div
+                  key={rowKey}
+                  data-row-idx={idx}
+                  role="listitem"
+                  className={`lrow ${gridCls}${err ? ' err' : ''}`}
+                >
                   <span className="ln c-n num">{idx + 1}</span>
                   <div className="c-desc col" style={{ gap: 4 }}>
+                    <span className="lote-field-label">Descrição</span>
                     <input
                       type="text"
-                      className={err && !String(l.descricao || '').trim() ? 'need' : ''}
+                      className={descInvalid ? 'need' : ''}
                       aria-label={`Descrição da linha ${idx + 1}`}
+                      aria-invalid={descInvalid || undefined}
+                      aria-describedby={errId}
+                      enterKeyHint="next"
+                      autoComplete="off"
                       value={l.descricao}
                       onChange={(e) => updateLinhaField(idx, 'descricao', e.target.value)}
                       placeholder={isSaida ? `Descrição ${idx + 1}` : `Ex.: Cliente ${idx + 1}`}
                     />
-                    {err ? <span className="val-warn small">{err}</span> : null}
+                    {err ? (
+                      <span id={errId} className="val-warn small" role="alert">
+                        {err}
+                      </span>
+                    ) : null}
                   </div>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    aria-label={`Valor da linha ${idx + 1}`}
-                    className={`num ${campoCls(l, 'valor')} ${err && !String(l.valor || '').trim() ? 'need' : ''}`}
-                    value={l.valor}
-                    onChange={(e) => updateLinhaField(idx, 'valor', sanitizeMoneyInput(e.target.value))}
-                    placeholder="0,00"
-                  />
-                  <input
-                    type="date"
-                    aria-label={`Data da linha ${idx + 1}`}
-                    className={campoCls(l, 'data')}
-                    value={l.data}
-                    onChange={(e) => updateLinhaField(idx, 'data', e.target.value)}
-                  />
-                  <div className="col" style={{ gap: 4 }}>
-                    <select
-                      aria-label={`Categoria da linha ${idx + 1}`}
-                      className={campoCls(l, 'categoria')}
-                      value={l.categoria}
-                      onChange={(e) => updateLinhaField(idx, 'categoria', e.target.value)}
-                    >
-                      {renderCatOpts(cats, l.categoria)}
-                    </select>
-                    {!todasEntradas ? (
+                  <div className="lote-cell">
+                    <span className="lote-field-label">Valor (R$)</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      enterKeyHint="next"
+                      autoComplete="off"
+                      aria-label={`Valor da linha ${idx + 1}`}
+                      aria-invalid={valInvalid || undefined}
+                      aria-describedby={errId}
+                      className={`num ${campoCls(l, 'valor')} ${valInvalid ? 'need' : ''}`}
+                      value={l.valor}
+                      onChange={(e) => updateLinhaField(idx, 'valor', sanitizeMoneyInput(e.target.value))}
+                      placeholder="0,00"
+                    />
+                  </div>
+                  <div className="lote-cell">
+                    <span className="lote-field-label">Data</span>
+                    <input
+                      type="date"
+                      aria-label={`Data da linha ${idx + 1}`}
+                      className={campoCls(l, 'data')}
+                      value={l.data}
+                      onChange={(e) => updateLinhaField(idx, 'data', e.target.value)}
+                    />
+                  </div>
+                  <div className="col" style={{ gap: 6 }}>
+                    <div className="lote-cell">
+                      <span className="lote-field-label">{isSaida ? 'Categoria' : 'Subcategoria'}</span>
                       <select
-                        aria-label={`Tipo da linha ${idx + 1}`}
-                        className={campoCls(l, 'tipo')}
-                        value={l.tipo}
-                        onChange={(e) => updateLinhaField(idx, 'tipo', e.target.value)}
+                        aria-label={`Categoria da linha ${idx + 1}`}
+                        className={campoCls(l, 'categoria')}
+                        value={l.categoria}
+                        onChange={(e) => updateLinhaField(idx, 'categoria', e.target.value)}
                       >
-                        <option value="entrada">Entrada</option>
-                        <option value="saida">Saída</option>
+                        {renderCatOpts(cats, l.categoria)}
                       </select>
+                    </div>
+                    {!todasEntradas ? (
+                      <div className="lote-cell">
+                        <span className="lote-field-label">Tipo</span>
+                        <select
+                          aria-label={`Tipo da linha ${idx + 1}`}
+                          className={campoCls(l, 'tipo')}
+                          value={l.tipo}
+                          onChange={(e) => updateLinhaField(idx, 'tipo', e.target.value)}
+                        >
+                          <option value="entrada">Entrada</option>
+                          <option value="saida">Saída</option>
+                        </select>
+                      </div>
                     ) : null}
                   </div>
                   {!todasEntradas ? (
-                    <div className="col" style={{ gap: 4 }}>
+                    <div className="col" style={{ gap: 6 }}>
                       {isSaida ? (
                         <>
-                          <select
-                            aria-label={`Grupo da linha ${idx + 1}`}
-                            className={campoCls(l, 'grupo')}
-                            value={l.grupo}
-                            onChange={(e) => updateLinhaField(idx, 'grupo', e.target.value)}
-                          >
-                            {GRUPOS.map((g) => (
-                              <option key={g.nome} value={g.nome}>{g.nome}</option>
-                            ))}
-                          </select>
-                          <select
-                            aria-label={`Forma de pagamento da linha ${idx + 1}`}
-                            className={campoCls(l, 'forma_pagamento')}
-                            value={l.forma_pagamento}
-                            onChange={(e) => updateLinhaField(idx, 'forma_pagamento', e.target.value)}
-                          >
-                            <option value="pix_dinheiro">Pix e dinheiro</option>
-                            <option value="cartao">Cartão</option>
-                          </select>
-                          {l.forma_pagamento === 'cartao' ? (
+                          <div className="lote-cell">
+                            <span className="lote-field-label">Grupo</span>
                             <select
-                              aria-label={`Cartão da linha ${idx + 1}`}
-                              className={campoCls(l, 'cartao_id')}
-                              value={l.cartao_id}
-                              onChange={(e) => updateLinhaField(idx, 'cartao_id', e.target.value)}
+                              aria-label={`Grupo da linha ${idx + 1}`}
+                              className={campoCls(l, 'grupo')}
+                              value={l.grupo}
+                              onChange={(e) => updateLinhaField(idx, 'grupo', e.target.value)}
                             >
-                              {!l.cartao_id ? <option value="">Selecione...</option> : null}
-                              {cartoesAtivos.map((c) => (
-                                <option key={c.id} value={c.id}>{c.nome}</option>
+                              {GRUPOS.map((g) => (
+                                <option key={g.nome} value={g.nome}>{g.nome}</option>
                               ))}
                             </select>
+                          </div>
+                          <div className="lote-cell">
+                            <span className="lote-field-label">Forma</span>
+                            <select
+                              aria-label={`Forma de pagamento da linha ${idx + 1}`}
+                              className={campoCls(l, 'forma_pagamento')}
+                              value={l.forma_pagamento}
+                              onChange={(e) => updateLinhaField(idx, 'forma_pagamento', e.target.value)}
+                            >
+                              <option value="pix_dinheiro">Pix e dinheiro</option>
+                              <option value="cartao">Cartão</option>
+                            </select>
+                          </div>
+                          {l.forma_pagamento === 'cartao' ? (
+                            <div className="lote-cell">
+                              <span className="lote-field-label">Cartão</span>
+                              <select
+                                aria-label={`Cartão da linha ${idx + 1}`}
+                                className={campoCls(l, 'cartao_id')}
+                                value={l.cartao_id}
+                                onChange={(e) => updateLinhaField(idx, 'cartao_id', e.target.value)}
+                              >
+                                {!l.cartao_id ? <option value="">Selecione...</option> : null}
+                                {cartoesAtivos.map((c) => (
+                                  <option key={c.id} value={c.id}>{c.nome}</option>
+                                ))}
+                              </select>
+                            </div>
                           ) : null}
                         </>
                       ) : (
-                        <span className="small mut" style={{ padding: '0 6px' }}>Entrada (Pix)</span>
+                        <span className="small mut" style={{ padding: '6px 4px' }}>Entrada</span>
                       )}
                     </div>
                   ) : null}
-                  <select
-                    aria-label={`Status da linha ${idx + 1}`}
-                    className={campoCls(l, 'status')}
-                    value={l.status}
-                    onChange={(e) => updateLinhaField(idx, 'status', e.target.value)}
-                  >
-                    <option value="realizado">Realizado</option>
-                    <option value="previsto">Previsto</option>
-                  </select>
-                  <div className="c-act row" style={{ gap: 4, justifyContent: 'flex-end' }}>
+                  <div className="lote-cell">
+                    <span className="lote-field-label">Status</span>
+                    <select
+                      aria-label={`Status da linha ${idx + 1}`}
+                      className={campoCls(l, 'status')}
+                      value={l.status}
+                      onChange={(e) => updateLinhaField(idx, 'status', e.target.value)}
+                    >
+                      <option value="realizado">Realizado</option>
+                      <option value="previsto">Previsto</option>
+                    </select>
+                  </div>
+                  <div className="c-act row" style={{ gap: 8, justifyContent: 'flex-end' }}>
                     <button
                       type="button"
                       className="btn btn-sm btn-icon btn-ghost"
@@ -783,8 +954,10 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
                           const orig = prev.linhas[idx];
                           const copy: LoteLinha = { ...orig, overrides: new Set(orig.overrides || []) };
                           const next = prev.linhas.slice();
+                          const nextIds = prev.rowIds.slice();
                           next.splice(idx + 1, 0, copy);
-                          return { ...prev, linhas: next, qtd: next.length };
+                          nextIds.splice(idx + 1, 0, nextRowId());
+                          return { ...prev, linhas: next, rowIds: nextIds, qtd: next.length };
                         });
                       }}
                     >
@@ -794,13 +967,21 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
                       type="button"
                       className="btn btn-sm btn-icon btn-ghost btn-danger"
                       aria-label={`Remover linha ${idx + 1}`}
+                      data-tooltip="Remover linha"
                       disabled={ui.linhas.length <= 1}
                       onClick={() => {
                         if (ui.linhas.length <= 1) return;
                         updateUI((prev) => {
                           const next = prev.linhas.slice();
+                          const nextIds = prev.rowIds.slice();
                           next.splice(idx, 1);
-                          return { ...prev, linhas: next, qtd: next.length, erros: new Map() };
+                          nextIds.splice(idx, 1);
+                          const nextErros = new Map<number, string>();
+                          for (const [k, msg] of prev.erros.entries()) {
+                            if (k < idx) nextErros.set(k, msg);
+                            else if (k > idx) nextErros.set(k - 1, msg);
+                          }
+                          return { ...prev, linhas: next, rowIds: nextIds, qtd: next.length, erros: nextErros };
                         });
                       }}
                     >
@@ -820,7 +1001,7 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
             {res.quantidade} {res.quantidade === 1 ? 'lançamento' : 'lançamentos'} · {summaryParts.join(' · ')}
           </strong>
           <span className="small mut">
-            Campos em verde seguem a linha-modelo; marca roxa à esquerda indica edição manual. Rascunho salvo neste aparelho.
+            Rascunho salvo automaticamente neste aparelho.
           </span>
         </div>
         <div className="row wrap">

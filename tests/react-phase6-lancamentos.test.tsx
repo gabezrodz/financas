@@ -25,7 +25,7 @@ function makeTestData() {
 }
 
 describe('Fase 6 — Lançamentos, Novo Lançamento e Vários Lançamentos em React TSX', () => {
-  test('LancamentosView exibe filtros, resumo e abas Extrato / Vários lançamentos', async () => {
+  test('LancamentosView exibe resumo realizado/previsto, filtros rápidos, aviso de Configurações e abas Extrato / Vários lançamentos', async () => {
     const data = makeTestData();
     render(
       <AppProvider initialData={data} initialMode="test">
@@ -34,11 +34,26 @@ describe('Fase 6 — Lançamentos, Novo Lançamento e Vários Lançamentos em Re
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Filtros e resumo do mês')).toBeTruthy();
+      expect(screen.getByText('Saldo realizado')).toBeTruthy();
     });
 
     expect(screen.getByRole('tab', { name: /Extrato/i })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /Vários lançamentos/i })).toBeTruthy();
+    expect(screen.getByLabelText(/Buscar lançamentos/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Filtros/i })).toBeTruthy();
+    expect(screen.getByText(/Categorias de saída e entrada podem ser criadas/i)).toBeTruthy();
+
+    // Filtro sem resultado deve mostrar estado vazio específico com botão Limpar filtros
+    fireEvent.change(screen.getByLabelText(/Buscar lançamentos/i), { target: { value: 'termo-inexistente-xyz' } });
+    await waitFor(() => {
+      expect(screen.getByText(/Nenhum lançamento combina com os filtros atuais/i)).toBeTruthy();
+    });
+    const limparBtns = screen.getAllByRole('button', { name: /Limpar filtros/i });
+    expect(limparBtns.length).toBeGreaterThan(0);
+    fireEvent.click(limparBtns[0]);
+    await waitFor(() => {
+      expect(screen.queryByText(/Nenhum lançamento combina com os filtros atuais/i)).toBeNull();
+    });
   });
 
   test('NovoLancamentoView salva lançamento, permanece na tela e abre popup centralizado de sucesso', async () => {

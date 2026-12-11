@@ -221,8 +221,9 @@ export function AppProvider({ children, initialData, initialMode }: AppProviderP
   // Aplica tema no documento
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    const color = theme === 'dark' ? '#0B0E10' : '#EDF0EC';
     const meta = document.getElementById('meta-theme-color');
-    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0B0E10' : '#0E6655');
+    if (meta) meta.setAttribute('content', color);
     try {
       localStorage.setItem(THEME_KEY, theme);
     } catch {

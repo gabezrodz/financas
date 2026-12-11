@@ -171,6 +171,11 @@ export function LiberdadeView() {
 
   return (
     <>
+      <nav className="mobile-subnav" aria-label="Patrimônio e longo prazo" style={{ paddingBottom: 0 }}>
+        <button type="button" className="chip active" aria-current="page">Liberdade</button>
+        <button type="button" className="chip" onClick={() => navigate('patrimonio')}>Patrimônio</button>
+      </nav>
+
       <div className="hrow" style={{ marginBottom: 0 }}>
         <div>
           <div className="row" style={{ gap: 8 }}>

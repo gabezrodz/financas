@@ -316,7 +316,7 @@ describe('Orçamento — alertas proativos na UI e cópia do mês anterior', () 
     const inputConfirm = container.querySelector('.confirm-inline input') as HTMLInputElement;
     expect(inputConfirm).toBeTruthy();
     fireEvent.change(inputConfirm, { target: { value: '140' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Efetivar$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Confirmar valor$/i }));
 
     await waitFor(() => {
       const alerts = screen.getAllByRole('alert');
