@@ -2602,8 +2602,13 @@ select[aria-invalid="true"]:focus-visible {
   transition: transform 140ms var(--ease-out), background 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out);
 }
 
-.lote-sum-btn:active {
+.lote-sum-btn:active:not(:disabled) {
   transform: scale(0.96);
+}
+
+.lote-sum-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .lote-sum-btn.is-active {
@@ -2673,6 +2678,12 @@ select[aria-invalid="true"]:focus-visible {
   color: var(--ink-2);
 }
 
+.lote-flag-parcela {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+  color: var(--accent);
+}
+
 .lote-row-err {
   display: inline-flex;
   align-items: center;
@@ -2686,7 +2697,7 @@ select[aria-invalid="true"]:focus-visible {
 
 .lote-drawer {
   margin-top: 8px;
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: var(--r-sm);
   background: var(--sunken);
   border: 1px solid var(--line);
@@ -2695,14 +2706,16 @@ select[aria-invalid="true"]:focus-visible {
   gap: 10px;
 }
 
+.lote-more-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .lote-drawer-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-}
-
-.lote-drawer-mini .lote-drawer-grid {
-  max-width: 420px;
 }
 
 .lote-drawer-label {
@@ -2710,6 +2723,80 @@ select[aria-invalid="true"]:focus-visible {
   font-weight: 600;
   color: var(--ink-2);
   line-height: 1.2;
+}
+
+.lote-parc-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+
+.lote-parc-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--touch-min);
+  cursor: pointer;
+  color: var(--ink);
+  font-weight: 600;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.lote-parc-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-items: end;
+}
+
+.lote-parc-nums {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.lote-parc-seg .seg-btn {
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+
+.lote-parc-summary {
+  margin: 0;
+  line-height: 1.45;
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 860px) {
+  .lote-more-layout {
+    display: grid;
+    grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .lote-parc-box {
+    padding-top: 0;
+    padding-left: 16px;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+  .lote-parc-controls {
+    grid-template-columns: minmax(220px, 1.35fr) minmax(170px, 1fr);
+  }
+}
+
+@media (pointer: fine) {
+  .lote-parc-toggle {
+    min-height: 36px;
+  }
+  .lote-parc-seg .seg-btn {
+    min-height: 36px;
+    height: 36px;
+  }
 }
 
 .lgrid input.is-summed {

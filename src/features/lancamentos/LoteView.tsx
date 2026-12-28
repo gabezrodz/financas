@@ -3,8 +3,11 @@ import { GRUPOS, type FormaPagamento, type TipoLancamento } from '../../core/sch
 import {
   CAMPOS_REPLICAVEIS_LOTE,
   LOTE_MAX_LINHAS,
+  LOTE_MAX_PARCELAS,
   LOTE_MIN_LINHAS,
+  LOTE_MIN_PARCELAS,
   aplicarModeloLote,
+  calcularValorParcelaLinha,
   criarLinhaVazia,
   criarLinhasLote,
   editarCampoLinha,
@@ -12,12 +15,14 @@ import {
   validarLote,
   type CampoReplicavelKey,
   type LoteLinha,
+  type LoteValorModo,
 } from './lote-domain.ts';
 import { parseValorBRL } from './lancamentos-domain.ts';
+import { descreverPeriodoParcelas } from '../recorrentes/recorrentes-domain.ts';
 import { ValorSomador, calcularTotalSomador } from './ValorSomador.tsx';
 import { clearLoteDraft, loadLoteDraft, saveLoteDraft } from './lote-storage.ts';
 import { notificarAlertasTeto } from '../orcamento/orcamento-alerts.ts';
-import { formatBRL, formatBRLInput, formatDataBR, todayISO } from '../../shared/format.ts';
+import { formatBRL, formatBRLInput, formatDataBR, formatMesLabel, todayISO } from '../../shared/format.ts';
 import { sanitizeMoneyInput } from '../../shared/validation.ts';
 import { Icon } from '../../shared/components/Icon.tsx';
 import { SkeletonView } from '../../shared/components/SkeletonView.tsx';
@@ -109,6 +114,7 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
   const [syncFieldsOpen, setSyncFieldsOpen] = useState(false);
   const [expandedRowKey, setExpandedRowKey] = useState<string | null>(null);
   const [rowSomadores, setRowSomadores] = useState<Record<string, RowSomadorState>>({});
+  const [parcelaRawMap, setParcelaRawMap] = useState<Record<string, { total?: string; atual?: string }>>({});
 
   const pendingDraftRef = useRef<LoteUIState | null>(null);
   const modeRef = useRef(mode);
@@ -234,6 +240,7 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
     setSyncFieldsOpen(false);
     setExpandedRowKey(null);
     setRowSomadores({});
+    setParcelaRawMap({});
     setUi({
       etapa: 1,
       qtd: 5,
@@ -512,6 +519,9 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
           updated.categoria = nextCats[0] || '';
         }
       }
+      if (field === 'tipo' && value === 'entrada') {
+        updated.parcelado = false;
+      }
       if (field === 'forma_pagamento' && value === 'cartao' && !updated.cartao_id) {
         updated.cartao_id = cartoesAtivos[0]?.id || '';
       }
@@ -520,6 +530,46 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
       nextErros.delete(idx);
       return { ...prev, linhas: nextLinhas, erros: nextErros };
     });
+  }
+
+  function updateLinhaParcelamento(
+    idx: number,
+    patch: Partial<Pick<LoteLinha, 'parcelado' | 'valor_modo' | 'total_parcelas' | 'parcela_inicial'>>
+  ) {
+    updateUI((prev) => {
+      const nextLinhas = prev.linhas.slice();
+      const cur = nextLinhas[idx];
+      const nextTotal = patch.total_parcelas ?? cur.total_parcelas ?? LOTE_MIN_PARCELAS;
+      const clampedTotal = Math.max(LOTE_MIN_PARCELAS, Math.min(LOTE_MAX_PARCELAS, Math.trunc(nextTotal)));
+      const rawIni = patch.parcela_inicial ?? cur.parcela_inicial ?? 1;
+      const clampedIni = Math.max(1, Math.min(clampedTotal, Math.trunc(rawIni)));
+      nextLinhas[idx] = {
+        ...cur,
+        ...patch,
+        total_parcelas: clampedTotal,
+        parcela_inicial: clampedIni,
+        valor_modo: (patch.valor_modo ?? cur.valor_modo) === 'total' ? 'total' : 'parcela',
+        parcelado: cur.tipo === 'saida' ? Boolean(patch.parcelado ?? cur.parcelado) : false,
+      };
+      const nextErros = new Map(prev.erros);
+      nextErros.delete(idx);
+      return { ...prev, linhas: nextLinhas, erros: nextErros };
+    });
+  }
+
+  function toggleRowParcelado(idx: number, rowKey: string, checked: boolean) {
+    if (checked) {
+      const som = rowSomadores[rowKey];
+      if (som?.open) {
+        const { total } = calcularTotalSomador(som.parcelas, som.pending);
+        if (total > 0) updateLinhaField(idx, 'valor', formatBRLInput(total));
+        setRowSomadores((prev) => ({
+          ...prev,
+          [rowKey]: { open: false, parcelas: [], pending: '' },
+        }));
+      }
+    }
+    updateLinhaParcelamento(idx, { parcelado: checked });
   }
 
   function updateLinhaCategoriaGrupo(idx: number, raw: string) {
@@ -608,6 +658,11 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
       setUi((prev) => (prev ? { ...prev, erros: check.errosPorLinha } : prev));
       showToast(`Corrija ${check.errosPorLinha.size} linha(s) destacada(s) antes de salvar.`);
       const firstErrIdx = [...check.errosPorLinha.keys()][0];
+      const errRow = ui!.linhas[firstErrIdx];
+      if (errRow && String(errRow.descricao || '').trim() && isRowValPositive(errRow.valor) && errRow.parcelado) {
+        const errKey = ui!.rowIds[firstErrIdx];
+        if (errKey) setExpandedRowKey(errKey);
+      }
       requestAnimationFrame(() => {
         const rowEl = rowsContainerRef.current?.querySelector(`[data-row-idx="${firstErrIdx}"]`);
         const firstInput =
@@ -621,12 +676,18 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
     setUi((prev) => (prev ? { ...prev, salvando: true } : prev));
     const antesLancamentos = snap!.Lancamentos;
     const linhasParaSalvar = ui!.linhas.slice();
+    const qtdParcelados = linhasParaSalvar.filter((l) => l.parcelado && l.tipo === 'saida').length;
     try {
       const salvos = await data.saveLancamentosBatch(linhasParaSalvar);
       pendingDraftRef.current = null;
       setDraftRev(0);
       clearLoteDraft({ mode });
-      showToast(`${salvos.length} lançamento(s) salvo(s) na planilha!`, 'success');
+      showToast(
+        qtdParcelados > 0
+          ? `${salvos.length} lançamento(s) salvo(s) (${qtdParcelados} parcelado(s) em Recorrentes)!`
+          : `${salvos.length} lançamento(s) salvo(s) na planilha!`,
+        'success'
+      );
       const mesesSaida = new Set(
         linhasParaSalvar
           .filter((l) => l.tipo === 'saida' && /^\d{4}-\d{2}/.test(l.data))
@@ -1001,9 +1062,19 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
             const rowSom = rowSomadores[rowKey];
             const rowSomOpen = Boolean(rowSom?.open);
             const rowSomCount = rowSomOpen ? calcularTotalSomador(rowSom.parcelas, rowSom.pending).count : 0;
+            const calcParc = calcularValorParcelaLinha(l);
+            const isParcelado = calcParc.parceladoAtivo;
+            const periodoParc = isParcelado
+              ? descreverPeriodoParcelas({
+                  dataISO: l.data,
+                  parcelaInicial: calcParc.parcelaInicial,
+                  totalParcelas: calcParc.totalParcelas,
+                })
+              : null;
+            const rawParc = parcelaRawMap[rowKey];
             const hasStatusFlag = l.status === 'previsto';
             const hasTipoFlag = l.tipo !== ui.modelo.tipo;
-            const hasMetaException = hasStatusFlag || hasTipoFlag;
+            const hasMetaException = hasStatusFlag || hasTipoFlag || isParcelado;
             const catCls = campoCls(l, 'categoria') === 'own' || campoCls(l, 'grupo') === 'own'
               ? 'own'
               : campoCls(l, 'categoria');
@@ -1101,7 +1172,14 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
                         aria-label={rowSomOpen ? `Fechar somador da linha ${idx + 1}` : `Somar valores na linha ${idx + 1}`}
                         aria-expanded={rowSomOpen}
                         aria-controls={`lote-som-${rowKey}`}
-                        data-tooltip={rowSomOpen ? 'Fechar somador' : 'Somar vários valores'}
+                        disabled={isParcelado}
+                        data-tooltip={
+                          isParcelado
+                            ? 'Desative o parcelamento para usar o somador'
+                            : rowSomOpen
+                              ? 'Fechar somador'
+                              : 'Somar vários valores'
+                        }
                         onClick={() => toggleRowSomador(idx, rowKey, l.valor)}
                       >
                         {rowSomOpen && rowSomCount > 0 ? (
@@ -1180,7 +1258,7 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
                       aria-label={`Mais opções da linha ${idx + 1}`}
                       aria-expanded={isMoreOpen}
                       aria-controls={`lote-more-${rowKey}`}
-                      data-tooltip="Tipo e status"
+                      data-tooltip="Tipo, status e parcelamento"
                       onClick={() => setExpandedRowKey((cur) => (cur === rowKey ? null : rowKey))}
                     >
                       <Icon name="more" size={15} />
@@ -1241,6 +1319,14 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
 
                 {hasMetaException && !isMoreOpen ? (
                   <div className="lote-row-flags">
+                    {isParcelado ? (
+                      <span className="lote-flag-pill lote-flag-parcela num">
+                        {calcParc.parcelaInicial}/{calcParc.totalParcelas}
+                        {calcParc.valorModo === 'total' && calcParc.valorParcela > 0
+                          ? ` · ${formatBRL(calcParc.valorParcela)}/mês`
+                          : ''}
+                      </span>
+                    ) : null}
                     {hasStatusFlag ? <span className="st-previsto">Previsto</span> : null}
                     {hasTipoFlag ? (
                       <span className="lote-flag-pill">{l.tipo === 'entrada' ? 'Entrada' : 'Saída'}</span>
@@ -1305,37 +1391,181 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
                   aria-hidden={!isMoreOpen}
                 >
                   <div className="lanc-collapse-inner">
-                    <div className="lote-drawer lote-drawer-mini">
-                      <div className="lote-drawer-grid">
-                        <div className="lote-cell">
-                          <span className="lote-drawer-label" aria-hidden="true">Tipo</span>
-                          <select
-                            id={`ld-tipo-${rowKey}`}
-                            aria-label={`Tipo da linha ${idx + 1}`}
-                            className={campoCls(l, 'tipo')}
-                            value={l.tipo}
-                            tabIndex={isMoreOpen ? 0 : -1}
-                            onChange={(e) => updateLinhaField(idx, 'tipo', e.target.value)}
-                          >
-                            <option value="entrada">Entrada</option>
-                            <option value="saida">Saída</option>
-                          </select>
+                    <div className="lote-drawer">
+                      <div className="lote-more-layout">
+                        <div className="lote-drawer-grid">
+                          <div className="lote-cell">
+                            <span className="lote-drawer-label" aria-hidden="true">Tipo</span>
+                            <select
+                              id={`ld-tipo-${rowKey}`}
+                              aria-label={`Tipo da linha ${idx + 1}`}
+                              className={campoCls(l, 'tipo')}
+                              value={l.tipo}
+                              tabIndex={isMoreOpen ? 0 : -1}
+                              onChange={(e) => updateLinhaField(idx, 'tipo', e.target.value)}
+                            >
+                              <option value="entrada">Entrada</option>
+                              <option value="saida">Saída</option>
+                            </select>
+                          </div>
+
+                          <div className="lote-cell">
+                            <span className="lote-drawer-label" aria-hidden="true">Status</span>
+                            <select
+                              id={`ld-status-${rowKey}`}
+                              aria-label={`Status da linha ${idx + 1}`}
+                              className={campoCls(l, 'status')}
+                              value={l.status}
+                              tabIndex={isMoreOpen ? 0 : -1}
+                              onChange={(e) => updateLinhaField(idx, 'status', e.target.value)}
+                            >
+                              <option value="realizado">Realizado</option>
+                              <option value="previsto">Previsto</option>
+                            </select>
+                          </div>
                         </div>
 
-                        <div className="lote-cell">
-                          <span className="lote-drawer-label" aria-hidden="true">Status</span>
-                          <select
-                            id={`ld-status-${rowKey}`}
-                            aria-label={`Status da linha ${idx + 1}`}
-                            className={campoCls(l, 'status')}
-                            value={l.status}
-                            tabIndex={isMoreOpen ? 0 : -1}
-                            onChange={(e) => updateLinhaField(idx, 'status', e.target.value)}
-                          >
-                            <option value="realizado">Realizado</option>
-                            <option value="previsto">Previsto</option>
-                          </select>
-                        </div>
+                        {isSaida ? (
+                          <div className="lote-parc-box">
+                            <label className="lote-parc-toggle" htmlFor={`ld-parc-${rowKey}`}>
+                              <span className="switch">
+                                <input
+                                  id={`ld-parc-${rowKey}`}
+                                  type="checkbox"
+                                  role="switch"
+                                  className="switch-input"
+                                  aria-label={`Compra parcelada na linha ${idx + 1}`}
+                                  checked={isParcelado}
+                                  tabIndex={isMoreOpen ? 0 : -1}
+                                  onChange={(e) => toggleRowParcelado(idx, rowKey, e.target.checked)}
+                                />
+                                <span className="switch-track" aria-hidden="true">
+                                  <span className="switch-thumb" />
+                                </span>
+                              </span>
+                              <span className="small">Compra parcelada</span>
+                            </label>
+
+                            {isParcelado ? (
+                              <div className="lote-parc-controls">
+                                <div className="lote-cell lote-parc-mode">
+                                  <span className="lote-drawer-label" aria-hidden="true">Valor digitado é</span>
+                                  <div
+                                    className="seg full lote-parc-seg"
+                                    role="group"
+                                    aria-label={`Tipo de valor da parcela na linha ${idx + 1}`}
+                                  >
+                                    {(
+                                      [
+                                        { val: 'parcela', label: 'Da parcela' },
+                                        { val: 'total', label: 'Total da compra' },
+                                      ] as { val: LoteValorModo; label: string }[]
+                                    ).map((opt) => (
+                                      <button
+                                        key={opt.val}
+                                        type="button"
+                                        className={`seg-btn${calcParc.valorModo === opt.val ? ' active' : ''}`}
+                                        aria-pressed={calcParc.valorModo === opt.val}
+                                        tabIndex={isMoreOpen ? 0 : -1}
+                                        onClick={() => updateLinhaParcelamento(idx, { valor_modo: opt.val })}
+                                      >
+                                        {opt.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                <div className="lote-parc-nums">
+                                  <div className="lote-cell">
+                                    <span className="lote-drawer-label" aria-hidden="true">Parcelas</span>
+                                    <input
+                                      type="number"
+                                      inputMode="numeric"
+                                      min={LOTE_MIN_PARCELAS}
+                                      max={LOTE_MAX_PARCELAS}
+                                      className="num"
+                                      aria-label={`Total de parcelas da linha ${idx + 1}`}
+                                      tabIndex={isMoreOpen ? 0 : -1}
+                                      value={rawParc?.total !== undefined ? rawParc.total : String(calcParc.totalParcelas)}
+                                      onChange={(e) => {
+                                        const raw = e.target.value;
+                                        setParcelaRawMap((prev) => ({
+                                          ...prev,
+                                          [rowKey]: { ...prev[rowKey], total: raw },
+                                        }));
+                                        const parsed = parseInt(raw, 10);
+                                        if (!Number.isFinite(parsed)) return;
+                                        const clamped = Math.max(LOTE_MIN_PARCELAS, Math.min(LOTE_MAX_PARCELAS, parsed));
+                                        updateLinhaParcelamento(idx, { total_parcelas: clamped });
+                                      }}
+                                      onBlur={() =>
+                                        setParcelaRawMap((prev) => ({
+                                          ...prev,
+                                          [rowKey]: { ...prev[rowKey], total: undefined },
+                                        }))
+                                      }
+                                    />
+                                  </div>
+
+                                  <div className="lote-cell">
+                                    <span className="lote-drawer-label" aria-hidden="true">Parcela atual</span>
+                                    <input
+                                      type="number"
+                                      inputMode="numeric"
+                                      min={1}
+                                      max={calcParc.totalParcelas}
+                                      className="num"
+                                      aria-label={`Parcela atual da linha ${idx + 1}`}
+                                      tabIndex={isMoreOpen ? 0 : -1}
+                                      value={rawParc?.atual !== undefined ? rawParc.atual : String(calcParc.parcelaInicial)}
+                                      onChange={(e) => {
+                                        const raw = e.target.value;
+                                        setParcelaRawMap((prev) => ({
+                                          ...prev,
+                                          [rowKey]: { ...prev[rowKey], atual: raw },
+                                        }));
+                                        const parsed = parseInt(raw, 10);
+                                        if (!Number.isFinite(parsed)) return;
+                                        const clamped = Math.max(1, Math.min(calcParc.totalParcelas, parsed));
+                                        updateLinhaParcelamento(idx, { parcela_inicial: clamped });
+                                      }}
+                                      onBlur={() =>
+                                        setParcelaRawMap((prev) => ({
+                                          ...prev,
+                                          [rowKey]: { ...prev[rowKey], atual: undefined },
+                                        }))
+                                      }
+                                    />
+                                  </div>
+                                </div>
+
+                                <p className="small mut lote-parc-summary num" aria-live="polite">
+                                  <strong>Parcela {calcParc.parcelaInicial}/{calcParc.totalParcelas}</strong>
+                                  {calcParc.valorParcela > 0 ? (
+                                    calcParc.valorModo === 'total' ? (
+                                      <>
+                                        {' '}· {calcParc.totalParcelas}× de <strong>{formatBRL(calcParc.valorParcela)}</strong>{' '}
+                                        (do total {formatBRL(calcParc.valorDigitado)}
+                                        {Math.abs(calcParc.diferencaCentavos) >= 0.01
+                                          ? `, ≈ ${formatBRL(calcParc.totalEstimado)}`
+                                          : ''}
+                                        )
+                                      </>
+                                    ) : (
+                                      <>
+                                        {' '}· {calcParc.totalParcelas}× de <strong>{formatBRL(calcParc.valorParcela)}</strong>{' '}
+                                        (total {formatBRL(calcParc.totalEstimado)})
+                                      </>
+                                    )
+                                  ) : (
+                                    <> · informe o valor {calcParc.valorModo === 'total' ? 'total da compra' : 'da parcela'} acima</>
+                                  )}
+                                  {periodoParc ? ` · termina em ${formatMesLabel(periodoParc.mesFinal, true)}` : ''}
+                                </p>
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : null}
                       </div>
                     </div>
                   </div>

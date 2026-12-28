@@ -57,10 +57,23 @@ export function loadLoteDraft({
       ? parsed.linhas
           .filter((l): l is Record<string, unknown> => Boolean(l && typeof l === 'object' && !Array.isArray(l)))
           .slice(0, 50)
-          .map((l) => ({
-            ...(l as unknown as LoteLinha),
-            overrides: new Set<string>(Array.isArray(l.overrides) ? (l.overrides as string[]) : []),
-          }))
+          .map((l) => {
+            const rawTotal = Number(l.total_parcelas);
+            const total_parcelas =
+              Number.isFinite(rawTotal) && rawTotal >= 2 && rawTotal <= 60 ? Math.trunc(rawTotal) : 2;
+            const rawIni = Number(l.parcela_inicial);
+            const parcela_inicial =
+              Number.isFinite(rawIni) && rawIni >= 1 && rawIni <= total_parcelas ? Math.trunc(rawIni) : 1;
+            const tipo = l.tipo === 'entrada' ? 'entrada' : 'saida';
+            return {
+              ...(l as unknown as LoteLinha),
+              parcelado: tipo === 'saida' ? Boolean(l.parcelado) : false,
+              valor_modo: l.valor_modo === 'total' ? ('total' as const) : ('parcela' as const),
+              total_parcelas,
+              parcela_inicial,
+              overrides: new Set<string>(Array.isArray(l.overrides) ? (l.overrides as string[]) : []),
+            };
+          })
       : [];
     const modeloLimpo =
       parsed.modelo && typeof parsed.modelo === 'object' && !Array.isArray(parsed.modelo)

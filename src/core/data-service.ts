@@ -357,10 +357,19 @@ export function createDataService(
       return enqueueWrite(async () => {
         const s = await ensureLoaded();
         const now = new Date().toISOString();
-        const check = validarLote(linhas, { makeId: () => makeId('l'), now });
+        const check = validarLote(linhas, {
+          makeId: () => makeId('l'),
+          makeRecId: () => makeId('r'),
+          now,
+        });
         if (!check.valido) {
           const firstIdx = [...check.errosPorLinha.keys()][0];
           throw new Error(`Corrija ${check.errosPorLinha.size} linha(s) com erro (ex.: linha ${firstIdx + 1}: ${check.errosPorLinha.get(firstIdx)}).`);
+        }
+        if (check.recorrentes.length > 0) {
+          assertWritable('Recorrentes', 'Lancamentos');
+          const nextRecs = [...s.Recorrentes, ...check.recorrentes];
+          await commitSheet('Recorrentes', nextRecs);
         }
         const next = [...s.Lancamentos, ...check.registros];
         await commitSheet('Lancamentos', next);
