@@ -2,6 +2,17 @@
 import type { StorageLike } from '../../core/ports/storage-adapter.ts';
 import type { LoteLinha, LoteModelo } from './lote-domain.ts';
 
+const LOTE_CAMPOS_VERSION = 2;
+const DEFAULT_RESTORE_CAMPOS = [
+  'tipo',
+  'data',
+  'grupo',
+  'categoria',
+  'forma_pagamento',
+  'cartao_id',
+  'status',
+] as const;
+
 export interface LoteDraftState {
   etapa: 1 | 2;
   qtd: number;
@@ -10,6 +21,7 @@ export interface LoteDraftState {
   modelo: LoteModelo | null;
   linhas: LoteLinha[];
   updatedAt?: string | null;
+  migratedCampos?: boolean;
 }
 
 export function getLoteDraftKey(mode = 'local'): string {
@@ -23,6 +35,7 @@ export function saveLoteDraft(
   if (!storage || !ui) return false;
   try {
     const payload = {
+      camposVersion: LOTE_CAMPOS_VERSION,
       etapa: ui.etapa === 2 ? 2 : 1,
       qtd: Number(ui.qtd) || 5,
       preencher: Boolean(ui.preencher),
@@ -79,14 +92,28 @@ export function loadLoteDraft({
       parsed.modelo && typeof parsed.modelo === 'object' && !Array.isArray(parsed.modelo)
         ? ({ ...(parsed.modelo as LoteModelo) })
         : null;
+    const isLegacyCampos = Number(parsed.camposVersion) < LOTE_CAMPOS_VERSION || parsed.camposVersion === undefined;
+    const campos = new Set<string>(
+      Array.isArray(parsed.campos) ? (parsed.campos as string[]) : [...DEFAULT_RESTORE_CAMPOS]
+    );
+    let migratedCampos = false;
+    if (isLegacyCampos && Array.isArray(parsed.campos)) {
+      for (const key of ['grupo', 'forma_pagamento', 'cartao_id']) {
+        if (!campos.has(key)) {
+          campos.add(key);
+          migratedCampos = true;
+        }
+      }
+    }
     return {
       etapa: parsed.etapa === 2 && linhasLimpas.length > 0 ? 2 : 1,
       qtd: Number(parsed.qtd) >= 1 && Number(parsed.qtd) <= 50 ? Math.trunc(Number(parsed.qtd)) : 5,
       preencher: parsed.preencher !== false,
-      campos: new Set<string>(Array.isArray(parsed.campos) ? (parsed.campos as string[]) : ['tipo', 'data', 'categoria', 'status']),
+      campos,
       modelo: modeloLimpo,
       linhas: linhasLimpas,
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null,
+      migratedCampos,
     };
   } catch {
     return null;

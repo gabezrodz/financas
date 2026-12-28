@@ -11,7 +11,7 @@ import {
   resumirLote,
   validarLote,
 } from '../src/features/lancamentos/lote-domain.ts';
-import { saveLoteDraft, loadLoteDraft } from '../src/features/lancamentos/lote-storage.ts';
+import { saveLoteDraft, loadLoteDraft, getLoteDraftKey } from '../src/features/lancamentos/lote-storage.ts';
 import { createLocalAdapter } from '../src/core/adapters/local-adapter.ts';
 import { createDataService } from '../src/core/data-service.ts';
 
@@ -392,5 +392,85 @@ describe('Somador de valores (Formato A) e redesenho de Vários lançamentos', (
       expect(lanc2?.parcela).toBe('2/4');
       expect(lanc2?.recorrencia_id).toBe(rec2?.id);
     });
+  });
+
+  test('Rascunho legado sem camposVersion migra grupo/pagamento e permite alterar Pagamento padrão em todas as linhas não editadas', async () => {
+    const data = makeTestData(true);
+    const snapInicial = await data.getAllSnapshot();
+    const cartoes = snapInicial.Cartoes.filter((c) => c.ativo !== false);
+    const cartaoBTG = cartoes[0]!;
+    const catConforto = snapInicial.Categorias.find((c) => c.tipo === 'saida' && c.grupo === 'Conforto' && c.ativa !== false)!;
+
+    // Simula rascunho antigo salvo antes da v2 (sem camposVersion e sem grupo/forma_pagamento/cartao_id em campos)
+    localStorage.clear();
+    localStorage.setItem(
+      getLoteDraftKey(data.getMode()),
+      JSON.stringify({
+        etapa: 2,
+        qtd: 2,
+        preencher: true,
+        campos: ['tipo', 'data', 'categoria', 'status'],
+        modelo: {
+          tipo: 'saida',
+          data: '2026-12-05',
+          categoria: catConforto.categoria,
+          forma_pagamento: 'pix_dinheiro',
+          cartao_id: '',
+          grupo: 'Conforto',
+          status: 'realizado',
+          valor: '',
+        },
+        linhas: [
+          {
+            descricao: 'Panvel',
+            valor: '48,94',
+            data: '2026-12-05',
+            tipo: 'saida',
+            categoria: catConforto.categoria,
+            forma_pagamento: 'cartao',
+            cartao_id: cartaoBTG.id,
+            grupo: 'Conforto',
+            status: 'realizado',
+            overrides: ['forma_pagamento', 'cartao_id'],
+            collapsed: false,
+          },
+          {
+            descricao: '',
+            valor: '',
+            data: '2026-12-05',
+            tipo: 'saida',
+            categoria: catConforto.categoria,
+            forma_pagamento: 'pix_dinheiro',
+            cartao_id: '',
+            // Grupo dessincronizado propositalmente (bug do rascunho antigo)
+            grupo: 'Lazer',
+            status: 'realizado',
+            overrides: [],
+            collapsed: false,
+          },
+        ],
+      })
+    );
+
+    render(
+      <AppProvider initialData={data} initialMode="test">
+        <LoteView />
+      </AppProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Descrição da linha 2')).toBeTruthy();
+    });
+
+    // Grupo dessincronizado da linha 2 deve ter sido corrigido automaticamente para Conforto
+    const cat2 = screen.getByLabelText('Categoria da linha 2') as HTMLSelectElement;
+    expect(cat2.value).toBe(`Conforto::${catConforto.categoria}`);
+
+    // Abre Editar padrão e troca Pagamento para o cartão -> linha 2 deve atualizar imediatamente
+    fireEvent.click(screen.getByRole('button', { name: /Editar padrão/i }));
+    fireEvent.change(screen.getByLabelText(/^Pagamento$/i), { target: { value: `cartao:${cartaoBTG.id}` } });
+
+    const pay2 = screen.getByLabelText('Pagamento da linha 2') as HTMLSelectElement;
+    expect(pay2.value).toBe(`cartao:${cartaoBTG.id}`);
   });
 });

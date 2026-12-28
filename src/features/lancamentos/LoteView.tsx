@@ -194,6 +194,25 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
 
     const saved = loadLoteDraft({ mode });
     if (saved) {
+      const saidaCats = snap.Categorias.filter((c) => c.tipo === 'saida' && c.ativa !== false);
+      const linhasCuradas = saved.linhas.map((l) => {
+        let next = l;
+        if (next.tipo === 'saida' && next.categoria) {
+          const matchExato = saidaCats.some((c) => c.grupo === next.grupo && c.categoria === next.categoria);
+          if (!matchExato) {
+            const matchPorNome = saidaCats.find((c) => c.categoria === next.categoria);
+            if (matchPorNome) next = { ...next, grupo: matchPorNome.grupo };
+          }
+        }
+        if (saved.migratedCampos && (String(next.descricao || '').trim() || String(next.valor || '').trim())) {
+          const ov = new Set(next.overrides || []);
+          ov.add('grupo');
+          ov.add('forma_pagamento');
+          ov.add('cartao_id');
+          next = { ...next, overrides: ov };
+        }
+        return next;
+      });
       setUi({
         ...base,
         etapa: saved.etapa === 2 ? 2 : 1,
@@ -201,10 +220,11 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
         preencher: saved.preencher,
         campos: saved.campos,
         modelo: { ...base.modelo, ...(saved.modelo || {}) },
-        linhas: saved.linhas,
-        rowIds: saved.linhas.map(() => nextRowId()),
-        restauradoDeCache: saved.etapa === 2 && saved.linhas.length > 0,
+        linhas: linhasCuradas,
+        rowIds: linhasCuradas.map(() => nextRowId()),
+        restauradoDeCache: saved.etapa === 2 && linhasCuradas.length > 0,
       });
+      if (saved.migratedCampos) setDraftRev((r) => r + 1);
     } else {
       setUi(base);
     }
@@ -490,8 +510,13 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
         grupo: grupo || prev.modelo.grupo,
         categoria,
       };
-      const nextLinhas = prev.preencher ? aplicarModeloLote(prev.linhas, nextModelo, prev.campos) : prev.linhas;
-      return { ...prev, modelo: nextModelo, linhas: nextLinhas };
+      const effectiveCampos = new Set(prev.campos);
+      if (effectiveCampos.has('categoria') || effectiveCampos.has('grupo')) {
+        effectiveCampos.add('categoria');
+        effectiveCampos.add('grupo');
+      }
+      const nextLinhas = prev.preencher ? aplicarModeloLote(prev.linhas, nextModelo, effectiveCampos) : prev.linhas;
+      return { ...prev, campos: effectiveCampos, modelo: nextModelo, linhas: nextLinhas };
     });
   }
 
@@ -499,8 +524,13 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
     const { forma_pagamento, cartao_id } = decodePagamento(raw);
     updateUI((prev) => {
       const nextModelo: ConcreteLoteModelo = { ...prev.modelo, forma_pagamento, cartao_id };
-      const nextLinhas = prev.preencher ? aplicarModeloLote(prev.linhas, nextModelo, prev.campos) : prev.linhas;
-      return { ...prev, modelo: nextModelo, linhas: nextLinhas };
+      const effectiveCampos = new Set(prev.campos);
+      if (effectiveCampos.has('forma_pagamento') || effectiveCampos.has('cartao_id')) {
+        effectiveCampos.add('forma_pagamento');
+        effectiveCampos.add('cartao_id');
+      }
+      const nextLinhas = prev.preencher ? aplicarModeloLote(prev.linhas, nextModelo, effectiveCampos) : prev.linhas;
+      return { ...prev, campos: effectiveCampos, modelo: nextModelo, linhas: nextLinhas };
     });
   }
 
@@ -1003,8 +1033,17 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
                                 onClick={() =>
                                   updateUI((prev) => {
                                     const nextCampos = new Set(prev.campos);
-                                    if (nextCampos.has(c.key)) nextCampos.delete(c.key);
-                                    else nextCampos.add(c.key);
+                                    const pair: string[] =
+                                      c.key === 'categoria' || c.key === 'grupo'
+                                        ? ['categoria', 'grupo']
+                                        : c.key === 'forma_pagamento' || c.key === 'cartao_id'
+                                          ? ['forma_pagamento', 'cartao_id']
+                                          : [c.key];
+                                    const shouldEnable = !nextCampos.has(c.key);
+                                    for (const k of pair) {
+                                      if (shouldEnable) nextCampos.add(k);
+                                      else nextCampos.delete(k);
+                                    }
                                     const nextLinhas = prev.preencher
                                       ? aplicarModeloLote(prev.linhas, prev.modelo, nextCampos)
                                       : prev.linhas;
