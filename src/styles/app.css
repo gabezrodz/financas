@@ -950,6 +950,7 @@ textarea {
 }
 
 .info-hint {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -965,7 +966,14 @@ textarea {
   line-height: 1;
   color: var(--muted);
   cursor: help;
+  touch-action: manipulation;
   transition: border-color 120ms var(--ease-out), color 120ms var(--ease-out);
+}
+
+.info-hint::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -2496,6 +2504,13 @@ select[aria-invalid="true"]:focus-visible {
   font-weight: 600;
   color: var(--ink-2);
   padding: 0 8px var(--sp-2);
+}
+
+.lote-head-hint,
+.lote-label-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .lrow {

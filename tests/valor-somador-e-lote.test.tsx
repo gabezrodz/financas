@@ -151,10 +151,13 @@ describe('Somador de valores (Formato A) e redesenho de Vários lançamentos', (
       expect(screen.getByLabelText('Descrição da linha 1')).toBeTruthy();
     });
 
-    // Todos os campos frequentes já ficam visíveis na linha principal
+    // Todos os campos frequentes já ficam visíveis na linha principal e há tooltip explicando o botão +
     const cat1 = screen.getByLabelText('Categoria da linha 1') as HTMLSelectElement;
     const pay1 = screen.getByLabelText('Pagamento da linha 1') as HTMLSelectElement;
     expect(screen.getByLabelText('Data da linha 1')).toBeTruthy();
+    const hints = screen.getAllByRole('button', { name: 'Como usar o botão + para somar valores' });
+    expect(hints.length).toBeGreaterThanOrEqual(1);
+    expect(hints[0].getAttribute('data-tooltip')).toContain('somar vários valores');
 
     // Editar padrão sincroniza Categoria (com Grupo) e Pagamento para todas as linhas
     fireEvent.click(screen.getByRole('button', { name: /Editar padrão/i }));

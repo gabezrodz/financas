@@ -60,6 +60,9 @@ function decodePagamento(raw: string): { forma_pagamento: FormaPagamento; cartao
 
 const GRUPO_COR: Record<string, string> = Object.fromEntries(GRUPOS.map((g) => [g.nome, g.cor]));
 
+const SOMADOR_LOTE_TOOLTIP =
+  'Use o botão "+" para somar vários valores repetidos no dia (ex.: corridas de Uber ou clientes) e registrá-los em um único lançamento, deixando o extrato mais limpo.';
+
 interface RowSomadorState {
   open: boolean;
   parcelas: number[];
@@ -966,14 +969,24 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
       <section className="panel" aria-labelledby="lote-rows-heading">
         <h2 id="lote-rows-heading" className="sr-only">Linhas do lote</h2>
         <div ref={rowsContainerRef} className={`lote-grid-wrap${todasEntradas ? ' ent' : ''}`} role="list" aria-label="Lançamentos do lote">
-          <div className={`${gridCls} lhead`} aria-hidden="true">
-            <span>#</span>
-            <span>Descrição</span>
-            <span>Valor (R$)</span>
-            <span>Data</span>
-            <span>{todasEntradas ? 'Subcategoria' : 'Categoria'}</span>
-            {!todasEntradas ? <span>Pagamento</span> : null}
-            <span style={{ textAlign: 'right' }}>Ações</span>
+          <div className={`${gridCls} lhead`}>
+            <span aria-hidden="true">#</span>
+            <span aria-hidden="true">Descrição</span>
+            <span className="lote-head-hint">
+              <span aria-hidden="true">Valor (R$)</span>
+              <button
+                type="button"
+                className="info-hint"
+                aria-label="Como usar o botão + para somar valores"
+                data-tooltip={SOMADOR_LOTE_TOOLTIP}
+              >
+                ?
+              </button>
+            </span>
+            <span aria-hidden="true">Data</span>
+            <span aria-hidden="true">{todasEntradas ? 'Subcategoria' : 'Categoria'}</span>
+            {!todasEntradas ? <span aria-hidden="true">Pagamento</span> : null}
+            <span aria-hidden="true" style={{ textAlign: 'right' }}>Ações</span>
           </div>
 
           {ui.linhas.map((l, idx) => {
@@ -1041,7 +1054,19 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
                   </div>
 
                   <div className="c-val lote-cell">
-                    <span className="lote-field-label">Valor (R$)</span>
+                    <span className="lote-field-label lote-label-hint">
+                      <span>Valor (R$)</span>
+                      {idx === 0 ? (
+                        <button
+                          type="button"
+                          className="info-hint"
+                          aria-label="Como usar o botão + para somar valores"
+                          data-tooltip={SOMADOR_LOTE_TOOLTIP}
+                        >
+                          ?
+                        </button>
+                      ) : null}
+                    </span>
                     <div className="lote-val-wrap">
                       <input
                         type="text"
