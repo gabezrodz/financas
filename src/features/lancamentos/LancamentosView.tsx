@@ -1,10 +1,21 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import { GRUPOS, type Lancamento } from '../../core/schema.ts';
 import {
   confirmarPrevisto,
   filterLancamentos,
   getCategoriasParaFiltro,
   roundMoney,
+  sortLancamentos,
+  type LancamentoSortKey,
 } from './lancamentos-domain.ts';
 import { loadLoteDraft } from './lote-storage.ts';
 import { notificarAlertasTeto } from '../orcamento/orcamento-alerts.ts';
@@ -22,6 +33,18 @@ import { LoteView } from './LoteView.tsx';
 const GRUPO_COR_BY_NOME = new Map<string, string>(GRUPOS.map((g) => [g.nome, g.cor]));
 const DIAS_SEMANA_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'] as const;
 const MESES_CURTOS_LOWER = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'] as const;
+const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const;
+
+const SORT_OPTIONS: ReadonlyArray<{ value: LancamentoSortKey; label: string }> = [
+  { value: 'data_desc', label: 'Data (mais recente)' },
+  { value: 'data_asc', label: 'Data (mais antiga)' },
+  { value: 'valor_desc', label: 'Maior valor' },
+  { value: 'valor_asc', label: 'Menor valor' },
+  { value: 'descricao_asc', label: 'Descrição (A–Z)' },
+  { value: 'descricao_desc', label: 'Descrição (Z–A)' },
+  { value: 'categoria_asc', label: 'Categoria (A–Z)' },
+  { value: 'categoria_desc', label: 'Categoria (Z–A)' },
+];
 
 function addDaysISO(iso: string, deltaDays: number): string {
   const [y, m, d] = iso.split('-').map(Number);
@@ -56,6 +79,7 @@ export function LancamentosView() {
   const [grupo, setGrupo] = useState('');
   const [categoria, setCategoria] = useState('');
   const [cartaoId, setCartaoId] = useState('');
+  const [sortBy, setSortBy] = useState<LancamentoSortKey>('data_desc');
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -63,7 +87,7 @@ export function LancamentosView() {
   const [deleteTarget, setDeleteTarget] = useState<Lancamento | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState<number>(25);
 
   const resultsRef = useRef<HTMLElement | null>(null);
   const buscaInputRef = useRef<HTMLInputElement | null>(null);
@@ -124,7 +148,7 @@ export function LancamentosView() {
 
   const lista = useMemo(() => {
     if (!snap) return [];
-    return filterLancamentos(snap.Lancamentos, {
+    const filtrados = filterLancamentos(snap.Lancamentos, {
       mes,
       tipo,
       grupo: effectiveGrupo,
@@ -133,12 +157,13 @@ export function LancamentosView() {
       cartao_id: effectiveCartaoId,
       status,
       busca: deferredBusca,
-    }).sort((a, b) => b.data.localeCompare(a.data));
-  }, [deferredBusca, effectiveCartaoId, effectiveCat, effectiveForma, effectiveGrupo, mes, snap, status, tipo]);
+    });
+    return sortLancamentos(filtrados, sortBy);
+  }, [deferredBusca, effectiveCartaoId, effectiveCat, effectiveForma, effectiveGrupo, mes, snap, sortBy, status, tipo]);
 
   useEffect(() => {
     setPage(1);
-  }, [deferredBusca, effectiveCartaoId, effectiveCat, effectiveForma, effectiveGrupo, mes, status, tipo]);
+  }, [deferredBusca, effectiveCartaoId, effectiveCat, effectiveForma, effectiveGrupo, mes, sortBy, status, tipo]);
 
   const resumo = useMemo(() => {
     let entradasReal = 0;
@@ -203,7 +228,10 @@ export function LancamentosView() {
     return lista.slice(start, start + pageSize);
   }, [lista, pageSize, safePage]);
 
+  const isDateSorted = sortBy === 'data_desc' || sortBy === 'data_asc';
+
   const gruposPorDia = useMemo(() => {
+    if (!isDateSorted) return [];
     const map = new Map<string, Lancamento[]>();
     for (const item of listaPaginada) {
       const dia = String(item.data || '').slice(0, 10);
@@ -211,12 +239,19 @@ export function LancamentosView() {
       if (arr) arr.push(item);
       else map.set(dia, [item]);
     }
-    return [...map.entries()].map(([dia, itens]) => ({
-      dia,
-      label: formatDayHeading(dia, hoje, ontem),
-      itens,
-    }));
-  }, [hoje, listaPaginada, ontem]);
+    return [...map.entries()].map(([dia, itens]) => {
+      let saldoDia = 0;
+      for (const it of itens) {
+        saldoDia += it.tipo === 'entrada' ? it.valor : -it.valor;
+      }
+      return {
+        dia,
+        label: formatDayHeading(dia, hoje, ontem),
+        saldoDia: roundMoney(saldoDia),
+        itens,
+      };
+    });
+  }, [hoje, isDateSorted, listaPaginada, ontem]);
 
   const advancedFilterCount =
     (status === 'realizado' ? 1 : 0) +
@@ -262,6 +297,21 @@ export function LancamentosView() {
     setGrupo('');
     setCategoria('');
     setCartaoId('');
+  }
+
+  function toggleColumnSort(field: 'data' | 'descricao' | 'categoria' | 'valor') {
+    setSortBy((prev) => {
+      if (field === 'data') return prev === 'data_desc' ? 'data_asc' : 'data_desc';
+      if (field === 'valor') return prev === 'valor_desc' ? 'valor_asc' : 'valor_desc';
+      if (field === 'descricao') return prev === 'descricao_asc' ? 'descricao_desc' : 'descricao_asc';
+      return prev === 'categoria_asc' ? 'categoria_desc' : 'categoria_asc';
+    });
+  }
+
+  function getAriaSort(field: 'data' | 'descricao' | 'categoria' | 'valor'): 'ascending' | 'descending' | 'none' {
+    if (sortBy === `${field}_asc`) return 'ascending';
+    if (sortBy === `${field}_desc`) return 'descending';
+    return 'none';
   }
 
   function handlePageChange(nextPage: number) {
@@ -409,6 +459,197 @@ export function LancamentosView() {
     } finally {
       setBusyId(null);
     }
+  }
+
+  function renderRow(l: Lancamento, showDateColumn: boolean) {
+    const card = l.cartao_id ? cartaoById.get(l.cartao_id) : null;
+    const grupoCor = l.tipo === 'saida' ? GRUPO_COR_BY_NOME.get(l.grupo) : undefined;
+    const isConfirming = confirmId === l.id;
+    const isBusy = busyId === l.id;
+    const itemTitle = l.descricao || l.categoria || 'Sem descrição';
+    const gridVariant = showDateColumn ? 'lanc-grid-flat' : 'lanc-grid-grouped';
+
+    return (
+      <li
+        key={l.id}
+        className={`row-item lanc-row${isBusy ? ' is-busy-surface' : ''}${l.status === 'previsto' ? ' is-previsto' : ''}`}
+      >
+        <div className={`lanc-row-grid ${gridVariant}`}>
+          {showDateColumn ? (
+            <div className="lanc-col-date num small mut">
+              {formatDataBR(l.data)}
+            </div>
+          ) : null}
+
+          <div className="lanc-col-desc">
+            <div className="lanc-title-line">
+              <span className="lanc-title-text" title={itemTitle}>{itemTitle}</span>
+              {l.parcela ? <span className="badge">{l.parcela}</span> : null}
+              {l.status === 'previsto' ? (
+                <span className="st st-previsto">
+                  <Icon name="clock" size={11} />
+                  Previsto
+                </span>
+              ) : null}
+              {showDateColumn ? (
+                <span className="lanc-mobile-date num">{formatDataBR(l.data)}</span>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="lanc-col-cat">
+            {l.tipo === 'entrada' ? (
+              <>
+                <span className="meta-chip">
+                  <span className="dot" style={{ background: 'var(--accent)' }} />
+                  Entrada
+                </span>
+                <span className="lanc-sep" aria-hidden="true">·</span>
+                <span className="lanc-cat-name">{l.categoria || 'Sem subcategoria'}</span>
+              </>
+            ) : (
+              <>
+                {l.grupo ? (
+                  <>
+                    <span className="meta-chip">
+                      <span className="dot" style={{ background: grupoCor || 'var(--ink-3)' }} />
+                      {l.grupo}
+                    </span>
+                    <span className="lanc-sep" aria-hidden="true">·</span>
+                  </>
+                ) : null}
+                <span className="lanc-cat-name">{l.categoria || 'Sem categoria'}</span>
+              </>
+            )}
+          </div>
+
+          <div className="lanc-col-pay">
+            {l.tipo === 'entrada' ? (
+              <span className="small mut lanc-pay-empty">—</span>
+            ) : card ? (
+              <span
+                className="card-pill"
+                style={{ '--card-color': card.cor } as CSSProperties}
+                title={`Cartão ${card.nome}`}
+              >
+                <Icon name="wallet" size={11} />
+                {card.nome}
+              </span>
+            ) : (
+              <span className="small mut">{l.forma_pagamento === 'cartao' ? 'Cartão' : 'Pix/dinheiro'}</span>
+            )}
+          </div>
+
+          <div className="lanc-col-val">
+            <strong className={`num row-amount ${l.tipo === 'entrada' ? 'val-in' : 'val-out'}`}>
+              {l.tipo === 'entrada' ? '+' : '−'} {formatBRL(l.valor)}
+            </strong>
+          </div>
+
+          <div className="lanc-col-act">
+            {l.status === 'previsto' ? (
+              <button
+                type="button"
+                className="btn btn-accent-soft btn-sm"
+                disabled={isBusy}
+                aria-expanded={isConfirming}
+                aria-controls={`confirm-form-${l.id}`}
+                onClick={(e) => {
+                  confirmTriggerRef.current = e.currentTarget;
+                  setConfirmId(isConfirming ? null : l.id);
+                  setConfirmVal(formatBRLInput(l.valor));
+                }}
+              >
+                Confirmar
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm btn-icon lanc-act-subtle"
+              disabled={isBusy}
+              aria-label="Editar lançamento"
+              title={`Editar ${itemTitle}`}
+              onClick={() => navigate('novo', `edit=${encodeURIComponent(l.id)}`)}
+            >
+              <Icon name="edit" size={14} />
+            </button>
+            <button
+              type="button"
+              className={`btn btn-ghost btn-danger btn-sm btn-icon lanc-act-subtle${isBusy ? ' is-busy' : ''}`}
+              disabled={isBusy}
+              aria-busy={isBusy || undefined}
+              aria-label="Excluir lançamento"
+              title={`Excluir ${itemTitle}`}
+              onClick={() => setDeleteTarget(l)}
+            >
+              <Icon name="trash" size={14} />
+            </button>
+          </div>
+        </div>
+
+        {isConfirming ? (
+          <form
+            id={`confirm-form-${l.id}`}
+            className="confirm-inline"
+            onSubmit={(e) => handleConfirmSubmit(e, l)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                closeInlineConfirm(true);
+              }
+            }}
+          >
+            <label className="field-label" htmlFor={`confirm-val-${l.id}`}>
+              Valor real (R$)
+            </label>
+            <input
+              ref={confirmInputRef}
+              id={`confirm-val-${l.id}`}
+              type="text"
+              inputMode="decimal"
+              enterKeyHint="done"
+              autoComplete="off"
+              value={confirmVal}
+              onChange={(e) => setConfirmVal(sanitizeMoneyInput(e.target.value))}
+              onBlur={() => setConfirmVal((v) => formatMoneyBlur(v))}
+              required
+            />
+            <button
+              type="submit"
+              className={`btn btn-primary btn-sm${isBusy ? ' is-busy' : ''}`}
+              disabled={isBusy}
+            >
+              Confirmar valor
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => closeInlineConfirm(true)}
+            >
+              Cancelar
+            </button>
+          </form>
+        ) : null}
+      </li>
+    );
+  }
+
+  function renderSortButton(field: 'data' | 'descricao' | 'categoria' | 'valor', label: string, alignRight = false) {
+    const ariaSort = getAriaSort(field);
+    const active = ariaSort !== 'none';
+    return (
+      <button
+        type="button"
+        className={`lanc-sort-col${active ? ' active' : ''}${alignRight ? ' right' : ''}`}
+        aria-sort={ariaSort}
+        onClick={() => toggleColumnSort(field)}
+      >
+        <span>{label}</span>
+        {active ? (
+          <Icon name={ariaSort === 'ascending' ? 'up' : 'down'} size={12} />
+        ) : null}
+      </button>
+    );
   }
 
   return (
@@ -676,8 +917,30 @@ export function LancamentosView() {
           ) : null}
         </section>
 
-        <section ref={resultsRef} id="lanc-results" className="panel" aria-labelledby="lanc-results-heading">
-          <h2 id="lanc-results-heading" className="sr-only">Lista de lançamentos</h2>
+        <section ref={resultsRef} id="lanc-results" className="panel lanc-results-panel" aria-labelledby="lanc-results-heading">
+          <div className="lanc-list-bar">
+            <h2 id="lanc-results-heading" className="lanc-list-count">
+              {lista.length} {lista.length === 1 ? 'lançamento' : 'lançamentos'}
+              {!isDateSorted ? <span className="small mut"> · visão ordenada</span> : null}
+            </h2>
+            <div className="lanc-sort-wrap">
+              <label className="small mut" htmlFor="f-ordem">Ordenar por</label>
+              <select
+                id="f-ordem"
+                className="lanc-sort-select"
+                aria-label="Ordenar lançamentos"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as LancamentoSortKey)}
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
           {lista.length === 0 ? (
             totalMesLancs.length > 0 && hasAnyFilter ? (
               <div className="empty-state">
@@ -710,169 +973,49 @@ export function LancamentosView() {
             )
           ) : (
             <>
-              <div className="lanc-day-groups">
-                {gruposPorDia.map((dayGroup) => (
-                  <div key={dayGroup.dia} className="lanc-day-group">
-                    <div className="lanc-day-head">
-                      <span className="lanc-day-label">{dayGroup.label}</span>
-                      <span className="small mut">
-                        {dayGroup.itens.length} {dayGroup.itens.length === 1 ? 'item' : 'itens'}
-                      </span>
-                    </div>
-                    <ul className="list lanc-list">
-                      {dayGroup.itens.map((l) => {
-                        const card = l.cartao_id ? cartaoById.get(l.cartao_id) : null;
-                        const grupoCor = l.tipo === 'saida' ? GRUPO_COR_BY_NOME.get(l.grupo) : undefined;
-                        const isConfirming = confirmId === l.id;
-                        const isBusy = busyId === l.id;
-                        const itemTitle = l.descricao || l.categoria || 'Sem descrição';
-
-                        return (
-                          <li
-                            key={l.id}
-                            className={`row-item lanc-row${isBusy ? ' is-busy-surface' : ''}${l.status === 'previsto' ? ' is-previsto' : ''}`}
-                          >
-                            <div className="lanc-row-top">
-                              <div className="row-main">
-                                <div className="row-title">
-                                  <span>{itemTitle}</span>
-                                  {l.parcela ? <span className="badge">{l.parcela}</span> : null}
-                                  {l.status === 'previsto' ? (
-                                    <span className="st st-previsto">
-                                      <Icon name="clock" size={12} />
-                                      Previsto
-                                    </span>
-                                  ) : null}
-                                </div>
-                                <div className="row-sub meta-items">
-                                  {l.tipo === 'entrada' ? (
-                                    <>
-                                      <span className="meta-chip">
-                                        <span className="dot" style={{ background: 'var(--accent)' }} />
-                                        Entrada
-                                      </span>
-                                      <span>{l.categoria || 'Sem subcategoria'}</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      {l.grupo ? (
-                                        <span className="meta-chip">
-                                          <span className="dot" style={{ background: grupoCor || 'var(--ink-3)' }} />
-                                          {l.grupo}
-                                        </span>
-                                      ) : null}
-                                      <span>{l.categoria || 'Sem categoria'}</span>
-                                      {card ? (
-                                        <span className="meta-chip">
-                                          <span className="dot" style={{ background: card.cor }} />
-                                          {card.nome}
-                                        </span>
-                                      ) : (
-                                        <span>{l.forma_pagamento === 'cartao' ? 'Cartão' : 'Pix/dinheiro'}</span>
-                                      )}
-                                    </>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className="row-right lanc-row-right">
-                                <strong className={`num row-amount ${l.tipo === 'entrada' ? 'val-in' : 'val-out'}`}>
-                                  {l.tipo === 'entrada' ? '+' : '−'} {formatBRL(l.valor)}
-                                </strong>
-                                <div className="row lanc-row-actions">
-                                  {l.status === 'previsto' ? (
-                                    <button
-                                      type="button"
-                                      className="btn btn-accent-soft btn-sm"
-                                      disabled={isBusy}
-                                      aria-expanded={isConfirming}
-                                      aria-controls={`confirm-form-${l.id}`}
-                                      onClick={(e) => {
-                                        confirmTriggerRef.current = e.currentTarget;
-                                        setConfirmId(isConfirming ? null : l.id);
-                                        setConfirmVal(formatBRLInput(l.valor));
-                                      }}
-                                    >
-                                      Confirmar
-                                    </button>
-                                  ) : null}
-                                  <button
-                                    type="button"
-                                    className="btn btn-ghost btn-sm"
-                                    disabled={isBusy}
-                                    onClick={() => navigate('novo', `edit=${encodeURIComponent(l.id)}`)}
-                                  >
-                                    Editar
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={`btn btn-ghost btn-danger btn-sm btn-icon${isBusy ? ' is-busy' : ''}`}
-                                    disabled={isBusy}
-                                    aria-busy={isBusy || undefined}
-                                    aria-label="Excluir lançamento"
-                                    title={`Excluir ${itemTitle}`}
-                                    onClick={() => setDeleteTarget(l)}
-                                  >
-                                    <Icon name="trash" size={14} />
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-
-                            {isConfirming ? (
-                              <form
-                                id={`confirm-form-${l.id}`}
-                                className="confirm-inline"
-                                onSubmit={(e) => handleConfirmSubmit(e, l)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Escape') {
-                                    e.preventDefault();
-                                    closeInlineConfirm(true);
-                                  }
-                                }}
-                              >
-                                <label className="field-label" htmlFor={`confirm-val-${l.id}`}>
-                                  Valor real (R$)
-                                </label>
-                                <input
-                                  ref={confirmInputRef}
-                                  id={`confirm-val-${l.id}`}
-                                  type="text"
-                                  inputMode="decimal"
-                                  enterKeyHint="done"
-                                  autoComplete="off"
-                                  value={confirmVal}
-                                  onChange={(e) => setConfirmVal(sanitizeMoneyInput(e.target.value))}
-                                  onBlur={() => setConfirmVal((v) => formatMoneyBlur(v))}
-                                  required
-                                />
-                                <button
-                                  type="submit"
-                                  className={`btn btn-primary btn-sm${isBusy ? ' is-busy' : ''}`}
-                                  disabled={isBusy}
-                                >
-                                  Confirmar valor
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-sm"
-                                  onClick={() => closeInlineConfirm(true)}
-                                >
-                                  Cancelar
-                                </button>
-                              </form>
-                            ) : null}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                ))}
+              <div className={`lanc-table-head ${isDateSorted ? 'lanc-grid-grouped' : 'lanc-grid-flat'}`}>
+                {!isDateSorted ? renderSortButton('data', 'Data') : null}
+                {renderSortButton('descricao', 'Descrição')}
+                {renderSortButton('categoria', 'Classificação')}
+                <span className="lanc-head-static">Pagamento</span>
+                {renderSortButton('valor', 'Valor', true)}
+                <span className="lanc-head-static right">Ações</span>
               </div>
+
+              {isDateSorted ? (
+                <div className="lanc-day-groups">
+                  {gruposPorDia.map((dayGroup) => (
+                    <div key={dayGroup.dia} className="lanc-day-group">
+                      <div className="lanc-day-head">
+                        <span className="lanc-day-label">{dayGroup.label}</span>
+                        <span className="lanc-day-meta small">
+                          <span className="mut">
+                            {dayGroup.itens.length} {dayGroup.itens.length === 1 ? 'item' : 'itens'}
+                          </span>
+                          <span className="lanc-sep" aria-hidden="true">·</span>
+                          <strong className={`num ${dayGroup.saldoDia > 0 ? 'val-in' : 'val-out'}`}>
+                            {dayGroup.saldoDia > 0 ? '+' : dayGroup.saldoDia < 0 ? '−' : ''}{' '}
+                            {formatBRL(Math.abs(dayGroup.saldoDia))}
+                          </strong>
+                        </span>
+                      </div>
+                      <ul className="list lanc-list">
+                        {dayGroup.itens.map((l) => renderRow(l, false))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <ul className="list lanc-list lanc-list-flat">
+                  {listaPaginada.map((l) => renderRow(l, true))}
+                </ul>
+              )}
+
               <PaginationBar
                 page={safePage}
                 pageSize={pageSize}
                 totalItems={lista.length}
+                pageSizeOptions={PAGE_SIZE_OPTIONS}
                 onPageChange={handlePageChange}
                 onPageSizeChange={(nextSize) => {
                   setPageSize(nextSize);

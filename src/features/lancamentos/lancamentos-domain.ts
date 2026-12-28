@@ -200,6 +200,84 @@ export function filterLancamentos(lista: readonly Lancamento[] | null | undefine
   });
 }
 
+export type LancamentoSortKey =
+  | 'data_desc'
+  | 'data_asc'
+  | 'valor_desc'
+  | 'valor_asc'
+  | 'descricao_asc'
+  | 'descricao_desc'
+  | 'categoria_asc'
+  | 'categoria_desc';
+
+export function sortLancamentos(
+  lista: readonly Lancamento[] | null | undefined,
+  sortBy: LancamentoSortKey = 'data_desc'
+): Lancamento[] {
+  const items = (lista || []).slice();
+  return items.sort((a, b) => {
+    switch (sortBy) {
+      case 'data_asc': {
+        const d = String(a.data || '').localeCompare(String(b.data || ''));
+        if (d !== 0) return d;
+        const c = String(a.criado_em || '').localeCompare(String(b.criado_em || ''));
+        if (c !== 0) return c;
+        return (Number(b.valor) || 0) - (Number(a.valor) || 0) || String(a.id).localeCompare(String(b.id));
+      }
+      case 'valor_desc': {
+        const v = (Number(b.valor) || 0) - (Number(a.valor) || 0);
+        if (v !== 0) return v;
+        return String(b.data || '').localeCompare(String(a.data || '')) || String(a.descricao || '').localeCompare(String(b.descricao || ''), 'pt-BR', { sensitivity: 'base' });
+      }
+      case 'valor_asc': {
+        const v = (Number(a.valor) || 0) - (Number(b.valor) || 0);
+        if (v !== 0) return v;
+        return String(b.data || '').localeCompare(String(a.data || '')) || String(a.descricao || '').localeCompare(String(b.descricao || ''), 'pt-BR', { sensitivity: 'base' });
+      }
+      case 'descricao_asc': {
+        const na = String(a.descricao || a.categoria || '');
+        const nb = String(b.descricao || b.categoria || '');
+        const cmp = na.localeCompare(nb, 'pt-BR', { sensitivity: 'base' });
+        if (cmp !== 0) return cmp;
+        return String(b.data || '').localeCompare(String(a.data || ''));
+      }
+      case 'descricao_desc': {
+        const na = String(a.descricao || a.categoria || '');
+        const nb = String(b.descricao || b.categoria || '');
+        const cmp = nb.localeCompare(na, 'pt-BR', { sensitivity: 'base' });
+        if (cmp !== 0) return cmp;
+        return String(b.data || '').localeCompare(String(a.data || ''));
+      }
+      case 'categoria_asc': {
+        const ca = String(a.categoria || a.grupo || '');
+        const cb = String(b.categoria || b.grupo || '');
+        const cmp = ca.localeCompare(cb, 'pt-BR', { sensitivity: 'base' });
+        if (cmp !== 0) return cmp;
+        const ga = String(a.grupo || '').localeCompare(String(b.grupo || ''), 'pt-BR', { sensitivity: 'base' });
+        if (ga !== 0) return ga;
+        return String(b.data || '').localeCompare(String(a.data || ''));
+      }
+      case 'categoria_desc': {
+        const ca = String(a.categoria || a.grupo || '');
+        const cb = String(b.categoria || b.grupo || '');
+        const cmp = cb.localeCompare(ca, 'pt-BR', { sensitivity: 'base' });
+        if (cmp !== 0) return cmp;
+        const ga = String(b.grupo || '').localeCompare(String(a.grupo || ''), 'pt-BR', { sensitivity: 'base' });
+        if (ga !== 0) return ga;
+        return String(b.data || '').localeCompare(String(a.data || ''));
+      }
+      case 'data_desc':
+      default: {
+        const d = String(b.data || '').localeCompare(String(a.data || ''));
+        if (d !== 0) return d;
+        const c = String(b.criado_em || '').localeCompare(String(a.criado_em || ''));
+        if (c !== 0) return c;
+        return (Number(b.valor) || 0) - (Number(a.valor) || 0) || String(a.id).localeCompare(String(b.id));
+      }
+    }
+  });
+}
+
 export function getCategoriasParaFiltro(
   categorias: readonly Categoria[] = [],
   { tipo = '', grupo = '' }: { tipo?: string; grupo?: string } = {}

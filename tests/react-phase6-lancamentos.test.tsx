@@ -203,6 +203,14 @@ describe('Fase 6 — Lançamentos, Novo Lançamento e Vários Lançamentos em Re
       </AppProvider>
     );
 
+    // Padrão agora é 25 por página -> todos os 13 itens cabem na página 1
+    await waitFor(() => {
+      expect(screen.getByText('Página 1 de 1')).toBeTruthy();
+    });
+    expect(container.querySelectorAll('#lanc-results .row-item')).toHaveLength(13);
+
+    // Muda para 10 por página -> pagina em 2 páginas
+    fireEvent.change(screen.getByLabelText('Itens por página'), { target: { value: '10' } });
     await waitFor(() => {
       expect(screen.getByText('Página 1 de 2')).toBeTruthy();
     });
@@ -228,11 +236,77 @@ describe('Fase 6 — Lançamentos, Novo Lançamento e Vários Lançamentos em Re
       expect(screen.getByText('Página 1 de 2')).toBeTruthy();
     });
 
-    // Muda para 20 por página -> mostra todos os 13 na página 1
-    fireEvent.change(screen.getByLabelText('Itens por página'), { target: { value: '20' } });
+    // Muda de volta para 25 por página -> mostra todos os 13 na página 1
+    fireEvent.change(screen.getByLabelText('Itens por página'), { target: { value: '25' } });
     await waitFor(() => {
       expect(screen.getByText('Página 1 de 1')).toBeTruthy();
     });
     expect(container.querySelectorAll('#lanc-results .row-item')).toHaveLength(13);
+  });
+
+  test('LancamentosView ordena por data (agrupado com subtotal), valor e descrição (visão plana)', async () => {
+    const mem = new Map<string, string>();
+    const fakeStorage = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => { mem.set(k, v); },
+      removeItem: (k: string) => { mem.delete(k); },
+    };
+    const data = createDataService(createLocalAdapter({ storage: fakeStorage, seedDemo: false }), {
+      cacheStorage: fakeStorage,
+    });
+    const now = new Date();
+    const mesISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+    await data.saveLancamentosBatch([
+      {
+        data: `${mesISO}-03`, tipo: 'saida', status: 'realizado', valor: '1000',
+        descricao: 'Aluguel', forma_pagamento: 'pix_dinheiro', cartao_id: '',
+        grupo: 'Custo fixo', categoria: 'Aluguel', overrides: new Set(), collapsed: false,
+      },
+      {
+        data: `${mesISO}-05`, tipo: 'saida', status: 'realizado', valor: '40',
+        descricao: 'Café', forma_pagamento: 'pix_dinheiro', cartao_id: '',
+        grupo: 'Lazer', categoria: 'Cafés', overrides: new Set(), collapsed: false,
+      },
+      {
+        data: `${mesISO}-05`, tipo: 'saida', status: 'realizado', valor: '250',
+        descricao: 'Book loja', forma_pagamento: 'pix_dinheiro', cartao_id: '',
+        grupo: 'Conhecimento', categoria: 'Livros', overrides: new Set(), collapsed: false,
+      },
+    ]);
+
+    const { container } = render(
+      <AppProvider initialData={data} initialMode="test">
+        <LancamentosView />
+      </AppProvider>
+    );
+
+    // Padrão: data_desc -> agrupado por dia (2 cabeçalhos de dia, com subtotal do dia 05 = R$ 290,00)
+    await waitFor(() => {
+      expect(container.querySelectorAll('.lanc-day-head')).toHaveLength(2);
+    });
+    expect(container.querySelector('.lanc-day-head')?.textContent).toContain('290,00');
+
+    // Ordenar por maior valor -> muda para lista plana (sem agrupamento por dia) com Aluguel (1000) em primeiro
+    fireEvent.change(screen.getByLabelText('Ordenar lançamentos'), { target: { value: 'valor_desc' } });
+    await waitFor(() => {
+      expect(container.querySelectorAll('.lanc-day-head')).toHaveLength(0);
+    });
+    const titulosValorDesc = [...container.querySelectorAll('.lanc-title-text')].map((el) => el.textContent);
+    expect(titulosValorDesc).toEqual(['Aluguel', 'Book loja', 'Café']);
+
+    // Clicar no cabeçalho da coluna Valor inverte para menor valor (valor_asc)
+    fireEvent.click(screen.getByRole('button', { name: /^Valor$/i }));
+    await waitFor(() => {
+      const titulosValorAsc = [...container.querySelectorAll('.lanc-title-text')].map((el) => el.textContent);
+      expect(titulosValorAsc).toEqual(['Café', 'Book loja', 'Aluguel']);
+    });
+
+    // Ordenar por descrição A-Z
+    fireEvent.change(screen.getByLabelText('Ordenar lançamentos'), { target: { value: 'descricao_asc' } });
+    await waitFor(() => {
+      const titulosAZ = [...container.querySelectorAll('.lanc-title-text')].map((el) => el.textContent);
+      expect(titulosAZ).toEqual(['Aluguel', 'Book loja', 'Café']);
+    });
   });
 });
