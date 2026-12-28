@@ -36,6 +36,7 @@ import { handleMutationError, useSnapshot } from '../../shared/hooks/useSnapshot
 import { usePresence } from '../../shared/hooks/usePresence.ts';
 import { useApp } from '../../app/AppProvider.tsx';
 import { NovoLancamentoPreview } from './NovoLancamentoPreview.tsx';
+import { ValorSomador, calcularTotalSomador } from './ValorSomador.tsx';
 
 interface NovoFormState {
   id: string;
@@ -94,6 +95,9 @@ export function NovoLancamentoView() {
   const [submitted, setSubmitted] = useState(false);
   const [touched, setTouched] = useState<{ valor?: boolean; data?: boolean; parcelas?: boolean }>({});
   const [autoAdjustedDateNote, setAutoAdjustedDateNote] = useState<string | null>(null);
+  const [somarModo, setSomarModo] = useState(false);
+  const [somarParcelas, setSomarParcelas] = useState<number[]>([]);
+  const [somarInput, setSomarInput] = useState('');
   const repetirPresence = usePresence(Boolean(form?.repetir), 220);
   const parcelaAtualPresence = usePresence(
     Boolean(form?.repetir && form?.modalidade === 'temporaria' && !form?.primeira_parcela),
@@ -203,6 +207,9 @@ export function NovoLancamentoView() {
     setSubmitted(false);
     setTouched({});
     setAutoAdjustedDateNote(null);
+    setSomarModo(false);
+    setSomarParcelas([]);
+    setSomarInput('');
   }, [cartoesDisponiveis, editId, editItem, editRec, editRecId, initKey, paramGrupo, paramMes, paramModalidade, paramRepetir, paramStatus, paramTipo, snap]);
 
   const resumoMes = useMemo(() => {
@@ -252,14 +259,29 @@ export function NovoLancamentoView() {
       : form.categoria
     : '';
 
+  const somadorAtivo = Boolean(somarModo && !editRec && !form?.repetir);
+  const somadorStats = useMemo(
+    () => (somadorAtivo ? calcularTotalSomador(somarParcelas, somarInput) : null),
+    [somadorAtivo, somarInput, somarParcelas]
+  );
+
+  const effectiveValorStr = useMemo(() => {
+    if (!form) return '';
+    if (somadorAtivo && somadorStats) {
+      return somadorStats.total > 0 ? formatBRLInput(somadorStats.total) : '';
+    }
+    return form.valor;
+  }, [form, somadorAtivo, somadorStats]);
+
   const valorNum = useMemo(() => {
     if (!form) return 0;
+    if (somadorAtivo && somadorStats) return somadorStats.total;
     try {
       return parseValorBRL(form.valor);
     } catch {
       return 0;
     }
-  }, [form]);
+  }, [form, somadorAtivo, somadorStats]);
 
   const mesLancamento = String(form?.data || '').slice(0, 7) || mes;
   const impactosTeto = useMemo(() => {
@@ -311,7 +333,7 @@ export function NovoLancamentoView() {
     /^\d{4}-\d{2}-\d{2}$/.test(form.data) &&
     form.data.slice(0, 7) < mesHoje;
 
-  const valorError = validateMoneyField(form.valor, {
+  const valorError = validateMoneyField(effectiveValorStr, {
     label: form.repetir && form.modalidade === 'temporaria' ? 'valor da parcela' : 'valor',
   });
   const dataError = validateDateField(form.data);
@@ -344,7 +366,7 @@ export function NovoLancamentoView() {
     setSaving(true);
     const antesLancamentos = snap!.Lancamentos;
     try {
-      const valor = parseValorBRL(form.valor);
+      const valor = parseValorBRL(effectiveValorStr);
       if (editRec) {
         const dia = Number(form.data.slice(8, 10)) || editRec.dia_vencimento || 1;
         await data.saveRecorrente(
@@ -487,6 +509,9 @@ export function NovoLancamentoView() {
       setForm((prev) => (prev ? { ...prev, id: '', valor: '', descricao: '', createdRecId: '' } : prev));
       setSubmitted(false);
       setTouched({});
+      setSomarModo(false);
+      setSomarParcelas([]);
+      setSomarInput('');
       setPopup({
         titulo: 'Lançamento salvo!',
         descricao: savedDesc,
@@ -555,6 +580,9 @@ export function NovoLancamentoView() {
                   setSubmitted(false);
                   setTouched({});
                   setAutoAdjustedDateNote(null);
+                  setSomarModo(false);
+                  setSomarParcelas([]);
+                  setSomarInput('');
                   showToast('Formulário limpo.');
                 }}
               >
@@ -629,11 +657,16 @@ export function NovoLancamentoView() {
                   inputMode="decimal"
                   autoComplete="off"
                   placeholder="0,00"
-                  value={form.valor}
+                  value={effectiveValorStr}
+                  readOnly={somadorAtivo}
                   aria-invalid={showValorError || undefined}
                   aria-describedby={showValorError ? 'nl-valor-err' : undefined}
-                  onChange={(e) => setForm({ ...form, valor: sanitizeMoneyInput(e.target.value) })}
+                  onChange={(e) => {
+                    if (somadorAtivo) return;
+                    setForm({ ...form, valor: sanitizeMoneyInput(e.target.value) });
+                  }}
                   onBlur={() => {
+                    if (somadorAtivo) return;
                     setTouched((prev) => ({ ...prev, valor: true }));
                     setForm((prev) => (prev ? { ...prev, valor: formatMoneyBlur(prev.valor) } : prev));
                   }}
@@ -645,6 +678,74 @@ export function NovoLancamentoView() {
                   <Icon name="alert" size={13} />
                   {valorError}
                 </span>
+              ) : null}
+              {!editRec && !form.repetir ? (
+                <label className="somador-toggle" htmlFor="nl-somar-toggle">
+                  <span className="switch">
+                    <input
+                      id="nl-somar-toggle"
+                      type="checkbox"
+                      role="switch"
+                      className="switch-input"
+                      checked={somarModo}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        if (checked) {
+                          const iniciais: number[] = [];
+                          if (form.valor.trim()) {
+                            try {
+                              const parsed = parseValorBRL(form.valor);
+                              if (parsed > 0) iniciais.push(parsed);
+                            } catch {
+                              // ignora valor parcial inválido
+                            }
+                          }
+                          setSomarParcelas(iniciais);
+                          setSomarInput('');
+                          setSomarModo(true);
+                        } else {
+                          const totalFinal = calcularTotalSomador(somarParcelas, somarInput).total;
+                          setForm((prev) =>
+                            prev ? { ...prev, valor: totalFinal > 0 ? formatBRLInput(totalFinal) : prev.valor } : prev
+                          );
+                          setSomarModo(false);
+                          setSomarParcelas([]);
+                          setSomarInput('');
+                        }
+                      }}
+                    />
+                    <span className="switch-track" aria-hidden="true">
+                      <span className="switch-thumb" />
+                    </span>
+                  </span>
+                  <span className="small">Somar itens (ex.: corridas do dia)</span>
+                </label>
+              ) : null}
+              {somadorAtivo ? (
+                <ValorSomador
+                  inputId="nl-somador-input"
+                  parcelas={somarParcelas}
+                  pendingInput={somarInput}
+                  onPendingInputChange={setSomarInput}
+                  onAddParcela={(val) => {
+                    const next = [...somarParcelas, val];
+                    setSomarParcelas(next);
+                    setSomarInput('');
+                    const total = calcularTotalSomador(next, '').total;
+                    setForm((prev) => (prev ? { ...prev, valor: total > 0 ? formatBRLInput(total) : '' } : prev));
+                  }}
+                  onRemoveParcela={(idx) => {
+                    const next = somarParcelas.filter((_, i) => i !== idx);
+                    setSomarParcelas(next);
+                    const total = calcularTotalSomador(next, somarInput).total;
+                    setForm((prev) => (prev ? { ...prev, valor: total > 0 ? formatBRLInput(total) : '' } : prev));
+                  }}
+                  onClearAll={() => {
+                    setSomarParcelas([]);
+                    setSomarInput('');
+                    setForm((prev) => (prev ? { ...prev, valor: '' } : prev));
+                  }}
+                />
               ) : null}
             </div>
             <div className="field">
@@ -887,7 +988,22 @@ export function NovoLancamentoView() {
                       role="switch"
                       className="switch-input"
                       checked={form.repetir}
-                      onChange={(e) => setForm({ ...form, repetir: e.target.checked })}
+                      onChange={(e) => {
+                        const nextRep = e.target.checked;
+                        if (nextRep && somarModo) {
+                          const totalFinal = calcularTotalSomador(somarParcelas, somarInput).total;
+                          setSomarModo(false);
+                          setSomarParcelas([]);
+                          setSomarInput('');
+                          setForm({
+                            ...form,
+                            repetir: true,
+                            valor: totalFinal > 0 ? formatBRLInput(totalFinal) : form.valor,
+                          });
+                          return;
+                        }
+                        setForm({ ...form, repetir: nextRep });
+                      }}
                     />
                     <span className="switch-track" aria-hidden="true">
                       <span className="switch-thumb" />

@@ -2464,8 +2464,13 @@ select[aria-invalid="true"]:focus-visible {
 .alert.cel { --c: var(--cel); }
 
 /* Vários lançamentos — grid DS v3 (.lgrid, .rep, .own) */
+.lote-grid-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
 .lgrid {
-  --cols: 32px minmax(160px, 2fr) 115px 150px minmax(165px, 1.5fr) 135px 124px 80px;
+  --cols: 30px minmax(0, 1.65fr) 118px minmax(0, 1.15fr) minmax(0, 1.55fr) 76px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--sp-2);
@@ -2473,19 +2478,22 @@ select[aria-invalid="true"]:focus-visible {
 }
 
 .lgrid.ent {
-  --cols: 32px minmax(170px, 2fr) 120px 150px minmax(170px, 1.5fr) 126px 80px;
+  --cols: 30px minmax(0, 1.8fr) 120px minmax(0, 1.2fr) minmax(0, 1.3fr) 76px;
 }
 
 .lgrid .c-n { grid-column: 1; grid-row: 1; }
 .lgrid .c-act { grid-column: 2; grid-row: 1; justify-self: end; }
 .lgrid .c-desc { grid-column: 1 / -1; }
+.lgrid .c-val { grid-column: 1; }
+.lgrid .c-cat { grid-column: 2; }
+.lgrid .c-det { grid-column: 1 / -1; min-width: 0; }
 
 .lhead {
   display: none;
   font-size: var(--fs-12);
   font-weight: 600;
   color: var(--ink-2);
-  padding: 0 0 var(--sp-2);
+  padding: 0 8px var(--sp-2);
 }
 
 .lrow {
@@ -2494,15 +2502,21 @@ select[aria-invalid="true"]:focus-visible {
   padding: var(--sp-3);
   margin-bottom: var(--sp-2);
   background: var(--surface);
+  transition: background 140ms var(--ease-out), border-color 140ms var(--ease-out);
+}
+
+.lrow.is-open {
+  border-color: var(--line-strong);
+  background: color-mix(in srgb, var(--sunken) 45%, var(--surface));
 }
 
 .lrow.model {
-  background: var(--accent-soft);
-  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line));
+  background: var(--sunken);
+  border: 1px solid var(--line);
 }
 
 .lrow.err {
-  background: color-mix(in srgb, var(--neg) 7%, var(--surface));
+  background: color-mix(in srgb, var(--neg) 6%, var(--surface));
   border-color: color-mix(in srgb, var(--neg) 45%, var(--line));
 }
 
@@ -2512,12 +2526,12 @@ select[aria-invalid="true"]:focus-visible {
 }
 
 .rep {
-  background: var(--accent-soft) !important;
+  background: var(--surface);
 }
 
 .own {
-  box-shadow: inset 3px 0 0 var(--cel) !important;
-  border-color: color-mix(in srgb, var(--cel) 55%, var(--line-strong)) !important;
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--line-strong));
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
 }
 
 .ln {
@@ -2525,27 +2539,176 @@ select[aria-invalid="true"]:focus-visible {
   height: 28px;
   border-radius: var(--r-full);
   background: var(--sunken);
+  color: var(--ink-2);
   display: grid;
   place-items: center;
   font-size: var(--fs-12);
   font-weight: 600;
   flex-shrink: 0;
+  transition: background 160ms var(--ease-out), color 160ms var(--ease-out);
 }
 
-@media (min-width: 960px) {
-  .lote-grid-wrap {
-    min-width: 920px;
+.ln.is-filled {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.lote-det-btn {
+  width: 100%;
+  min-height: var(--touch-min);
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--sunken);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-12);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  touch-action: manipulation;
+  transition: background 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+
+.lote-det-btn.has-own {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  color: var(--ink);
+}
+
+.lote-det-btn.is-open {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  color: var(--accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lote-det-btn:hover {
+    border-color: var(--line-strong);
+    color: var(--ink);
   }
-  .lote-grid-wrap.ent {
-    min-width: 780px;
-  }
+}
+
+.lote-det-summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lote-det-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lote-det-prev {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.lote-det-soma {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--r-full);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.lote-det-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.lote-own-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.lote-det-chev {
+  transition: transform 160ms var(--ease-out);
+}
+
+.lote-det-btn.is-open .lote-det-chev {
+  transform: rotate(180deg);
+}
+
+.lote-row-err {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.lote-drawer {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: var(--r-sm);
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lote-drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.lote-drawer-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-2);
+  line-height: 1.2;
+}
+
+.lote-drawer-somador {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lgrid input.is-summed {
+  background: var(--sunken);
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (min-width: 860px) {
   .lgrid,
   .lgrid.ent {
     grid-template-columns: var(--cols);
+    gap: 10px;
   }
   .lgrid .c-n,
   .lgrid .c-act,
-  .lgrid .c-desc {
+  .lgrid .c-desc,
+  .lgrid .c-val,
+  .lgrid .c-cat,
+  .lgrid .c-det {
     grid-column: auto;
     grid-row: auto;
     justify-self: auto;
@@ -2560,16 +2723,32 @@ select[aria-invalid="true"]:focus-visible {
     border: 0;
     border-top: 1px solid var(--line);
     border-radius: 0;
-    padding: var(--sp-2) 0;
+    padding: 8px;
     margin-bottom: 0;
     background: transparent;
   }
-  .lrow.model {
-    border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line));
+  .lrow.is-open {
+    border: 1px solid var(--line-strong);
     border-radius: var(--r-md);
-    padding: var(--sp-2);
+    margin: 4px 0;
+    background: color-mix(in srgb, var(--sunken) 45%, var(--surface));
+  }
+  .lrow.model {
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    padding: var(--sp-3);
     margin-bottom: var(--sp-2);
-    background: var(--accent-soft);
+    background: var(--sunken);
+  }
+  .lote-drawer-grid {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lrow:hover .lanc-act-subtle,
+  .lrow:focus-within .lanc-act-subtle {
+    opacity: 1;
   }
 }
 
@@ -3398,13 +3577,19 @@ code, .code {
   }
 }
 
-@media (min-width: 960px) and (pointer: fine) {
+@media (min-width: 860px) and (pointer: fine) {
   .lgrid input,
-  .lgrid select {
+  .lgrid select,
+  .lote-drawer input,
+  .lote-drawer select {
     height: 40px;
     min-height: 40px;
     padding: 0 12px;
     font-size: var(--fs-13);
+  }
+  .lote-det-btn {
+    min-height: 40px;
+    height: 40px;
   }
 }
 
@@ -3926,6 +4111,130 @@ code, .code {
   line-height: 1.2;
 }
 
+/* Somador de valores (mobile-first, Formato A) */
+.somador-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--touch-min);
+  cursor: pointer;
+  color: var(--ink-2);
+  font-weight: 500;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.somador-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--r-md);
+  background: var(--sunken);
+  border: 1px solid var(--line);
+}
+
+.somador-box.compact {
+  padding: 10px;
+  background: var(--surface);
+}
+
+.somador-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.somador-field-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.somador-prefix {
+  position: absolute;
+  left: 12px;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+.somador-field-wrap .somador-input {
+  width: 100%;
+  min-height: var(--touch-min);
+  padding-left: 38px;
+  font-size: 16px;
+}
+
+.somador-add-btn {
+  flex-shrink: 0;
+  min-height: var(--touch-min);
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.somador-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.somador-chip {
+  min-height: 36px;
+  padding: 4px 10px;
+  gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  transition: transform 140ms var(--ease-out), border-color 140ms var(--ease-out);
+}
+
+.somador-box.compact .somador-chip {
+  background: var(--sunken);
+}
+
+.somador-chip:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .somador-chip:hover {
+    border-color: var(--neg);
+    color: var(--neg);
+  }
+}
+
+.somador-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+@media (pointer: fine) {
+  .somador-input {
+    min-height: 40px;
+    height: 40px;
+    font-size: var(--fs-14);
+  }
+  .somador-add-btn {
+    min-height: 40px;
+    height: 40px;
+  }
+  .somador-toggle {
+    min-height: 36px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .switch-track,
   .switch-thumb,
@@ -3934,6 +4243,8 @@ code, .code {
   .recurrence-collapse,
   .lanc-collapse,
   .lanc-act-subtle,
+  .lote-det-chev,
+  .somador-chip,
   .option-tile {
     transition: none;
   }
