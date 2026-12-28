@@ -2470,7 +2470,7 @@ select[aria-invalid="true"]:focus-visible {
 }
 
 .lgrid {
-  --cols: 30px minmax(0, 1.65fr) 118px minmax(0, 1.15fr) minmax(0, 1.55fr) 76px;
+  --cols: 28px minmax(0, 1.55fr) 144px 136px minmax(0, 1.2fr) minmax(0, 0.95fr) 104px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--sp-2);
@@ -2478,15 +2478,17 @@ select[aria-invalid="true"]:focus-visible {
 }
 
 .lgrid.ent {
-  --cols: 30px minmax(0, 1.8fr) 120px minmax(0, 1.2fr) minmax(0, 1.3fr) 76px;
+  --cols: 28px minmax(0, 1.85fr) 148px 138px minmax(0, 1.35fr) 104px;
 }
 
 .lgrid .c-n { grid-column: 1; grid-row: 1; }
 .lgrid .c-act { grid-column: 2; grid-row: 1; justify-self: end; }
 .lgrid .c-desc { grid-column: 1 / -1; }
 .lgrid .c-val { grid-column: 1; }
-.lgrid .c-cat { grid-column: 2; }
-.lgrid .c-det { grid-column: 1 / -1; min-width: 0; }
+.lgrid .c-data { grid-column: 2; }
+.lgrid .c-cat { grid-column: 1; }
+.lgrid .c-pay { grid-column: 2; }
+.lgrid.ent .c-cat { grid-column: 1 / -1; }
 
 .lhead {
   display: none;
@@ -2553,102 +2555,107 @@ select[aria-invalid="true"]:focus-visible {
   color: var(--accent);
 }
 
-.lote-det-btn {
-  width: 100%;
+.lote-val-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+}
+
+.lote-val-wrap input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lote-sum-btn {
+  flex-shrink: 0;
+  min-width: 40px;
   min-height: var(--touch-min);
-  padding: 6px 10px;
+  padding: 0 8px;
   border-radius: var(--r-sm);
   border: 1px solid var(--line);
   background: var(--sunken);
   color: var(--ink-2);
   font: inherit;
   font-size: var(--fs-12);
-  display: flex;
+  font-weight: 600;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: center;
   cursor: pointer;
-  text-align: left;
   touch-action: manipulation;
-  transition: background 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out);
+  transition: transform 140ms var(--ease-out), background 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out);
 }
 
-.lote-det-btn.has-own {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
-  color: var(--ink);
+.lote-sum-btn:active {
+  transform: scale(0.96);
 }
 
-.lote-det-btn.is-open {
+.lote-sum-btn.is-active {
   background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--line));
   color: var(--accent);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .lote-det-btn:hover {
+  .lote-sum-btn:hover {
     border-color: var(--line-strong);
     color: var(--ink);
   }
 }
 
-.lote-det-summary {
+.lote-cat-wrap {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 5px;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
-.lote-det-group {
-  display: inline-flex;
+.lote-cat-dot {
+  position: absolute;
+  left: 11px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.lote-cat-wrap select,
+.lgrid .lote-cat-wrap select {
+  width: 100%;
+  padding-left: 26px;
+}
+
+.lote-pay-na {
+  display: flex;
   align-items: center;
-  gap: 5px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-height: 40px;
+  padding: 0 8px;
 }
 
-.lote-det-prev {
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.lote-det-soma {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border-radius: var(--r-full);
+.lote-more-btn.is-open {
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+.lote-more-btn.has-flag {
+  color: var(--accent);
+}
+
+.lote-row-flags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.lote-flag-pill {
   font-size: 11px;
   font-weight: 600;
-  flex-shrink: 0;
-}
-
-.lote-det-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-weight: 600;
-  flex-shrink: 0;
-}
-
-.lote-own-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  flex-shrink: 0;
-}
-
-.lote-det-chev {
-  transition: transform 160ms var(--ease-out);
-}
-
-.lote-det-btn.is-open .lote-det-chev {
-  transform: rotate(180deg);
+  padding: 2px 8px;
+  border-radius: var(--r-full);
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
 }
 
 .lote-row-err {
@@ -2658,21 +2665,29 @@ select[aria-invalid="true"]:focus-visible {
   margin-top: 6px;
 }
 
+.lote-som-panel {
+  margin-top: 8px;
+}
+
 .lote-drawer {
-  margin-top: 10px;
-  padding: 12px;
+  margin-top: 8px;
+  padding: 10px 12px;
   border-radius: var(--r-sm);
   background: var(--sunken);
   border: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .lote-drawer-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+}
+
+.lote-drawer-mini .lote-drawer-grid {
+  max-width: 420px;
 }
 
 .lote-drawer-label {
@@ -2682,33 +2697,26 @@ select[aria-invalid="true"]:focus-visible {
   line-height: 1.2;
 }
 
-.lote-drawer-somador {
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .lgrid input.is-summed {
   background: var(--sunken);
   color: var(--accent);
   font-weight: 600;
-  cursor: pointer;
 }
 
-@media (min-width: 860px) {
+@media (min-width: 1080px) {
   .lgrid,
   .lgrid.ent {
     grid-template-columns: var(--cols);
-    gap: 10px;
+    gap: 8px;
   }
   .lgrid .c-n,
   .lgrid .c-act,
   .lgrid .c-desc,
   .lgrid .c-val,
+  .lgrid .c-data,
   .lgrid .c-cat,
-  .lgrid .c-det {
+  .lgrid .c-pay,
+  .lgrid.ent .c-cat {
     grid-column: auto;
     grid-row: auto;
     justify-self: auto;
@@ -2740,8 +2748,8 @@ select[aria-invalid="true"]:focus-visible {
     margin-bottom: var(--sp-2);
     background: var(--sunken);
   }
-  .lote-drawer-grid {
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  .lote-row-flags {
+    padding-left: 36px;
   }
 }
 
@@ -3577,19 +3585,24 @@ code, .code {
   }
 }
 
-@media (min-width: 860px) and (pointer: fine) {
+@media (min-width: 1080px) and (pointer: fine) {
   .lgrid input,
   .lgrid select,
   .lote-drawer input,
   .lote-drawer select {
     height: 40px;
     min-height: 40px;
-    padding: 0 12px;
+    padding: 0 10px;
     font-size: var(--fs-13);
   }
-  .lote-det-btn {
+  .lgrid .lote-cat-wrap select {
+    padding-left: 26px;
+  }
+  .lote-sum-btn {
+    min-width: 34px;
     min-height: 40px;
     height: 40px;
+    padding: 0 6px;
   }
 }
 
@@ -4243,7 +4256,7 @@ code, .code {
   .recurrence-collapse,
   .lanc-collapse,
   .lanc-act-subtle,
-  .lote-det-chev,
+  .lote-sum-btn,
   .somador-chip,
   .option-tile {
     transition: none;

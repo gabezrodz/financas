@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { GRUPOS, type FormaPagamento, type GrupoNome, type TipoLancamento } from '../../core/schema.ts';
+import { GRUPOS, type FormaPagamento, type TipoLancamento } from '../../core/schema.ts';
 import {
   CAMPOS_REPLICAVEIS_LOTE,
   LOTE_MAX_LINHAS,
@@ -35,7 +35,28 @@ const DEFAULT_CAMPOS_SYNC = [
   'status',
 ] as const;
 
-const SECONDARY_FIELDS = new Set<string>(['data', 'tipo', 'grupo', 'forma_pagamento', 'cartao_id', 'status']);
+const CAT_KEY_SEP = '::';
+
+function encodeCatKey(grupo: string, categoria: string): string {
+  return categoria ? `${grupo}${CAT_KEY_SEP}${categoria}` : '';
+}
+
+function decodeCatKey(raw: string): { grupo: string; categoria: string } {
+  const idx = raw.indexOf(CAT_KEY_SEP);
+  if (idx < 0) return { grupo: '', categoria: raw };
+  return { grupo: raw.slice(0, idx), categoria: raw.slice(idx + CAT_KEY_SEP.length) };
+}
+
+function encodePagamento(forma: FormaPagamento, cartaoId: string): string {
+  return forma === 'cartao' ? `cartao:${cartaoId}` : 'pix_dinheiro';
+}
+
+function decodePagamento(raw: string): { forma_pagamento: FormaPagamento; cartao_id: string } {
+  if (raw.startsWith('cartao:')) {
+    return { forma_pagamento: 'cartao', cartao_id: raw.slice('cartao:'.length) };
+  }
+  return { forma_pagamento: 'pix_dinheiro', cartao_id: '' };
+}
 
 const GRUPO_COR: Record<string, string> = Object.fromEntries(GRUPOS.map((g) => [g.nome, g.cor]));
 
@@ -451,6 +472,28 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
     });
   }
 
+  function updateModeloCategoriaGrupo(raw: string) {
+    const { grupo, categoria } = decodeCatKey(raw);
+    updateUI((prev) => {
+      const nextModelo: ConcreteLoteModelo = {
+        ...prev.modelo,
+        grupo: grupo || prev.modelo.grupo,
+        categoria,
+      };
+      const nextLinhas = prev.preencher ? aplicarModeloLote(prev.linhas, nextModelo, prev.campos) : prev.linhas;
+      return { ...prev, modelo: nextModelo, linhas: nextLinhas };
+    });
+  }
+
+  function updateModeloPagamento(raw: string) {
+    const { forma_pagamento, cartao_id } = decodePagamento(raw);
+    updateUI((prev) => {
+      const nextModelo: ConcreteLoteModelo = { ...prev.modelo, forma_pagamento, cartao_id };
+      const nextLinhas = prev.preencher ? aplicarModeloLote(prev.linhas, nextModelo, prev.campos) : prev.linhas;
+      return { ...prev, modelo: nextModelo, linhas: nextLinhas };
+    });
+  }
+
   function updateLinhaField(idx: number, field: string, value: string) {
     updateUI((prev) => {
       const nextLinhas = prev.linhas.slice();
@@ -469,6 +512,35 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
       if (field === 'forma_pagamento' && value === 'cartao' && !updated.cartao_id) {
         updated.cartao_id = cartoesAtivos[0]?.id || '';
       }
+      nextLinhas[idx] = updated;
+      const nextErros = new Map(prev.erros);
+      nextErros.delete(idx);
+      return { ...prev, linhas: nextLinhas, erros: nextErros };
+    });
+  }
+
+  function updateLinhaCategoriaGrupo(idx: number, raw: string) {
+    const { grupo, categoria } = decodeCatKey(raw);
+    updateUI((prev) => {
+      const nextLinhas = prev.linhas.slice();
+      const campos = prev.preencher ? prev.campos : new Set<string>();
+      let updated = nextLinhas[idx];
+      if (grupo) updated = editarCampoLinha(updated, 'grupo', grupo, campos);
+      updated = editarCampoLinha(updated, 'categoria', categoria, campos);
+      nextLinhas[idx] = updated;
+      const nextErros = new Map(prev.erros);
+      nextErros.delete(idx);
+      return { ...prev, linhas: nextLinhas, erros: nextErros };
+    });
+  }
+
+  function updateLinhaPagamento(idx: number, raw: string) {
+    const { forma_pagamento, cartao_id } = decodePagamento(raw);
+    updateUI((prev) => {
+      const nextLinhas = prev.linhas.slice();
+      const campos = prev.preencher ? prev.campos : new Set<string>();
+      let updated = editarCampoLinha(nextLinhas[idx], 'forma_pagamento', forma_pagamento, campos);
+      updated = editarCampoLinha(updated, 'cartao_id', cartao_id, campos);
       nextLinhas[idx] = updated;
       const nextErros = new Map(prev.erros);
       nextErros.delete(idx);
@@ -498,7 +570,6 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
         ...prev,
         [rowKey]: { open: true, parcelas: iniciais, pending: '' },
       }));
-      setExpandedRowKey(rowKey);
       return;
     }
 
@@ -534,13 +605,6 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
       setUi((prev) => (prev ? { ...prev, erros: check.errosPorLinha } : prev));
       showToast(`Corrija ${check.errosPorLinha.size} linha(s) destacada(s) antes de salvar.`);
       const firstErrIdx = [...check.errosPorLinha.keys()][0];
-      const errRow = ui!.linhas[firstErrIdx];
-      const errIsPrimary =
-        errRow && (!String(errRow.descricao || '').trim() || !isRowValPositive(errRow.valor));
-      if (!errIsPrimary) {
-        const errRowKey = ui!.rowIds[firstErrIdx];
-        if (errRowKey) setExpandedRowKey(errRowKey);
-      }
       requestAnimationFrame(() => {
         const rowEl = rowsContainerRef.current?.querySelector(`[data-row-idx="${firstErrIdx}"]`);
         const firstInput =
@@ -588,6 +652,54 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
         {list.length === 0 && current ? <option value="">Sem categorias</option> : null}
         {list.map((c) => (
           <option key={c} value={c}>{c}</option>
+        ))}
+      </>
+    );
+  }
+
+  function renderGroupedSaidaOpts(currentGrupo: string, currentCat: string) {
+    const knownGroupNames = new Set<string>(GRUPOS.map((g) => g.nome));
+    const currentInKnownGroup = knownGroupNames.has(currentGrupo);
+    return (
+      <>
+        {!currentCat ? <option value="">Selecione...</option> : null}
+        {currentCat && !currentInKnownGroup ? (
+          <option value={encodeCatKey(currentGrupo, currentCat)}>{currentCat}</option>
+        ) : null}
+        {GRUPOS.map((g) => {
+          const baseCats = catsPorGrupo(g.nome);
+          const list =
+            currentGrupo === g.nome && currentCat && !baseCats.includes(currentCat)
+              ? [currentCat, ...baseCats]
+              : baseCats;
+          if (list.length === 0) return null;
+          return (
+            <optgroup key={g.nome} label={g.nome}>
+              {list.map((cat) => {
+                const key = encodeCatKey(g.nome, cat);
+                return (
+                  <option key={key} value={key}>{cat}</option>
+                );
+              })}
+            </optgroup>
+          );
+        })}
+      </>
+    );
+  }
+
+  function renderPagamentoOpts(forma: FormaPagamento, cartaoId: string) {
+    const hasMissingCard = forma === 'cartao' && cartaoId && !cardById.has(cartaoId);
+    const archivedCard = hasMissingCard ? snap!.Cartoes.find((c) => c.id === cartaoId) : null;
+    return (
+      <>
+        <option value="pix_dinheiro">Pix / dinheiro</option>
+        {forma === 'cartao' && !cartaoId ? <option value="cartao:">Cartão (selecione)</option> : null}
+        {hasMissingCard ? (
+          <option value={`cartao:${cartaoId}`}>Cartão · {archivedCard?.nome || 'Arquivado'}</option>
+        ) : null}
+        {cartoesAtivos.map((c) => (
+          <option key={c.id} value={`cartao:${c.id}`}>Cartão · {c.nome}</option>
         ))}
       </>
     );
@@ -743,59 +855,48 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
                       {modSaida ? (
                         <>
                           <div className="field">
-                            <label className="field-label" htmlFor="lm-grupo">Grupo</label>
-                            <select
-                              id="lm-grupo"
-                              value={ui.modelo.grupo}
-                              tabIndex={defaultsOpen ? 0 : -1}
-                              onChange={(e) => updateModeloField('grupo', e.target.value as GrupoNome)}
-                            >
-                              {GRUPOS.map((g) => (
-                                <option key={g.nome} value={g.nome}>{g.nome}</option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="field">
-                            <label className="field-label" htmlFor="lm-forma">Forma</label>
-                            <select
-                              id="lm-forma"
-                              value={ui.modelo.forma_pagamento}
-                              tabIndex={defaultsOpen ? 0 : -1}
-                              onChange={(e) => updateModeloField('forma_pagamento', e.target.value as FormaPagamento)}
-                            >
-                              <option value="pix_dinheiro">Pix e dinheiro</option>
-                              <option value="cartao">Cartão</option>
-                            </select>
-                          </div>
-                          {ui.modelo.forma_pagamento === 'cartao' ? (
-                            <div className="field">
-                              <label className="field-label" htmlFor="lm-cartao">Cartão</label>
+                            <label className="field-label" htmlFor="lm-cat">Categoria</label>
+                            <div className="lote-cat-wrap">
+                              <span
+                                className="dot lote-cat-dot"
+                                style={{ background: GRUPO_COR[ui.modelo.grupo] || 'var(--ink-3)' }}
+                                aria-hidden="true"
+                              />
                               <select
-                                id="lm-cartao"
-                                value={ui.modelo.cartao_id}
+                                id="lm-cat"
+                                value={encodeCatKey(ui.modelo.grupo, ui.modelo.categoria)}
                                 tabIndex={defaultsOpen ? 0 : -1}
-                                onChange={(e) => updateModeloField('cartao_id', e.target.value)}
+                                onChange={(e) => updateModeloCategoriaGrupo(e.target.value)}
                               >
-                                {!ui.modelo.cartao_id ? <option value="">Selecione...</option> : null}
-                                {cartoesAtivos.map((c) => (
-                                  <option key={c.id} value={c.id}>{c.nome}</option>
-                                ))}
+                                {renderGroupedSaidaOpts(ui.modelo.grupo, ui.modelo.categoria)}
                               </select>
                             </div>
-                          ) : null}
+                          </div>
+                          <div className="field">
+                            <label className="field-label" htmlFor="lm-pag">Pagamento</label>
+                            <select
+                              id="lm-pag"
+                              value={encodePagamento(ui.modelo.forma_pagamento, ui.modelo.cartao_id)}
+                              tabIndex={defaultsOpen ? 0 : -1}
+                              onChange={(e) => updateModeloPagamento(e.target.value)}
+                            >
+                              {renderPagamentoOpts(ui.modelo.forma_pagamento, ui.modelo.cartao_id)}
+                            </select>
+                          </div>
                         </>
-                      ) : null}
-                      <div className="field">
-                        <label className="field-label" htmlFor="lm-cat">{modSaida ? 'Categoria' : 'Subcategoria'}</label>
-                        <select
-                          id="lm-cat"
-                          value={ui.modelo.categoria}
-                          tabIndex={defaultsOpen ? 0 : -1}
-                          onChange={(e) => updateModeloField('categoria', e.target.value)}
-                        >
-                          {renderCatOpts(modCats, ui.modelo.categoria)}
-                        </select>
-                      </div>
+                      ) : (
+                        <div className="field">
+                          <label className="field-label" htmlFor="lm-cat">Subcategoria</label>
+                          <select
+                            id="lm-cat"
+                            value={ui.modelo.categoria}
+                            tabIndex={defaultsOpen ? 0 : -1}
+                            onChange={(e) => updateModeloField('categoria', e.target.value)}
+                          >
+                            {renderCatOpts(modCats, ui.modelo.categoria)}
+                          </select>
+                        </div>
+                      )}
                       <div className="field">
                         <label className="field-label" htmlFor="lm-valor">Valor padrão (R$)</label>
                         <input
@@ -869,8 +970,9 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
             <span>#</span>
             <span>Descrição</span>
             <span>Valor (R$)</span>
+            <span>Data</span>
             <span>{todasEntradas ? 'Subcategoria' : 'Categoria'}</span>
-            <span>Detalhes</span>
+            {!todasEntradas ? <span>Pagamento</span> : null}
             <span style={{ textAlign: 'right' }}>Ações</span>
           </div>
 
@@ -879,25 +981,22 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
             const err = ui.erros.get(idx);
             const errId = err ? `lote-err-${rowKey}` : undefined;
             const isSaida = l.tipo === 'saida';
-            const cats = categoriasPara(l.tipo, l.grupo);
             const descInvalid = Boolean(err && !String(l.descricao || '').trim());
             const valInvalid = Boolean(err && !isRowValPositive(l.valor));
             const isFilled = Boolean(String(l.descricao || '').trim()) && isRowValPositive(l.valor);
-            const isExpanded = expandedRowKey === rowKey;
+            const isMoreOpen = expandedRowKey === rowKey;
             const rowSom = rowSomadores[rowKey];
             const rowSomOpen = Boolean(rowSom?.open);
             const rowSomCount = rowSomOpen ? calcularTotalSomador(rowSom.parcelas, rowSom.pending).count : 0;
-            const hasSecondaryOverrides = Boolean(
-              ui.preencher &&
-                l.overrides &&
-                [...l.overrides].some((k) => SECONDARY_FIELDS.has(k) && ui.campos.has(k))
-            );
-            const cardObj = isSaida && l.forma_pagamento === 'cartao' ? cardById.get(l.cartao_id) : undefined;
-            const payLabel = isSaida
-              ? l.forma_pagamento === 'cartao'
-                ? cardObj?.nome || 'Cartão'
-                : 'Pix'
-              : 'Entrada';
+            const hasStatusFlag = l.status === 'previsto';
+            const hasTipoFlag = l.tipo !== ui.modelo.tipo;
+            const hasMetaException = hasStatusFlag || hasTipoFlag;
+            const catCls = campoCls(l, 'categoria') === 'own' || campoCls(l, 'grupo') === 'own'
+              ? 'own'
+              : campoCls(l, 'categoria');
+            const payCls = campoCls(l, 'forma_pagamento') === 'own' || campoCls(l, 'cartao_id') === 'own'
+              ? 'own'
+              : campoCls(l, 'forma_pagamento');
             const grupoCor = GRUPO_COR[l.grupo] || 'var(--ink-3)';
 
             return (
@@ -905,7 +1004,7 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
                 key={rowKey}
                 data-row-idx={idx}
                 role="listitem"
-                className={`lrow${err ? ' err' : ''}${isExpanded ? ' is-open' : ''}`}
+                className={`lrow${err ? ' err' : ''}${isMoreOpen || rowSomOpen ? ' is-open' : ''}`}
               >
                 <div className={gridCls}>
                   <span
@@ -943,96 +1042,124 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
 
                   <div className="c-val lote-cell">
                     <span className="lote-field-label">Valor (R$)</span>
+                    <div className="lote-val-wrap">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        enterKeyHint={idx + 1 < ui.linhas.length ? 'next' : 'done'}
+                        autoComplete="off"
+                        data-row-val={idx}
+                        aria-label={`Valor da linha ${idx + 1}`}
+                        aria-invalid={valInvalid || undefined}
+                        aria-describedby={errId}
+                        readOnly={rowSomOpen}
+                        className={`num ${campoCls(l, 'valor')} ${valInvalid ? 'need' : ''}${rowSomOpen ? ' is-summed' : ''}`}
+                        value={l.valor}
+                        onChange={(e) => {
+                          if (rowSomOpen) return;
+                          updateLinhaField(idx, 'valor', sanitizeMoneyInput(e.target.value));
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            const nextDesc = rowsContainerRef.current?.querySelector(
+                              `[data-row-desc="${idx + 1}"]`
+                            ) as HTMLInputElement | null;
+                            nextDesc?.focus();
+                          }
+                        }}
+                        placeholder="0,00"
+                      />
+                      <button
+                        type="button"
+                        className={`lote-sum-btn${rowSomOpen ? ' is-active' : ''}`}
+                        aria-label={rowSomOpen ? `Fechar somador da linha ${idx + 1}` : `Somar valores na linha ${idx + 1}`}
+                        aria-expanded={rowSomOpen}
+                        aria-controls={`lote-som-${rowKey}`}
+                        data-tooltip={rowSomOpen ? 'Fechar somador' : 'Somar vários valores'}
+                        onClick={() => toggleRowSomador(idx, rowKey, l.valor)}
+                      >
+                        {rowSomOpen && rowSomCount > 0 ? (
+                          <span className="num">+{rowSomCount}</span>
+                        ) : (
+                          <Icon name="plus" size={14} />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="c-data lote-cell">
+                    <span className="lote-field-label">Data</span>
                     <input
-                      type="text"
-                      inputMode="decimal"
-                      enterKeyHint={idx + 1 < ui.linhas.length ? 'next' : 'done'}
-                      autoComplete="off"
-                      data-row-val={idx}
-                      aria-label={`Valor da linha ${idx + 1}`}
-                      aria-invalid={valInvalid || undefined}
-                      aria-describedby={errId}
-                      readOnly={rowSomOpen}
-                      className={`num ${campoCls(l, 'valor')} ${valInvalid ? 'need' : ''}${rowSomOpen ? ' is-summed' : ''}`}
-                      value={l.valor}
-                      onClick={() => {
-                        if (rowSomOpen) setExpandedRowKey(rowKey);
-                      }}
-                      onChange={(e) => {
-                        if (rowSomOpen) return;
-                        updateLinhaField(idx, 'valor', sanitizeMoneyInput(e.target.value));
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          const nextDesc = rowsContainerRef.current?.querySelector(
-                            `[data-row-desc="${idx + 1}"]`
-                          ) as HTMLInputElement | null;
-                          nextDesc?.focus();
-                        }
-                      }}
-                      placeholder="0,00"
+                      type="date"
+                      aria-label={`Data da linha ${idx + 1}`}
+                      className={campoCls(l, 'data')}
+                      value={l.data}
+                      onChange={(e) => updateLinhaField(idx, 'data', e.target.value)}
                     />
                   </div>
 
                   <div className="c-cat lote-cell">
                     <span className="lote-field-label">{isSaida ? 'Categoria' : 'Subcategoria'}</span>
-                    <select
-                      aria-label={`Categoria da linha ${idx + 1}`}
-                      className={campoCls(l, 'categoria')}
-                      value={l.categoria}
-                      onChange={(e) => updateLinhaField(idx, 'categoria', e.target.value)}
-                    >
-                      {renderCatOpts(cats, l.categoria)}
-                    </select>
+                    {isSaida ? (
+                      <div className="lote-cat-wrap">
+                        <span
+                          className="dot lote-cat-dot"
+                          style={{ background: grupoCor }}
+                          title={l.grupo}
+                          aria-hidden="true"
+                        />
+                        <select
+                          aria-label={`Categoria da linha ${idx + 1}`}
+                          className={catCls}
+                          value={encodeCatKey(l.grupo, l.categoria)}
+                          onChange={(e) => updateLinhaCategoriaGrupo(idx, e.target.value)}
+                        >
+                          {renderGroupedSaidaOpts(l.grupo, l.categoria)}
+                        </select>
+                      </div>
+                    ) : (
+                      <select
+                        aria-label={`Categoria da linha ${idx + 1}`}
+                        className={campoCls(l, 'categoria')}
+                        value={l.categoria}
+                        onChange={(e) => updateLinhaField(idx, 'categoria', e.target.value)}
+                      >
+                        {renderCatOpts(entradasCats, l.categoria)}
+                      </select>
+                    )}
                   </div>
 
-                  <div className="c-det">
+                  {!todasEntradas ? (
+                    <div className="c-pay lote-cell">
+                      <span className="lote-field-label">Pagamento</span>
+                      {isSaida ? (
+                        <select
+                          aria-label={`Pagamento da linha ${idx + 1}`}
+                          className={payCls}
+                          value={encodePagamento(l.forma_pagamento, l.cartao_id)}
+                          onChange={(e) => updateLinhaPagamento(idx, e.target.value)}
+                        >
+                          {renderPagamentoOpts(l.forma_pagamento, l.cartao_id)}
+                        </select>
+                      ) : (
+                        <span className="lote-pay-na small mut">Entrada</span>
+                      )}
+                    </div>
+                  ) : null}
+
+                  <div className="c-act row" style={{ gap: 4, justifyContent: 'flex-end' }}>
                     <button
                       type="button"
-                      className={`lote-det-btn${hasSecondaryOverrides ? ' has-own' : ''}${isExpanded ? ' is-open' : ''}`}
-                      aria-expanded={isExpanded}
-                      aria-controls={`lote-drawer-${rowKey}`}
-                      aria-label={`Ajustar detalhes da linha ${idx + 1}`}
+                      className={`btn btn-sm btn-icon btn-ghost lote-more-btn${isMoreOpen ? ' is-open' : ''}${hasMetaException ? ' has-flag' : ' lanc-act-subtle'}`}
+                      aria-label={`Mais opções da linha ${idx + 1}`}
+                      aria-expanded={isMoreOpen}
+                      aria-controls={`lote-more-${rowKey}`}
+                      data-tooltip="Tipo e status"
                       onClick={() => setExpandedRowKey((cur) => (cur === rowKey ? null : rowKey))}
                     >
-                      <span className="lote-det-summary">
-                        <span className="num">{formatDataBR(l.data)}</span>
-                        {isSaida ? (
-                          <>
-                            <span className="lanc-sep" aria-hidden="true">·</span>
-                            <span className="lote-det-group">
-                              <span className="dot" style={{ background: grupoCor }} aria-hidden="true" />
-                              {l.grupo}
-                            </span>
-                            <span className="lanc-sep" aria-hidden="true">·</span>
-                            <span>{payLabel}</span>
-                          </>
-                        ) : (
-                          <>
-                            <span className="lanc-sep" aria-hidden="true">·</span>
-                            <span>Entrada</span>
-                          </>
-                        )}
-                        {l.status === 'previsto' ? (
-                          <>
-                            <span className="lanc-sep" aria-hidden="true">·</span>
-                            <span className="lote-det-prev">Previsto</span>
-                          </>
-                        ) : null}
-                        {rowSomOpen && rowSomCount > 0 ? (
-                          <span className="lote-det-soma num">+{rowSomCount}</span>
-                        ) : null}
-                      </span>
-                      <span className="lote-det-action">
-                        {hasSecondaryOverrides ? <span className="lote-own-dot" aria-hidden="true" /> : null}
-                        <span>{isExpanded ? 'Fechar' : 'Ajustar'}</span>
-                        <Icon name="down" size={14} className="lote-det-chev" />
-                      </span>
+                      <Icon name="more" size={15} />
                     </button>
-                  </div>
-
-                  <div className="c-act row" style={{ gap: 6, justifyContent: 'flex-end' }}>
                     <button
                       type="button"
                       className="btn btn-sm btn-icon btn-ghost lanc-act-subtle"
@@ -1087,6 +1214,15 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
                   </div>
                 </div>
 
+                {hasMetaException && !isMoreOpen ? (
+                  <div className="lote-row-flags">
+                    {hasStatusFlag ? <span className="st-previsto">Previsto</span> : null}
+                    {hasTipoFlag ? (
+                      <span className="lote-flag-pill">{l.tipo === 'entrada' ? 'Entrada' : 'Saída'}</span>
+                    ) : null}
+                  </div>
+                ) : null}
+
                 {err ? (
                   <span id={errId} className="val-warn small lote-row-err" role="alert">
                     <Icon name="alert" size={13} />
@@ -1095,27 +1231,57 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
                 ) : null}
 
                 <div
-                  id={`lote-drawer-${rowKey}`}
+                  id={`lote-som-${rowKey}`}
                   className="lanc-collapse"
-                  data-open={isExpanded ? 'true' : 'false'}
-                  aria-hidden={!isExpanded}
+                  data-open={rowSomOpen ? 'true' : 'false'}
+                  aria-hidden={!rowSomOpen}
                 >
                   <div className="lanc-collapse-inner">
-                    <div className="lote-drawer">
-                      <div className="lote-drawer-grid">
-                        <div className="lote-cell">
-                          <span className="lote-drawer-label" aria-hidden="true">Data</span>
-                          <input
-                            id={`ld-data-${rowKey}`}
-                            type="date"
-                            aria-label={`Data da linha ${idx + 1}`}
-                            className={campoCls(l, 'data')}
-                            value={l.data}
-                            tabIndex={isExpanded ? 0 : -1}
-                            onChange={(e) => updateLinhaField(idx, 'data', e.target.value)}
-                          />
-                        </div>
+                    {rowSomOpen && rowSom ? (
+                      <div className="lote-som-panel">
+                        <ValorSomador
+                          compact
+                          inputId={`lote-somador-${rowKey}`}
+                          parcelas={rowSom.parcelas}
+                          pendingInput={rowSom.pending}
+                          onPendingInputChange={(val) =>
+                            updateRowSomador(idx, rowKey, { ...rowSom, pending: val })
+                          }
+                          onAddParcela={(val) =>
+                            updateRowSomador(idx, rowKey, {
+                              ...rowSom,
+                              parcelas: [...rowSom.parcelas, val],
+                              pending: '',
+                            })
+                          }
+                          onRemoveParcela={(pIdx) =>
+                            updateRowSomador(idx, rowKey, {
+                              ...rowSom,
+                              parcelas: rowSom.parcelas.filter((_, i) => i !== pIdx),
+                            })
+                          }
+                          onClearAll={() =>
+                            updateRowSomador(idx, rowKey, {
+                              ...rowSom,
+                              parcelas: [],
+                              pending: '',
+                            })
+                          }
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
 
+                <div
+                  id={`lote-more-${rowKey}`}
+                  className="lanc-collapse"
+                  data-open={isMoreOpen ? 'true' : 'false'}
+                  aria-hidden={!isMoreOpen}
+                >
+                  <div className="lanc-collapse-inner">
+                    <div className="lote-drawer lote-drawer-mini">
+                      <div className="lote-drawer-grid">
                         <div className="lote-cell">
                           <span className="lote-drawer-label" aria-hidden="true">Tipo</span>
                           <select
@@ -1123,67 +1289,13 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
                             aria-label={`Tipo da linha ${idx + 1}`}
                             className={campoCls(l, 'tipo')}
                             value={l.tipo}
-                            tabIndex={isExpanded ? 0 : -1}
+                            tabIndex={isMoreOpen ? 0 : -1}
                             onChange={(e) => updateLinhaField(idx, 'tipo', e.target.value)}
                           >
                             <option value="entrada">Entrada</option>
                             <option value="saida">Saída</option>
                           </select>
                         </div>
-
-                        {isSaida ? (
-                          <>
-                            <div className="lote-cell">
-                              <span className="lote-drawer-label" aria-hidden="true">Grupo</span>
-                              <select
-                                id={`ld-grupo-${rowKey}`}
-                                aria-label={`Grupo da linha ${idx + 1}`}
-                                className={campoCls(l, 'grupo')}
-                                value={l.grupo}
-                                tabIndex={isExpanded ? 0 : -1}
-                                onChange={(e) => updateLinhaField(idx, 'grupo', e.target.value)}
-                              >
-                                {GRUPOS.map((g) => (
-                                  <option key={g.nome} value={g.nome}>{g.nome}</option>
-                                ))}
-                              </select>
-                            </div>
-
-                            <div className="lote-cell">
-                              <span className="lote-drawer-label" aria-hidden="true">Forma</span>
-                              <select
-                                id={`ld-forma-${rowKey}`}
-                                aria-label={`Forma de pagamento da linha ${idx + 1}`}
-                                className={campoCls(l, 'forma_pagamento')}
-                                value={l.forma_pagamento}
-                                tabIndex={isExpanded ? 0 : -1}
-                                onChange={(e) => updateLinhaField(idx, 'forma_pagamento', e.target.value)}
-                              >
-                                <option value="pix_dinheiro">Pix e dinheiro</option>
-                                <option value="cartao">Cartão</option>
-                              </select>
-                            </div>
-
-                            {l.forma_pagamento === 'cartao' ? (
-                              <div className="lote-cell">
-                                <span className="lote-drawer-label" aria-hidden="true">Cartão</span>
-                                <select
-                                  id={`ld-cartao-${rowKey}`}
-                                  aria-label={`Cartão da linha ${idx + 1}`}
-                                  className={campoCls(l, 'cartao_id')}
-                                  value={l.cartao_id}
-                                  tabIndex={isExpanded ? 0 : -1}
-                                  onChange={(e) => updateLinhaField(idx, 'cartao_id', e.target.value)}
-                                >
-                                  {!l.cartao_id ? <option value="">Selecione...</option> : null}
-                                  {cartoesAtivos.map((c) => (
-                                    <option key={c.id} value={c.id}>{c.nome}</option>
-                                  ))}
-                                </select>
-                              </div>
-                            ) : null}
-                          </>
-                        ) : null}
 
                         <div className="lote-cell">
                           <span className="lote-drawer-label" aria-hidden="true">Status</span>
@@ -1192,65 +1304,13 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
                             aria-label={`Status da linha ${idx + 1}`}
                             className={campoCls(l, 'status')}
                             value={l.status}
-                            tabIndex={isExpanded ? 0 : -1}
+                            tabIndex={isMoreOpen ? 0 : -1}
                             onChange={(e) => updateLinhaField(idx, 'status', e.target.value)}
                           >
                             <option value="realizado">Realizado</option>
                             <option value="previsto">Previsto</option>
                           </select>
                         </div>
-                      </div>
-
-                      <div className="lote-drawer-somador">
-                        <label className="somador-toggle" htmlFor={`ld-somar-toggle-${rowKey}`}>
-                          <span className="switch">
-                            <input
-                              id={`ld-somar-toggle-${rowKey}`}
-                              type="checkbox"
-                              role="switch"
-                              className="switch-input"
-                              checked={rowSomOpen}
-                              tabIndex={isExpanded ? 0 : -1}
-                              onChange={() => toggleRowSomador(idx, rowKey, l.valor)}
-                            />
-                            <span className="switch-track" aria-hidden="true">
-                              <span className="switch-thumb" />
-                            </span>
-                          </span>
-                          <span className="small">Somar valores nesta linha</span>
-                        </label>
-
-                        {rowSomOpen && rowSom ? (
-                          <ValorSomador
-                            compact
-                            inputId={`lote-somador-${rowKey}`}
-                            parcelas={rowSom.parcelas}
-                            pendingInput={rowSom.pending}
-                            onPendingInputChange={(val) =>
-                              updateRowSomador(idx, rowKey, { ...rowSom, pending: val })
-                            }
-                            onAddParcela={(val) =>
-                              updateRowSomador(idx, rowKey, {
-                                ...rowSom,
-                                parcelas: [...rowSom.parcelas, val],
-                                pending: '',
-                              })
-                            }
-                            onRemoveParcela={(pIdx) =>
-                              updateRowSomador(idx, rowKey, {
-                                ...rowSom,
-                                parcelas: rowSom.parcelas.filter((_, i) => i !== pIdx),
-                              })
-                            }
-                            onClearAll={() =>
-                              updateRowSomador(idx, rowKey, {
-                                ...rowSom,
-                                parcelas: [],
-                                pending: '',
-                              })
-                            }
-                          />
-                        ) : null}
                       </div>
                     </div>
                   </div>

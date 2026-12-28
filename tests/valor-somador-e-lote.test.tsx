@@ -125,9 +125,13 @@ describe('Somador de valores (Formato A) e redesenho de Vários lançamentos', (
     expect((screen.getByLabelText(/Valor da parcela \(R\$\)/i) as HTMLInputElement).value).toBe('40,00');
   });
 
-  test('LoteView redesenhado tem linha compacta, gaveta Ajustar, somador por linha, sync de padrão e Enter para próxima linha', async () => {
+  test('LoteView unificado troca Grupo+Categoria e Pagamento em 1 clique, abre somador direto e guarda Tipo/Status em Mais opções', async () => {
     const data = makeTestData(true);
     localStorage.clear();
+    const snapInicial = await data.getAllSnapshot();
+    const primeiroCartao = snapInicial.Cartoes.find((c) => c.ativo !== false);
+    expect(primeiroCartao).toBeTruthy();
+
     render(
       <AppProvider initialData={data} initialMode="test">
         <LoteView />
@@ -147,23 +151,32 @@ describe('Somador de valores (Formato A) e redesenho de Vários lançamentos', (
       expect(screen.getByLabelText('Descrição da linha 1')).toBeTruthy();
     });
 
-    // Gaveta começa fechada (aria-expanded="false")
-    const ajustarBtn1 = screen.getByRole('button', { name: 'Ajustar detalhes da linha 1' });
-    expect(ajustarBtn1.getAttribute('aria-expanded')).toBe('false');
+    // Todos os campos frequentes já ficam visíveis na linha principal
+    const cat1 = screen.getByLabelText('Categoria da linha 1') as HTMLSelectElement;
+    const pay1 = screen.getByLabelText('Pagamento da linha 1') as HTMLSelectElement;
+    expect(screen.getByLabelText('Data da linha 1')).toBeTruthy();
 
-    // Editar padrão sincroniza Grupo e Forma para todas as linhas automaticamente
+    // Editar padrão sincroniza Categoria (com Grupo) e Pagamento para todas as linhas
     fireEvent.click(screen.getByRole('button', { name: /Editar padrão/i }));
-    const grupoPadrao = screen.getByLabelText(/^Grupo$/i);
-    fireEvent.change(grupoPadrao, { target: { value: 'Custo fixo' } });
-    expect(ajustarBtn1.textContent).toContain('Custo fixo');
+    const catPadrao = screen.getByLabelText(/^Categoria$/i) as HTMLSelectElement;
+    const optCustoFixo = [...catPadrao.options].find((o) => o.value.startsWith('Custo fixo::'));
+    expect(optCustoFixo).toBeTruthy();
+    fireEvent.change(catPadrao, { target: { value: optCustoFixo!.value } });
+    expect(cat1.value).toBe(optCustoFixo!.value);
 
-    // Abre gaveta da linha 1 -> exibe campos secundários e somador da linha
-    fireEvent.click(ajustarBtn1);
-    expect(ajustarBtn1.getAttribute('aria-expanded')).toBe('true');
+    // 1 clique na Categoria da linha 1 troca Grupo + Categoria diretamente
+    const optConforto = [...cat1.options].find((o) => o.value.startsWith('Conforto::'));
+    expect(optConforto).toBeTruthy();
+    fireEvent.change(cat1, { target: { value: optConforto!.value } });
+    expect(cat1.value).toBe(optConforto!.value);
 
+    // 1 clique no Pagamento da linha 1 seleciona Cartão diretamente
+    fireEvent.change(pay1, { target: { value: `cartao:${primeiroCartao!.id}` } });
+    expect(pay1.value).toBe(`cartao:${primeiroCartao!.id}`);
+
+    // Atalho + abre o somador diretamente abaixo da linha 1 (sem abrir Mais opções)
     const row1 = screen.getByLabelText('Descrição da linha 1').closest('[data-row-idx="0"]') as HTMLElement;
-    const somarSwitch = within(row1).getByRole('switch', { name: /Somar valores nesta linha/i });
-    fireEvent.click(somarSwitch);
+    fireEvent.click(within(row1).getByRole('button', { name: 'Somar valores na linha 1' }));
 
     const somadorInput1 = within(row1).getByLabelText('Valor para adicionar à soma');
     fireEvent.change(somadorInput1, { target: { value: '15,50' } });
@@ -175,25 +188,40 @@ describe('Somador de valores (Formato A) e redesenho de Vários lançamentos', (
     expect(val1.value).toBe('40,00');
 
     // Fecha o somador e testa Enter no Valor da linha 1 -> foca Descrição da linha 2
-    fireEvent.click(somarSwitch);
+    fireEvent.click(within(row1).getByRole('button', { name: 'Fechar somador da linha 1' }));
     fireEvent.change(screen.getByLabelText('Descrição da linha 1'), { target: { value: 'Uber do dia' } });
     fireEvent.keyDown(val1, { key: 'Enter' });
     expect(document.activeElement).toBe(screen.getByLabelText('Descrição da linha 2'));
+
+    // Mais opções (···) controla Tipo e Status; marcar Previsto exibe selo na linha ao fechar
+    const moreBtn2 = screen.getByRole('button', { name: 'Mais opções da linha 2' });
+    expect(moreBtn2.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(moreBtn2);
+    expect(moreBtn2.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.change(screen.getByLabelText('Status da linha 2'), { target: { value: 'previsto' } });
+    fireEvent.click(moreBtn2);
+
+    const row2 = screen.getByLabelText('Descrição da linha 2').closest('[data-row-idx="1"]') as HTMLElement;
+    expect(row2.querySelector('.st-previsto')?.textContent).toBe('Previsto');
 
     // Preenche linha 2 e confere progresso no rodapé
     fireEvent.change(screen.getByLabelText('Descrição da linha 2'), { target: { value: 'Almoço' } });
     fireEvent.change(screen.getByLabelText('Valor da linha 2'), { target: { value: '35,00' } });
     expect(document.getElementById('lote-footer-summary')?.textContent).toContain('2 de 2 preenchidos');
 
-    // Salva lote e valida persistência exata
+    // Salva lote e valida persistência exata (grupo, categoria, forma_pagamento, cartao_id e status)
     fireEvent.click(screen.getByRole('button', { name: /Salvar todos/i }));
     await waitFor(async () => {
       const snap = await data.getAllSnapshot();
       const uber = snap.Lancamentos.find((l) => l.descricao === 'Uber do dia');
       const almoco = snap.Lancamentos.find((l) => l.descricao === 'Almoço');
       expect(uber?.valor).toBe(40);
-      expect(uber?.grupo).toBe('Custo fixo');
+      expect(uber?.grupo).toBe('Conforto');
+      expect(uber?.forma_pagamento).toBe('cartao');
+      expect(uber?.cartao_id).toBe(primeiroCartao!.id);
       expect(almoco?.valor).toBe(35);
+      expect(almoco?.grupo).toBe('Custo fixo');
+      expect(almoco?.status).toBe('previsto');
     });
   });
 });
