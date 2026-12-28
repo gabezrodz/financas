@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Recorrente } from '../../core/schema.ts';
+import { resolveMetodoPagamento, type Recorrente } from '../../core/schema.ts';
 import { roundMoney } from '../lancamentos/lancamentos-domain.ts';
 import { calcularParcelaNoMes, projetarRecorrentesNoMes } from './recorrentes-domain.ts';
 import { currentMesISO, formatBRL, formatMesLabel, shiftMes } from '../../shared/format.ts';
@@ -188,7 +188,7 @@ export function RecorrentesView() {
                   {card.nome}
                 </span>
               ) : r.tipo === 'saida' ? (
-                <span>Pix/dinheiro</span>
+                <span>{resolveMetodoPagamento(r.forma_pagamento, snap!.config.metodos_pagamento).nome}</span>
               ) : null}
             </div>
           </div>

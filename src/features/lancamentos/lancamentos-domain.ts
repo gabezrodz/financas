@@ -1,8 +1,8 @@
 import {
   TIPOS,
-  FORMAS_PAGAMENTO,
   STATUS_LANCAMENTO,
   GRUPO_NOMES,
+  isValidFormaPagamento,
   type Categoria,
   type FormaPagamento,
   type Lancamento,
@@ -113,7 +113,7 @@ export function createLancamento(
 
   if (isSaida) {
     const rawForma = (input?.forma_pagamento || 'pix_dinheiro') as FormaPagamento;
-    if (!(FORMAS_PAGAMENTO as readonly string[]).includes(rawForma)) {
+    if (!isValidFormaPagamento(rawForma)) {
       throw new Error(`Forma de pagamento inválida: "${String(rawForma)}".`);
     }
     forma_pagamento = rawForma;

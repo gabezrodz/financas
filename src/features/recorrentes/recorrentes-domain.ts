@@ -1,8 +1,8 @@
 import {
   MODALIDADES_RECORRENTE,
   TIPOS,
-  FORMAS_PAGAMENTO,
   GRUPO_NOMES,
+  isValidFormaPagamento,
   type FormaPagamento,
   type Lancamento,
   type ModalidadeRecorrente,
@@ -143,7 +143,7 @@ export function createRecorrente(input: RecorrenteInput | null | undefined, { id
   let grupo = '';
   if (isSaida) {
     const rawForma = (input?.forma_pagamento || 'pix_dinheiro') as FormaPagamento;
-    if (!(FORMAS_PAGAMENTO as readonly string[]).includes(rawForma)) {
+    if (!isValidFormaPagamento(rawForma)) {
       throw new Error(`Forma de pagamento inválida: "${String(rawForma)}".`);
     }
     forma_pagamento = rawForma;

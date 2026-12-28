@@ -1,9 +1,12 @@
 import {
+  DEFAULT_METODOS_PAGAMENTO,
   GRUPOS,
   getDefaultPorcentagens,
+  resolveMetodoPagamento,
   type Cartao,
   type GrupoNome,
   type Lancamento,
+  type MetodoPagamento,
   type PorcentagensMap,
   type Recorrente,
 } from '../../core/schema.ts';
@@ -71,11 +74,13 @@ export function calcularResumoMes(
     recorrentes = [],
     cartoes = [],
     porcentagens,
+    metodosPagamento = DEFAULT_METODOS_PAGAMENTO,
   }: {
     lancamentos?: readonly Lancamento[];
     recorrentes?: readonly Recorrente[];
     cartoes?: readonly Cartao[];
     porcentagens?: Partial<PorcentagensMap>;
+    metodosPagamento?: readonly MetodoPagamento[];
   } = {}
 ): ResumoMes {
   const pcts = { ...getDefaultPorcentagens(), ...(porcentagens || {}) };
@@ -89,9 +94,7 @@ export function calcularResumoMes(
   let saidasRealizadas = 0;
   let saidasPrevistas = 0;
   let totalPixDinheiro = 0;
-  let pixRealizado = 0;
-  let pixPrevisto = 0;
-  const pixItensPrevistos: ItemFluxoMensal[] = [];
+  const outrosAcc = new Map<string, { realizado: number; previsto: number; itensPrevistos: ItemFluxoMensal[] }>();
 
   const grupoMap = new Map(
     GRUPOS.map((g) => [
@@ -140,12 +143,15 @@ export function calcularResumoMes(
       }
       cartaoAcc.set(item.cartao_id, prev);
     } else {
+      const formaKey = item.forma_pagamento && item.forma_pagamento !== 'cartao' ? item.forma_pagamento : 'pix_dinheiro';
       totalPixDinheiro += val;
-      if (isReal) pixRealizado += val;
+      const prev = outrosAcc.get(formaKey) || { realizado: 0, previsto: 0, itensPrevistos: [] };
+      if (isReal) prev.realizado += val;
       else {
-        pixPrevisto += val;
-        pixItensPrevistos.push(item);
+        prev.previsto += val;
+        prev.itensPrevistos.push(item);
       }
+      outrosAcc.set(formaKey, prev);
     }
 
     const catKey = `${item.grupo}::${item.categoria || 'Sem categoria'}`;
@@ -209,19 +215,32 @@ export function calcularResumoMes(
   }
   porCartao.sort((a, b) => b.total - a.total);
 
-  const porFormaPagamento: FormaPagamentoResumo[] = [
-    ...porCartao,
-    {
-      id: 'pix_dinheiro',
-      key: 'pix_dinheiro',
-      nome: 'Pix e dinheiro',
-      cor: 'var(--pix)',
-      realizado: roundMoney(pixRealizado),
-      previsto: roundMoney(pixPrevisto),
-      total: roundMoney(totalPixDinheiro),
-      itensPrevistos: pixItensPrevistos.slice().sort(sortByDate),
-    },
-  ];
+  const metodosList = metodosPagamento.length > 0 ? metodosPagamento : DEFAULT_METODOS_PAGAMENTO;
+  const chavesOutros = new Set<string>(outrosAcc.keys());
+  if (chavesOutros.size === 0) {
+    const primeiroAtivo = metodosList.find((m) => m.ativo) || metodosList[0];
+    if (primeiroAtivo) chavesOutros.add(primeiroAtivo.id);
+  }
+  const porOutros: FormaPagamentoResumo[] = [];
+  for (const key of chavesOutros) {
+    const acc = outrosAcc.get(key) || { realizado: 0, previsto: 0, itensPrevistos: [] };
+    const meta = resolveMetodoPagamento(key, metodosList);
+    const realizado = roundMoney(acc.realizado);
+    const previsto = roundMoney(acc.previsto);
+    porOutros.push({
+      id: meta.id,
+      key: meta.id,
+      nome: meta.nome,
+      cor: meta.cor,
+      realizado,
+      previsto,
+      total: roundMoney(realizado + previsto),
+      itensPrevistos: acc.itensPrevistos.slice().sort(sortByDate),
+    });
+  }
+  porOutros.sort((a, b) => b.total - a.total);
+
+  const porFormaPagamento: FormaPagamentoResumo[] = [...porCartao, ...porOutros];
 
   const porCategoria = [...catTotais.values()]
     .map((c) => ({ ...c, total: roundMoney(c.total) }))

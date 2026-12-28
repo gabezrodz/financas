@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { resolveMetodoPagamento } from '../../core/schema.ts';
 import { calcularResumoMes, calcularVisaoAnual } from './dashboard-domain.ts';
 
 type ResumoMesAnual = ReturnType<typeof calcularVisaoAnual>[number];
@@ -70,6 +71,7 @@ export function DashboardView() {
       recorrentes: snap.Recorrentes,
       cartoes: snap.Cartoes,
       porcentagens: snap.config.porcentagens,
+      metodosPagamento: snap.config.metodos_pagamento,
     });
   }, [mes, snap]);
 
@@ -116,7 +118,7 @@ export function DashboardView() {
     if (item.forma_pagamento === 'cartao' && item.cartao_id) {
       return cartaoById.get(item.cartao_id)?.nome || 'Cartão';
     }
-    return 'Pix e dinheiro';
+    return resolveMetodoPagamento(item.forma_pagamento, snap!.config.metodos_pagamento).nome;
   }
 
   return (
@@ -596,7 +598,7 @@ export function DashboardView() {
                               <>
                                 <span>{l.grupo}</span>
                                 <span>{l.categoria}</span>
-                                <span>{card ? card.nome : 'Pix'}</span>
+                                <span>{card ? card.nome : resolveMetodoPagamento(l.forma_pagamento, snap.config.metodos_pagamento).nome}</span>
                               </>
                             )}
                           </div>

@@ -55,7 +55,64 @@ export const TIPOS = Object.freeze(['entrada', 'saida'] as const);
 export type TipoLancamento = (typeof TIPOS)[number];
 
 export const FORMAS_PAGAMENTO = Object.freeze(['cartao', 'pix_dinheiro'] as const);
-export type FormaPagamento = (typeof FORMAS_PAGAMENTO)[number];
+export type FormaPagamento = 'cartao' | 'pix_dinheiro' | (string & {});
+
+export interface MetodoPagamento {
+  id: string;
+  nome: string;
+  cor: string;
+  ativo: boolean;
+}
+
+export const METODO_PAGAMENTO_PADRAO_ID = 'pix_dinheiro';
+
+export const DEFAULT_METODOS_PAGAMENTO: readonly MetodoPagamento[] = Object.freeze([
+  Object.freeze({
+    id: METODO_PAGAMENTO_PADRAO_ID,
+    nome: 'Pix/dinheiro',
+    cor: '#0A8EA0',
+    ativo: true,
+  }),
+]);
+
+export function getDefaultMetodosPagamento(): MetodoPagamento[] {
+  return DEFAULT_METODOS_PAGAMENTO.map((m) => ({ ...m }));
+}
+
+export function isValidFormaPagamento(v: unknown): v is FormaPagamento {
+  if (typeof v !== 'string') return false;
+  return /^[a-z0-9][a-z0-9_-]{0,48}$/.test(v);
+}
+
+export function slugifyMetodoId(nome: string, existingIds: Iterable<string> = []): string {
+  const used = new Set(existingIds);
+  const base =
+    String(nome || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 32) || 'metodo';
+  const safeBase = base === 'cartao' ? 'metodo_cartao' : base;
+  if (!used.has(safeBase)) return safeBase;
+  let n = 2;
+  while (used.has(`${safeBase}_${n}`)) n += 1;
+  return `${safeBase}_${n}`;
+}
+
+export function resolveMetodoPagamento(
+  id: string | null | undefined,
+  metodos: readonly MetodoPagamento[] = DEFAULT_METODOS_PAGAMENTO
+): MetodoPagamento {
+  const key = String(id || '').trim() || METODO_PAGAMENTO_PADRAO_ID;
+  const found = metodos.find((m) => m.id === key);
+  if (found) return found;
+  if (key === 'pix_dinheiro') return { id: 'pix_dinheiro', nome: 'Pix/dinheiro', cor: '#0A8EA0', ativo: false };
+  if (key === 'pix') return { id: 'pix', nome: 'Pix', cor: '#0A8EA0', ativo: false };
+  if (key === 'dinheiro') return { id: 'dinheiro', nome: 'Dinheiro', cor: '#0B7A3E', ativo: false };
+  return { id: key, nome: key, cor: '#0A8EA0', ativo: false };
+}
 
 export const STATUS_LANCAMENTO = Object.freeze(['previsto', 'realizado', 'dispensado'] as const);
 export type StatusLancamento = (typeof STATUS_LANCAMENTO)[number];
@@ -303,7 +360,7 @@ export function validateSheetRowObject<K extends SheetName>(
       if (!isOneOf(r.tipo, TIPOS)) return fail('tipo', 'deve ser entrada ou saida');
       if (!isFiniteNum(r.valor)) return fail('valor', 'número inválido');
       if (!isStr(r.descricao)) return fail('descricao', 'texto inválido');
-      if (!(r.forma_pagamento === '' || isOneOf(r.forma_pagamento, FORMAS_PAGAMENTO))) {
+      if (!(r.forma_pagamento === '' || isValidFormaPagamento(r.forma_pagamento))) {
         return fail('forma_pagamento', 'forma de pagamento inválida');
       }
       if (!isStr(r.cartao_id) || !isStr(r.grupo) || !isStr(r.categoria)) return fail('classificacao', 'texto inválido');
@@ -341,7 +398,7 @@ export function validateSheetRowObject<K extends SheetName>(
       if (!isOneOf(r.tipo, TIPOS)) return fail('tipo', 'inválido');
       if (!isFiniteNum(r.valor_estimado)) return fail('valor_estimado', 'número inválido');
       if (!isBool(r.valor_variavel)) return fail('valor_variavel', 'booleano inválido');
-      if (!(r.forma_pagamento === '' || isOneOf(r.forma_pagamento, FORMAS_PAGAMENTO))) {
+      if (!(r.forma_pagamento === '' || isValidFormaPagamento(r.forma_pagamento))) {
         return fail('forma_pagamento', 'forma de pagamento inválida');
       }
       if (!isStr(r.cartao_id) || !isStr(r.grupo) || !isStr(r.categoria)) return fail('classificacao', 'inválida');
@@ -529,6 +586,7 @@ export interface ParsedConfig {
   reserva_ideal: number;
   marcos_patrimonio: number[];
   somas_salvas: SomaSalva[];
+  metodos_pagamento: MetodoPagamento[];
 }
 
 export interface PorcentagensValidation {

@@ -1,4 +1,5 @@
 import {
+  DEFAULT_METODOS_PAGAMENTO,
   ESCOPOS_ORCAMENTO,
   GRUPO_NOMES,
   MARCOS_PATRIMONIO_PADRAO,
@@ -8,7 +9,9 @@ import {
   TIPOS_CONTA,
   TIPOS_INVESTIMENTO,
   createEmptyState,
+  getDefaultMetodosPagamento,
   getDefaultPorcentagens,
+  isValidFormaPagamento,
   validatePorcentagens,
   type AppState,
   type Aviso,
@@ -21,6 +24,7 @@ import {
   type HistoricoMetaEvento,
   type Lancamento,
   type Meta,
+  type MetodoPagamento,
   type OrcamentoTeto,
   type ParsedConfig,
   type PorcentagensMap,
@@ -73,6 +77,34 @@ function parseJsonSafe<T>(raw: string | undefined, fallback: T): T {
   }
 }
 
+function sanitizeMetodosPagamento(raw: unknown): MetodoPagamento[] {
+  if (!Array.isArray(raw) || raw.length === 0) return getDefaultMetodosPagamento();
+  const seen = new Set<string>();
+  const out: MetodoPagamento[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    const id = String(r.id || '').trim();
+    const nome = String(r.nome || '').trim();
+    if (!id || id === 'cartao' || !isValidFormaPagamento(id) || seen.has(id) || !nome) continue;
+    seen.add(id);
+    const cor = typeof r.cor === 'string' && r.cor.trim() ? r.cor.trim() : '#0A8EA0';
+    out.push({ id, nome, cor, ativo: r.ativo !== false });
+  }
+  return out.length > 0 ? out : getDefaultMetodosPagamento();
+}
+
+function isDefaultMetodos(list: readonly MetodoPagamento[]): boolean {
+  if (list.length !== DEFAULT_METODOS_PAGAMENTO.length) return false;
+  return list.every(
+    (m, i) =>
+      m.id === DEFAULT_METODOS_PAGAMENTO[i].id &&
+      m.nome === DEFAULT_METODOS_PAGAMENTO[i].nome &&
+      m.cor === DEFAULT_METODOS_PAGAMENTO[i].cor &&
+      m.ativo === DEFAULT_METODOS_PAGAMENTO[i].ativo
+  );
+}
+
 export function parseConfigRows(rows: readonly ConfigRow[] = []): ParsedConfig {
   const map = new Map(rows.map((r) => [r.chave, r.valor]));
   const porcentagens: PorcentagensMap = {
@@ -83,6 +115,7 @@ export function parseConfigRows(rows: readonly ConfigRow[] = []): ParsedConfig {
   const historico_metas = parseJsonSafe<HistoricoMetaEvento[]>(map.get('historico_metas'), []);
   const marcos_patrimonio = parseJsonSafe<number[]>(map.get('marcos_patrimonio'), [...MARCOS_PATRIMONIO_PADRAO]);
   const somas_salvas = parseJsonSafe<SomaSalva[]>(map.get('somas_salvas'), []);
+  const metodos_pagamento = sanitizeMetodosPagamento(parseJsonSafe<unknown>(map.get('metodos_pagamento'), null));
   const meta_liberdade = Number(map.get('meta_liberdade')) || 0;
   const reserva_minimo = Number(map.get('reserva_minimo')) || RESERVA_PADRAO.minimo;
   const reserva_ideal = Number(map.get('reserva_ideal')) || RESERVA_PADRAO.ideal;
@@ -98,6 +131,7 @@ export function parseConfigRows(rows: readonly ConfigRow[] = []): ParsedConfig {
     reserva_ideal: Number.isFinite(reserva_ideal) && reserva_ideal >= reserva_minimo ? reserva_ideal : Math.max(reserva_minimo, RESERVA_PADRAO.ideal),
     marcos_patrimonio: Array.isArray(marcos_patrimonio) && marcos_patrimonio.length > 0 ? marcos_patrimonio : [...MARCOS_PATRIMONIO_PADRAO],
     somas_salvas: Array.isArray(somas_salvas) ? somas_salvas : [],
+    metodos_pagamento,
   };
 }
 
@@ -127,6 +161,9 @@ function toConfigRows(cfg: ParsedConfig): ConfigRow[] {
   }
   if (Array.isArray(cfg.somas_salvas) && cfg.somas_salvas.length > 0) {
     rows.push({ chave: 'somas_salvas', valor: JSON.stringify(cfg.somas_salvas) });
+  }
+  if (Array.isArray(cfg.metodos_pagamento) && cfg.metodos_pagamento.length > 0 && !isDefaultMetodos(cfg.metodos_pagamento)) {
+    rows.push({ chave: 'metodos_pagamento', valor: JSON.stringify(cfg.metodos_pagamento) });
   }
   return rows;
 }
@@ -538,6 +575,13 @@ export function createDataService(
         if (patch?.meta_liberdade !== undefined) {
           const ml = parseValorBRL(patch.meta_liberdade, { allowZero: true });
           next.meta_liberdade = ml;
+        }
+        if (patch?.metodos_pagamento !== undefined) {
+          const limpos = sanitizeMetodosPagamento(patch.metodos_pagamento);
+          if (!limpos.some((m) => m.ativo)) {
+            throw new Error('Mantenha pelo menos um método de pagamento ativo.');
+          }
+          next.metodos_pagamento = limpos;
         }
 
         const idxRes = patch?.reserva_ideal !== undefined

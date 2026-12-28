@@ -23,6 +23,7 @@ import { useApp } from '../../app/AppProvider.tsx';
 import { SwatchPicker } from './SwatchPicker.tsx';
 import { SistemaSection } from './SistemaSection.tsx';
 import { ContasSection } from './ContasSection.tsx';
+import { MetodosPagamentoSection } from './MetodosPagamentoSection.tsx';
 
 export const PORCENTAGENS_HEADER_TOOLTIP =
   'Essas margens iniciais são as recomendadas pelos estudiosos de finanças pessoais, mas você deve ajustar cada percentual de acordo com a sua realidade.';
@@ -1021,6 +1022,15 @@ export function ConfigView() {
     </section>
   );
 
+  const secMetodos = (
+    <MetodosPagamentoSection
+      data={data}
+      metodos={snap.config.metodos_pagamento}
+      showToast={showToast}
+      setAuthBanner={setAuthBanner}
+    />
+  );
+
   const historicoContas = snap.config.historico_contas.slice().reverse();
   const secContas = (
     <ContasSection
@@ -1056,7 +1066,7 @@ export function ConfigView() {
   );
 
   const tabs: ReadonlyArray<[AbaConfig, string]> = [
-    ['cartoes', 'Cartões'],
+    ['cartoes', 'Pagamentos'],
     ['porcentagens', 'Metas %'],
     ['categorias', 'Saídas'],
     ['entradas', 'Entradas'],
@@ -1082,6 +1092,7 @@ export function ConfigView() {
         {aba === 'cartoes' ? (
           <>
             {secCartoes}
+            {secMetodos}
             {secContas}
           </>
         ) : null}
@@ -1097,9 +1108,12 @@ export function ConfigView() {
     <>
       <div className="split">
         {secCartoes}
-        {secPorcentagens}
+        {secMetodos}
       </div>
-      {secContas}
+      <div className="split">
+        {secPorcentagens}
+        {secContas}
+      </div>
       {secCategorias}
       <div className="split">
         {secEntradas}

@@ -8,7 +8,7 @@ import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
-import { GRUPOS, type Lancamento } from '../../core/schema.ts';
+import { GRUPOS, resolveMetodoPagamento, type Lancamento } from '../../core/schema.ts';
 import {
   confirmarPrevisto,
   filterLancamentos,
@@ -272,9 +272,13 @@ export function LancamentosView() {
       });
     }
     if (effectiveForma) {
+      const metodos = snap?.config.metodos_pagamento || [];
       pills.push({
         key: 'forma',
-        label: effectiveForma === 'cartao' ? 'Cartão' : 'Pix/dinheiro',
+        label:
+          effectiveForma === 'cartao'
+            ? 'Cartão'
+            : resolveMetodoPagamento(effectiveForma, metodos).nome,
         clear: () => setForma(''),
       });
     }
@@ -285,7 +289,7 @@ export function LancamentosView() {
       pills.push({ key: 'cartao', label: `Cartão: ${cardName}`, clear: () => setCartaoId('') });
     }
     return pills;
-  }, [busca, cartaoById, effectiveCartaoId, effectiveCat, effectiveForma, effectiveGrupo, status, tipo]);
+  }, [busca, cartaoById, effectiveCartaoId, effectiveCat, effectiveForma, effectiveGrupo, snap, status, tipo]);
 
   const hasAnyFilter = activeFilterPills.length > 0;
 
@@ -535,9 +539,28 @@ export function LancamentosView() {
                 <Icon name="wallet" size={11} />
                 {card.nome}
               </span>
-            ) : (
-              <span className="small mut">{l.forma_pagamento === 'cartao' ? 'Cartão' : 'Pix/dinheiro'}</span>
-            )}
+            ) : l.forma_pagamento === 'cartao' ? (
+              <span
+                className="card-pill"
+                style={{ '--card-color': 'var(--card)' } as CSSProperties}
+                title="Cartão"
+              >
+                <Icon name="wallet" size={11} />
+                Cartão
+              </span>
+            ) : (() => {
+              const metodo = resolveMetodoPagamento(l.forma_pagamento, snap!.config.metodos_pagamento);
+              return (
+                <span
+                  className="card-pill"
+                  style={{ '--card-color': metodo.cor } as CSSProperties}
+                  title={metodo.nome}
+                >
+                  <Icon name="pix" size={11} />
+                  {metodo.nome}
+                </span>
+              );
+            })()}
           </div>
 
           <div className="lanc-col-val">
@@ -814,12 +837,38 @@ export function LancamentosView() {
                       onChange={(e) => {
                         const next = e.target.value;
                         setForma(next);
-                        if (next === 'pix_dinheiro') setCartaoId('');
+                        if (next && next !== 'cartao') setCartaoId('');
                       }}
                     >
                       <option value="">Todas formas</option>
                       <option value="cartao">Cartão</option>
-                      <option value="pix_dinheiro">Pix/dinheiro</option>
+                      {(() => {
+                        const ids = new Set<string>();
+                        const opts: Array<{ id: string; nome: string }> = [];
+                        for (const m of snap.config.metodos_pagamento) {
+                          if (!m.ativo) continue;
+                          ids.add(m.id);
+                          opts.push({ id: m.id, nome: m.nome });
+                        }
+                        for (const item of snap.Lancamentos) {
+                          if (
+                            item.status === 'dispensado' ||
+                            item.data?.slice(0, 7) !== mes ||
+                            item.tipo !== 'saida' ||
+                            !item.forma_pagamento ||
+                            item.forma_pagamento === 'cartao'
+                          ) continue;
+                          if (ids.has(item.forma_pagamento)) continue;
+                          ids.add(item.forma_pagamento);
+                          opts.push({
+                            id: item.forma_pagamento,
+                            nome: resolveMetodoPagamento(item.forma_pagamento, snap.config.metodos_pagamento).nome,
+                          });
+                        }
+                        return opts.map((o) => (
+                          <option key={o.id} value={o.id}>{o.nome}</option>
+                        ));
+                      })()}
                     </select>
                   </div>
                 ) : null}

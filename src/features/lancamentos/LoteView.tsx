@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { GRUPOS, type FormaPagamento, type TipoLancamento } from '../../core/schema.ts';
+import { GRUPOS, resolveMetodoPagamento, type FormaPagamento, type TipoLancamento } from '../../core/schema.ts';
 import {
   CAMPOS_REPLICAVEIS_LOTE,
   LOTE_MAX_LINHAS,
@@ -53,14 +53,14 @@ function decodeCatKey(raw: string): { grupo: string; categoria: string } {
 }
 
 function encodePagamento(forma: FormaPagamento, cartaoId: string): string {
-  return forma === 'cartao' ? `cartao:${cartaoId}` : 'pix_dinheiro';
+  return forma === 'cartao' ? `cartao:${cartaoId}` : String(forma || 'pix_dinheiro');
 }
 
 function decodePagamento(raw: string): { forma_pagamento: FormaPagamento; cartao_id: string } {
   if (raw.startsWith('cartao:')) {
     return { forma_pagamento: 'cartao', cartao_id: raw.slice('cartao:'.length) };
   }
-  return { forma_pagamento: 'pix_dinheiro', cartao_id: '' };
+  return { forma_pagamento: (raw || 'pix_dinheiro') as FormaPagamento, cartao_id: '' };
 }
 
 const GRUPO_COR: Record<string, string> = Object.fromEntries(GRUPOS.map((g) => [g.nome, g.cor]));
@@ -159,6 +159,11 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
     () => (snap ? snap.Cartoes.filter((c) => c.ativo !== false) : []),
     [snap]
   );
+  const metodosAtivos = useMemo(
+    () => (snap ? snap.config.metodos_pagamento.filter((m) => m.ativo) : []),
+    [snap]
+  );
+  const metodoPadraoId = metodosAtivos[0]?.id || 'pix_dinheiro';
   const entradasCats = useMemo(
     () => (snap ? snap.Categorias.filter((c) => c.tipo === 'entrada' && c.ativa !== false).map((c) => c.categoria) : []),
     [snap]
@@ -178,7 +183,7 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
         tipo: 'entrada',
         data: todayISO(),
         categoria: eCats[0] || 'Clientes',
-        forma_pagamento: 'pix_dinheiro',
+        forma_pagamento: snap.config.metodos_pagamento.find((m) => m.ativo)?.id || 'pix_dinheiro',
         cartao_id: ativos[0]?.id || '',
         grupo: GRUPOS[4].nome,
         status: 'realizado',
@@ -270,7 +275,7 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
         tipo: 'entrada',
         data: todayISO(),
         categoria: entradasCats[0] || 'Clientes',
-        forma_pagamento: 'pix_dinheiro',
+        forma_pagamento: snap!.config.metodos_pagamento.find((m) => m.ativo)?.id || 'pix_dinheiro',
         cartao_id: cartoesAtivos[0]?.id || '',
         grupo: GRUPOS[4].nome,
         status: 'realizado',
@@ -466,6 +471,7 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
 
   const cardById = new Map(cartoesAtivos.map((c) => [c.id, c]));
   const cardPadraoNome = cardById.get(ui.modelo.cartao_id)?.nome;
+  const metodoPadraoNome = resolveMetodoPagamento(ui.modelo.forma_pagamento, snap.config.metodos_pagamento).nome;
   const defaultSummary = ui.preencher
     ? [
         ui.modelo.tipo === 'saida' ? 'Saída' : 'Entrada',
@@ -475,7 +481,7 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
         ui.modelo.tipo === 'saida'
           ? ui.modelo.forma_pagamento === 'cartao'
             ? cardPadraoNome || 'Cartão'
-            : 'Pix/dinheiro'
+            : metodoPadraoNome
           : '',
         ui.modelo.status === 'previsto' ? 'Previsto' : 'Realizado',
         ui.modelo.valor ? `R$ ${ui.modelo.valor}` : '',
@@ -785,9 +791,20 @@ export function LoteView({ embedded = false }: { embedded?: boolean }) {
   function renderPagamentoOpts(forma: FormaPagamento, cartaoId: string) {
     const hasMissingCard = forma === 'cartao' && cartaoId && !cardById.has(cartaoId);
     const archivedCard = hasMissingCard ? snap!.Cartoes.find((c) => c.id === cartaoId) : null;
+    const isCustomMissing =
+      forma && forma !== 'cartao' && !metodosAtivos.some((m) => m.id === forma);
+    const archivedMetodo = isCustomMissing
+      ? resolveMetodoPagamento(forma, snap!.config.metodos_pagamento)
+      : null;
     return (
       <>
-        <option value="pix_dinheiro">Pix / dinheiro</option>
+        {metodosAtivos.map((m) => (
+          <option key={m.id} value={m.id}>{m.nome}</option>
+        ))}
+        {metodosAtivos.length === 0 ? <option value={metodoPadraoId}>Pix/dinheiro</option> : null}
+        {archivedMetodo ? (
+          <option value={archivedMetodo.id}>{archivedMetodo.nome}</option>
+        ) : null}
         {forma === 'cartao' && !cartaoId ? <option value="cartao:">Cartão (selecione)</option> : null}
         {hasMissingCard ? (
           <option value={`cartao:${cartaoId}`}>Cartão · {archivedCard?.nome || 'Arquivado'}</option>

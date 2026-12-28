@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { resolveMetodoPagamento } from '../../core/schema.ts';
 import { calcularResumoLiberdade } from './liberdade-domain.ts';
 import { parseValorBRL } from '../lancamentos/lancamentos-domain.ts';
 import {
@@ -649,7 +650,7 @@ export function LiberdadeView() {
                 const forma =
                   a.forma_pagamento === 'cartao' && a.cartao_id
                     ? cartaoById.get(a.cartao_id)?.nome || 'Cartão'
-                    : 'Pix e dinheiro';
+                    : resolveMetodoPagamento(a.forma_pagamento, snap.config.metodos_pagamento).nome;
                 return (
                   <div key={a.id} className="row-item">
                     <div className="row-main">

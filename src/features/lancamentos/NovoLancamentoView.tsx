@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   GRUPOS,
+  resolveMetodoPagamento,
   type FormaPagamento,
   type GrupoNome,
   type ModalidadeRecorrente,
@@ -114,6 +115,12 @@ export function NovoLancamentoView() {
     [editRecId, snap]
   );
 
+  const metodosDisponiveis = useMemo(
+    () => (snap ? snap.config.metodos_pagamento.filter((m) => m.ativo) : []),
+    [snap]
+  );
+  const metodoPadraoId = metodosDisponiveis[0]?.id || 'pix_dinheiro';
+
   const cartoesDisponiveis = useMemo(() => {
     if (!snap) return [];
     const ativos = snap.Cartoes.filter((c) => c.ativo !== false);
@@ -187,7 +194,7 @@ export function NovoLancamentoView() {
         valor: '',
         data: paramMes ? `${paramMes}-05` : todayISO(),
         descricao: '',
-        forma_pagamento: cartoesDisponiveis.length > 0 ? 'cartao' : 'pix_dinheiro',
+        forma_pagamento: cartoesDisponiveis.length > 0 ? 'cartao' : metodoPadraoId,
         cartao_id: cartoesDisponiveis[0]?.id || '',
         grupo: validGrupo,
         categoria: '',
@@ -308,7 +315,18 @@ export function NovoLancamentoView() {
   const alvo = grupoResumo ? grupoResumo.alvo : 0;
   const escala = Math.max(alvo, depois, 1);
   const cardSel = cartoesDisponiveis.find((c) => c.id === form.cartao_id);
-  const formaTxt = form.forma_pagamento === 'cartao' ? cardSel?.nome || 'Cartão' : 'Pix e dinheiro';
+  const formaTxt =
+    form.forma_pagamento === 'cartao'
+      ? cardSel?.nome || 'Cartão'
+      : resolveMetodoPagamento(form.forma_pagamento, snap.config.metodos_pagamento).nome;
+  const metodosOpcoes = metodosDisponiveis.slice();
+  if (
+    form.forma_pagamento &&
+    form.forma_pagamento !== 'cartao' &&
+    !metodosOpcoes.some((m) => m.id === form.forma_pagamento)
+  ) {
+    metodosOpcoes.push(resolveMetodoPagamento(form.forma_pagamento, snap.config.metodos_pagamento));
+  }
   const nParc = parseInt(form.total_parcelas, 10) || 0;
   const isTempRec = Boolean((form.repetir || editRec) && form.modalidade === 'temporaria');
   const effectiveParcelaInicial =
@@ -562,7 +580,7 @@ export function NovoLancamentoView() {
                     valor: '',
                     data: todayISO(),
                     descricao: '',
-                    forma_pagamento: cartoesDisponiveis.length > 0 ? 'cartao' : 'pix_dinheiro',
+                    forma_pagamento: cartoesDisponiveis.length > 0 ? 'cartao' : metodoPadraoId,
                     cartao_id: cartoesDisponiveis[0]?.id || '',
                     grupo: GRUPOS[0].nome,
                     categoria: '',
@@ -833,13 +851,17 @@ export function NovoLancamentoView() {
                   >
                     Cartão
                   </button>
-                  <button
-                    type="button"
-                    className={`chip${form.forma_pagamento === 'pix_dinheiro' ? ' active' : ''}`}
-                    onClick={() => setForm({ ...form, forma_pagamento: 'pix_dinheiro' })}
-                  >
-                    Pix e dinheiro
-                  </button>
+                  {metodosOpcoes.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className={`chip${form.forma_pagamento === m.id ? ' active' : ''}`}
+                      onClick={() => setForm({ ...form, forma_pagamento: m.id })}
+                    >
+                      <span className="dot" style={{ background: m.cor }} aria-hidden="true" />
+                      {m.nome}
+                    </button>
+                  ))}
                 </div>
               </div>
 
